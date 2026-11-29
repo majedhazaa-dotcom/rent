@@ -1,0 +1,295 @@
+import React, { useEffect, useState } from 'react';
+import { BarChart3, Settings, UserPlus, Shield, Save } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
+
+export const ReportsAndSettingsView: React.FC<{
+  user: any;
+  mode: 'reports' | 'settings';
+  onSettingsUpdated: () => void;
+}> = ({ user, mode, onSettingsUpdated }) => {
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [settings, setSettings] = useState<any[]>([]);
+  const [sequences, setSequences] = useState<any[]>([]);
+  const [usersList, setUsersList] = useState<any[]>([]);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  // New user form (Admin only)
+  const [uName, setUName] = useState('');
+  const [uPass, setUPass] = useState('');
+  const [uFull, setUFull] = useState('');
+  const [uPhone, setUPhone] = useState('');
+  const [uCanViewOwner, setUCanViewOwner] = useState(false);
+
+  const loadData = () => {
+    if (mode === 'reports') {
+      apiFetch('/api/reports/analytics').then(setAnalytics);
+    } else {
+      apiFetch('/api/reports/settings').then((res) => {
+        setSettings(res.settings || []);
+        setSequences(res.sequences || []);
+      });
+      apiFetch('/api/auth/users').then(setUsersList);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [mode]);
+
+  const handleSaveSettings = async () => {
+    await apiFetch('/api/reports/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ settings }),
+    });
+    setSavedMsg('تم حفظ إعدادات النظام بنجاح');
+    onSettingsUpdated();
+    setTimeout(() => setSavedMsg(''), 2500);
+  };
+
+  const handleAddUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await apiFetch('/api/auth/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: uName,
+        password: uPass,
+        full_name: uFull,
+        phone: uPhone,
+        role: 'employee',
+        can_view_owner_details: uCanViewOwner,
+      }),
+    });
+    setUName(''); setUPass(''); setUFull(''); setUPhone(''); setUCanViewOwner(false);
+    loadData();
+  };
+
+  const toggleUserOwnerPerm = async (u: any) => {
+    await apiFetch(`/api/auth/users/${u.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ can_view_owner_details: !u.can_view_owner_details }),
+    });
+    loadData();
+  };
+
+  if (mode === 'reports') {
+    if (!analytics) return <div className="p-10 text-center text-emerald-700">جاري تحميل التقارير...</div>;
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-emerald-700" />
+            التقارير والتحليلات التفصيلية
+          </h1>
+          <p className="text-xs text-slate-500">تقارير العقارات والعمولات وأداء الموظفين — فيلا لأعمال السمسرة</p>
+        </div>
+
+        {/* Commissions Summary */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <StatBox label="إجمالي العمولات" value={`${Number(analytics.commissions.total_commission).toLocaleString('en-US')} د.ك`} />
+          <StatBox label="العمولات المحصلة" value={`${Number(analytics.commissions.collected).toLocaleString('en-US')} د.ك`} />
+          <StatBox label="العمولات المستحقة" value={`${Number(analytics.commissions.pending).toLocaleString('en-US')} د.ك`} />
+          <StatBox label="صافي حصة المكتب" value={`${Number(analytics.commissions.office_share).toLocaleString('en-US')} د.ك`} />
+          <StatBox label="حصص المكاتب المتعاونة" value={`${Number(analytics.commissions.cooperating_office_share).toLocaleString('en-US')} د.ك`} />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* By Governorate */}
+          <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-extrabold text-sm text-emerald-950 mb-3">توزيع العقارات حسب المحافظة</h2>
+            <table className="w-full text-xs text-right">
+              <thead>
+                <tr className="border-b border-emerald-100 text-emerald-800">
+                  <th className="py-2">المحافظة</th>
+                  <th className="py-2">الإجمالي</th>
+                  <th className="py-2">متاح</th>
+                  <th className="py-2">محجوز</th>
+                  <th className="py-2">مباع / مؤجر</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.by_governorate.map((g: any) => (
+                  <tr key={g.governorate} className="border-b border-slate-100">
+                    <td className="py-2 font-bold">{g.governorate}</td>
+                    <td className="py-2">{g.total}</td>
+                    <td className="py-2 text-emerald-700 font-bold">{g.available}</td>
+                    <td className="py-2 text-blue-700">{g.reserved}</td>
+                    <td className="py-2 text-slate-600">{g.closed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* By Property Type */}
+          <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-extrabold text-sm text-emerald-950 mb-3">توزيع العقارات حسب النوع</h2>
+            <table className="w-full text-xs text-right">
+              <thead>
+                <tr className="border-b border-emerald-100 text-emerald-800">
+                  <th className="py-2">نوع العقار</th>
+                  <th className="py-2">الرمز</th>
+                  <th className="py-2">الإجمالي</th>
+                  <th className="py-2">متاح</th>
+                  <th className="py-2">مغلق</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.by_property_type.map((pt: any) => (
+                  <tr key={pt.property_type} className="border-b border-slate-100">
+                    <td className="py-2 font-bold">{PROPERTY_TYPE_MAP[pt.property_type]?.label || pt.property_type}</td>
+                    <td className="py-2 font-mono text-emerald-700">{PROPERTY_TYPE_MAP[pt.property_type]?.code}</td>
+                    <td className="py-2">{pt.total}</td>
+                    <td className="py-2 text-emerald-700 font-bold">{pt.available}</td>
+                    <td className="py-2 text-slate-600">{pt.closed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Employee Performance */}
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
+          <h2 className="font-extrabold text-sm text-emerald-950 mb-3">تقرير أداء الموظفين</h2>
+          <table className="w-full text-xs text-right">
+            <thead>
+              <tr className="border-b border-emerald-100 text-emerald-800">
+                <th className="py-2">الموظف</th>
+                <th className="py-2">العقارات المدخلة</th>
+                <th className="py-2">المتابعات المسجلة</th>
+                <th className="py-2">الصفقات المنجزة</th>
+                <th className="py-2">إجمالي عمولات الموظف</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analytics.employee_performance.map((emp: any) => (
+                <tr key={emp.id} className="border-b border-slate-100">
+                  <td className="py-2 font-bold">{emp.full_name}</td>
+                  <td className="py-2">{emp.properties_added}</td>
+                  <td className="py-2">{emp.followups_count}</td>
+                  <td className="py-2 font-bold text-emerald-700">{emp.deals_count}</td>
+                  <td className="py-2 font-bold">{Number(emp.total_employee_commission).toLocaleString('en-US')} د.ك</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  // Settings & Permissions (Admin only)
+  if (user?.role !== 'admin') {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center text-amber-900 font-bold text-sm">
+        إعدادات النظام وإدارة الصلاحيات متاحة للمدير العام فقط.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
+            <Settings className="w-5 h-5 text-emerald-700" />
+            إعدادات النظام وصلاحيات الموظفين
+          </h1>
+          <p className="text-xs text-slate-500">إدارة القواعد القابلة للتعديل (النسب، التنبيهات، التسلسل، والصلاحيات)</p>
+        </div>
+        <button
+          onClick={handleSaveSettings}
+          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+        >
+          <Save className="w-4 h-4" />
+          حفظ الإعدادات
+        </button>
+      </div>
+
+      {savedMsg && <div className="bg-emerald-100 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-bold">{savedMsg}</div>}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
+          <h2 className="font-extrabold text-sm text-emerald-950">القواعد التشغيلية والمطبوعات</h2>
+          {settings.map((s, idx) => (
+            <div key={s.key}>
+              <label className="block text-xs font-bold text-slate-600 mb-1">{s.label}</label>
+              <input
+                type="text"
+                value={s.value}
+                onChange={(e) => setSettings(settings.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item)))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5">
+          <h2 className="font-extrabold text-sm text-emerald-950 mb-3">التسلسل الرقمي المستقل للرموز</h2>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {sequences.map((sq) => (
+              <div key={sq.property_type} className="bg-emerald-50/70 p-2.5 rounded-xl flex justify-between items-center">
+                <span className="font-bold text-emerald-950">{PROPERTY_TYPE_MAP[sq.property_type]?.label} ({sq.prefix})</span>
+                <span className="font-mono font-bold text-emerald-800">آخر رقم: {sq.last_number}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Users & Permissions */}
+      <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-4">
+        <h2 className="font-extrabold text-sm text-emerald-950 flex items-center gap-2">
+          <Shield className="w-4 h-4 text-emerald-700" />
+          إدارة الموظفين وصلاحية كشف بيانات الملاك
+        </h2>
+
+        <form onSubmit={handleAddUser} className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 bg-emerald-50/60 p-3 rounded-xl">
+          <input required placeholder="الاسم الكامل *" value={uFull} onChange={(e) => setUFull(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
+          <input required placeholder="اسم المستخدم *" value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
+          <input required type="password" placeholder="كلمة المرور *" value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+            <input type="checkbox" checked={uCanViewOwner} onChange={(e) => setUCanViewOwner(e.target.checked)} />
+            كشف بيانات الملاك
+          </label>
+          <button type="submit" className="bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer py-2">
+            <UserPlus className="w-3.5 h-3.5" />
+            إضافة موظف
+          </button>
+        </form>
+
+        <div className="divide-y divide-slate-100 text-xs">
+          {usersList.map((u) => (
+            <div key={u.id} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <span className="font-bold text-emerald-950">{u.full_name}</span>
+                <span className="text-slate-400 mr-2">(@{u.username})</span>
+                <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${u.role === 'admin' ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                  {u.role === 'admin' ? 'مدير عام' : 'موظف'}
+                </span>
+              </div>
+              {u.role !== 'admin' && (
+                <button
+                  onClick={() => toggleUserOwnerPerm(u)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    u.can_view_owner_details ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {u.can_view_owner_details ? 'مصرح له بكشف بيانات الملاك' : 'محجوب عنه بيانات الملاك السرية'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-sm">
+    <div className="text-xs text-slate-500">{label}</div>
+    <div className="text-lg font-extrabold text-emerald-900 mt-1">{value}</div>
+  </div>
+);

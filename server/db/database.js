@@ -1,0 +1,242 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, '../../data');
+const DB_PATH = path.join(DATA_DIR, 'villa_brokerage.sqlite');
+
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+export const db = new DatabaseSync(DB_PATH);
+
+// Enable foreign keys and WAL mode for reliability
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL;');
+
+export function initSchema() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('admin', 'employee')),
+      phone TEXT,
+      can_view_owner_details INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      label TEXT NOT NULL,
+      category TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS property_sequences (
+      property_type TEXT PRIMARY KEY,
+      prefix TEXT NOT NULL,
+      last_number INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS cooperating_offices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      office_name TEXT NOT NULL,
+      contact_person TEXT NOT NULL,
+      phones TEXT NOT NULL,
+      covered_areas TEXT NOT NULL,
+      default_commission_split REAL NOT NULL DEFAULT 50,
+      notes TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      civil_id TEXT,
+      phone TEXT NOT NULL,
+      secondary_phone TEXT,
+      address TEXT,
+      client_type TEXT NOT NULL DEFAULT 'both' CHECK(client_type IN ('owner', 'buyer', 'tenant', 'investor', 'both')),
+      budget_min REAL,
+      budget_max REAL,
+      notes TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS client_communications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id),
+      contact_date TEXT NOT NULL,
+      channel TEXT NOT NULL CHECK(channel IN ('call', 'whatsapp', 'meeting', 'viewing')),
+      summary TEXT NOT NULL,
+      next_followup_date TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS properties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_code TEXT UNIQUE,
+      is_draft INTEGER NOT NULL DEFAULT 0,
+      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange')),
+      property_type TEXT NOT NULL,
+      governorate TEXT NOT NULL,
+      area TEXT NOT NULL,
+      block TEXT DEFAULT '',
+      street TEXT DEFAULT '',
+      avenue TEXT DEFAULT '',
+      plot_number TEXT DEFAULT '',
+      area_sqm REAL,
+      dimensions TEXT DEFAULT '',
+      frontage TEXT DEFAULT '',
+      setback TEXT DEFAULT '',
+      site_nature TEXT DEFAULT '',
+      general_specs TEXT DEFAULT '{}',
+      technical_specs TEXT DEFAULT '{}',
+      asking_price REAL,
+      current_offer_price REAL,
+      monthly_income REAL DEFAULT 0,
+      annual_income REAL DEFAULT 0,
+      roi_percent REAL DEFAULT 0,
+      source_type TEXT NOT NULL DEFAULT 'direct_owner' CHECK(source_type IN ('direct_owner', 'cooperating_office')),
+      owner_client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+      owner_name_override TEXT DEFAULT '',
+      owner_phone_override TEXT DEFAULT '',
+      hide_owner_from_staff INTEGER NOT NULL DEFAULT 0,
+      cooperating_office_id INTEGER REFERENCES cooperating_offices(id) ON DELETE SET NULL,
+      office_commission_agreement TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_followup_at TEXT NOT NULL DEFAULT (datetime('now')),
+      next_followup_date TEXT,
+      followup_status TEXT NOT NULL DEFAULT 'available' CHECK(followup_status IN ('available', 'negotiating', 'reserved', 'sold', 'rented', 'archived'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_properties_dup ON properties(governorate, area, block, plot_number);
+    CREATE INDEX IF NOT EXISTS idx_properties_type ON properties(property_type, is_draft, followup_status);
+
+    CREATE TABLE IF NOT EXISTS property_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      offer_amount REAL NOT NULL,
+      offer_date TEXT NOT NULL,
+      bidder_name TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      recorded_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS property_income_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      unit_category TEXT NOT NULL CHECK(unit_category IN ('apartment_model', 'shop', 'office', 'showroom', 'basement', 'floor')),
+      model_name TEXT NOT NULL,
+      unit_count INTEGER NOT NULL DEFAULT 1,
+      monthly_rent REAL NOT NULL DEFAULT 0,
+      area_sqm REAL,
+      rooms_count INTEGER,
+      bathrooms_count INTEGER,
+      notes TEXT DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS property_media (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      media_type TEXT NOT NULL CHECK(media_type IN ('image', 'video')),
+      file_path TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_cover INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS deals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deal_number TEXT UNIQUE NOT NULL,
+      property_id INTEGER NOT NULL REFERENCES properties(id),
+      client_id INTEGER NOT NULL REFERENCES clients(id),
+      cooperating_office_id INTEGER REFERENCES cooperating_offices(id) ON DELETE SET NULL,
+      employee_id INTEGER NOT NULL REFERENCES users(id),
+      deal_type TEXT NOT NULL,
+      deal_value REAL NOT NULL,
+      commission_rate REAL NOT NULL,
+      total_commission REAL NOT NULL,
+      office_share REAL NOT NULL,
+      employee_share REAL NOT NULL,
+      cooperating_office_share REAL NOT NULL DEFAULT 0,
+      commission_status TEXT NOT NULL DEFAULT 'pending' CHECK(commission_status IN ('pending', 'collected', 'partial')),
+      deal_date TEXT NOT NULL,
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS property_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER REFERENCES properties(id) ON DELETE CASCADE,
+      deal_id INTEGER REFERENCES deals(id) ON DELETE CASCADE,
+      doc_type TEXT NOT NULL DEFAULT 'other',
+      title TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      uploaded_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS client_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange')),
+      property_type TEXT NOT NULL,
+      preferred_governorates TEXT NOT NULL DEFAULT '[]',
+      preferred_areas TEXT NOT NULL DEFAULT '[]',
+      budget_min REAL,
+      budget_max REAL,
+      min_area_sqm REAL,
+      notes TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'matched', 'closed')),
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS appointments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER REFERENCES properties(id) ON DELETE CASCADE,
+      client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+      employee_id INTEGER NOT NULL REFERENCES users(id),
+      title TEXT NOT NULL,
+      appointment_type TEXT NOT NULL CHECK(appointment_type IN ('viewing', 'followup', 'signing')),
+      scheduled_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'completed', 'cancelled')),
+      notes DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  // Safe migrations for additional UI fields (map_url, site_nature_details, land_depth, land_shape, sale_method, bidder_phone)
+  const propCols = db.prepare(`PRAGMA table_info(properties)`).all().map((c) => c.name);
+  const addPropCol = (name, def) => {
+    if (!propCols.includes(name)) db.exec(`ALTER TABLE properties ADD COLUMN ${name} ${def};`);
+  };
+  addPropCol('map_url', "TEXT DEFAULT ''");
+  addPropCol('site_nature_details', "TEXT DEFAULT ''");
+  addPropCol('land_depth', "TEXT DEFAULT ''");
+  addPropCol('land_shape', "TEXT DEFAULT 'مستطيلة'");
+  addPropCol('sale_method', "TEXT DEFAULT 'fixed_price'");
+
+  const offerCols = db.prepare(`PRAGMA table_info(property_offers)`).all().map((c) => c.name);
+  if (!offerCols.includes('bidder_phone')) {
+    db.exec(`ALTER TABLE property_offers ADD COLUMN bidder_phone TEXT DEFAULT '';`);
+  }
+}
