@@ -237,7 +237,7 @@ INSERT INTO system_settings (key, value, label, category) VALUES
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO users (username, password_hash, full_name, role, phone, can_view_owner_details, is_active) VALUES
-  ('admin', '$2b$10$YhOotUJwTyXZv7XOYbNJv.uD97vHRbMnT6PquM4OsFbVk9ExtIuY2', 'ماجد الفضلي (المدير العام)', 'admin', '99001122', TRUE, TRUE),
+  ('admin', '$2b$10$YhOotUJwTyXZv7XOYbNJv.uD97vHRbMnT6PquM4OsFbVk9ExtIuY2', 'علي (المدير العام)', 'admin', '99001122', TRUE, TRUE),
   ('khaled', '$2b$10$vtSfNQnhFiVEf9oceGDw2OLPf8xdjln/uxU2GuHqPQXwVcK2Rp5F.', 'خالد العتيبي', 'employee', '99112233', FALSE, TRUE),
   ('sara', '$2b$10$vtSfNQnhFiVEf9oceGDw2OLPf8xdjln/uxU2GuHqPQXwVcK2Rp5F.', 'سارة المطيري', 'employee', '99445566', FALSE, TRUE)
 ON CONFLICT (username) DO NOTHING;

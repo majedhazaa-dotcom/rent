@@ -44,7 +44,7 @@ export function seedDatabase() {
     VALUES (?, ?, ?, ?, ?, ?, 1)
   `);
 
-  const adminId = insertUser.run('admin', adminHash, 'ماجد الفضلي (المدير العام)', 'admin', '99001122', 1).lastInsertRowid;
+  const adminId = insertUser.run('admin', adminHash, 'علي (المدير العام)', 'admin', '99001122', 1).lastInsertRowid;
   const emp1Id = insertUser.run('khaled', empHash, 'خالد العتيبي', 'employee', '99112233', 0).lastInsertRowid;
   const emp2Id = insertUser.run('sara', empHash, 'سارة المطيري', 'employee', '99445566', 0).lastInsertRowid;
 
