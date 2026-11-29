@@ -1,0 +1,222 @@
+import React, { useEffect, useState } from 'react';
+import {
+  LayoutDashboard, Building2, PlusCircle, Users, Handshake,
+  BarChart3, Settings, LogOut, Menu, X
+} from 'lucide-react';
+import { apiFetch, getToken, setToken } from './api/client';
+import { BrandLogo } from './components/BrandLogo';
+import { LoginView } from './components/LoginView';
+import { DashboardView } from './components/DashboardView';
+import { PropertiesListView } from './components/PropertiesListView';
+import { PropertyFormView } from './components/PropertyFormView';
+import { ClientsAndMatchingView } from './components/ClientsAndMatchingView';
+import { OfficesAndDealsView } from './components/OfficesAndDealsView';
+import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
+
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'reports' | 'settings';
+
+export function App() {
+  const [user, setUser] = useState<any>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [view, setView] = useState<ViewKey>('dashboard');
+  const [editingPropertyId, setEditingPropertyId] = useState<number | null>(null);
+  const [companySettings, setCompanySettings] = useState<Record<string, string>>({});
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const loadSettings = () => {
+    apiFetch('/api/reports/settings')
+      .then((res) => {
+        const map: Record<string, string> = {};
+        (res.settings || []).forEach((s: any) => { map[s.key] = s.value; });
+        setCompanySettings(map);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+    apiFetch('/api/auth/me')
+      .then((res) => {
+        setUser(res.user);
+        loadSettings();
+      })
+      .catch(() => setToken(null))
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  const handleLoginSuccess = (u: any) => {
+    setUser(u);
+    loadSettings();
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    setUser(null);
+  };
+
+  const openNewProperty = () => {
+    setEditingPropertyId(null);
+    setView('property_form');
+    setMobileMenuOpen(false);
+  };
+
+  const openEditProperty = (id: number) => {
+    setEditingPropertyId(id);
+    setView('property_form');
+    setMobileMenuOpen(false);
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-emerald-950 text-white font-bold">
+        جاري تحميل نظام فيلا لأعمال السمسرة...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginView onSuccess={handleLoginSuccess} />;
+  }
+
+  const navItems: { key: ViewKey; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
+    { key: 'dashboard', label: 'الرئيسية', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { key: 'property_form', label: 'إدخال عقار جديد', icon: <PlusCircle className="w-4 h-4" /> },
+    { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
+    { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
+    { key: 'reports', label: 'التقارير والتحليلات', icon: <BarChart3 className="w-4 h-4" /> },
+    { key: 'settings', label: 'الإعدادات والصلاحيات', icon: <Settings className="w-4 h-4" />, adminOnly: true },
+  ];
+
+  return (
+    <div className="min-h-screen flex bg-emerald-50/40 text-slate-800">
+      {/* Sidebar (Desktop) */}
+      <aside className="no-print hidden lg:flex w-64 bg-emerald-950 text-white flex-col justify-between p-4 shrink-0">
+        <div className="space-y-6">
+          <div className="pb-4 border-b border-emerald-800/70">
+            <BrandLogo size="sm" light />
+          </div>
+
+          <nav className="space-y-1.5">
+            {navItems
+              .filter((item) => !item.adminOnly || user.role === 'admin')
+              .map((item) => {
+                const active = view === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => {
+                      if (item.key === 'property_form') openNewProperty();
+                      else setView(item.key);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-emerald-100/80 hover:bg-emerald-900 hover:text-white'
+                    }`}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </button>
+                );
+              })}
+          </nav>
+        </div>
+
+        <div className="pt-4 border-t border-emerald-800/70 space-y-3">
+          <div className="bg-emerald-900/70 rounded-xl p-3">
+            <div className="text-xs font-extrabold text-white">{user.full_name}</div>
+            <div className="text-[11px] text-emerald-300 mt-0.5">
+              {user.role === 'admin' ? 'صلاحية: المدير العام' : 'صلاحية: موظف مبيعات'}
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-900 hover:bg-red-900/60 text-emerald-100 text-xs font-bold transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            تسجيل الخروج
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Mobile Header */}
+        <header className="no-print lg:hidden bg-emerald-950 text-white p-3.5 flex items-center justify-between">
+          <BrandLogo size="sm" light />
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-emerald-900">
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </header>
+
+        {mobileMenuOpen && (
+          <div className="no-print lg:hidden bg-emerald-900 text-white p-3 space-y-1.5">
+            {navItems
+              .filter((item) => !item.adminOnly || user.role === 'admin')
+              .map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => {
+                    if (item.key === 'property_form') openNewProperty();
+                    else { setView(item.key); setMobileMenuOpen(false); }
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-800"
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              ))}
+            <button onClick={handleLogout} className="w-full text-right px-3 py-2 text-xs text-red-200 font-bold">
+              تسجيل الخروج
+            </button>
+          </div>
+        )}
+
+        <main className="flex-1 p-4 md:p-7 overflow-y-auto">
+          {view === 'dashboard' && (
+            <DashboardView
+              user={user}
+              onOpenProperty={openEditProperty}
+              onNewProperty={openNewProperty}
+              onNavigate={(v) => setView(v)}
+            />
+          )}
+          {view === 'properties' && (
+            <PropertiesListView
+              user={user}
+              companySettings={companySettings}
+              onNewProperty={openNewProperty}
+              onEditProperty={openEditProperty}
+            />
+          )}
+          {view === 'property_form' && (
+            <PropertyFormView
+              propertyId={editingPropertyId}
+              user={user}
+              companySettings={companySettings}
+              onSaved={() => setView('properties')}
+              onCancel={() => setView('properties')}
+            />
+          )}
+          {view === 'clients' && (
+            <ClientsAndMatchingView onOpenProperty={openEditProperty} />
+          )}
+          {view === 'deals' && <OfficesAndDealsView />}
+          {view === 'reports' && (
+            <ReportsAndSettingsView user={user} mode="reports" onSettingsUpdated={loadSettings} />
+          )}
+          {view === 'settings' && (
+            <ReportsAndSettingsView user={user} mode="settings" onSettingsUpdated={loadSettings} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default App;

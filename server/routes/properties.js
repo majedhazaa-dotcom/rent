@@ -1,0 +1,590 @@
+import express from 'express';
+import multer from 'multer';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { db } from '../db/database.js';
+import { requireAuth, maskPropertyOwner } from '../middleware/auth.js';
+import { validatePropertyPayload, findDuplicateProperties } from '../utils/validation.js';
+import {
+  generateNextPropertyCode,
+  calculateIncomeMetrics,
+  generateWhatsappMessage,
+  getSetting,
+} from '../utils/propertyHelpers.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const UPLOADS_ROOT = path.resolve(__dirname, '../../uploads');
+const MEDIA_DIR = path.join(UPLOADS_ROOT, 'media');
+const DOCS_DIR = path.join(UPLOADS_ROOT, 'docs');
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
+fs.mkdirSync(DOCS_DIR, { recursive: true });
+
+const mediaStorage = multer.diskStorage({
+  destination: (_, __, cb) => cb(null, MEDIA_DIR),
+  filename: (_, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+  },
+});
+
+const docsStorage = multer.diskStorage({
+  destination: (_, __, cb) => cb(null, DOCS_DIR),
+  filename: (_, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `doc-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+  },
+});
+
+const uploadMedia = multer({ storage: mediaStorage, limits: { fileSize: 50 * 1024 * 1024 } });
+const uploadDocs = multer({ storage: docsStorage, limits: { fileSize: 25 * 1024 * 1024 } });
+
+const router = express.Router();
+
+function enrichProperty(row, user) {
+  if (!row) return null;
+  const parsed = {
+    ...row,
+    is_draft: Boolean(row.is_draft),
+    hide_owner_from_staff: Boolean(row.hide_owner_from_staff),
+    general_specs: JSON.parse(row.general_specs || '{}'),
+    technical_specs: JSON.parse(row.technical_specs || '{}'),
+  };
+  return maskPropertyOwner(parsed, user);
+}
+
+router.get('/check-duplicate', requireAuth, (req, res) => {
+  const { governorate, area, block, plot_number, exclude_id } = req.query;
+  const duplicates = findDuplicateProperties({
+    governorate,
+    area,
+    block,
+    plot_number,
+    excludeId: exclude_id,
+  });
+  res.json({ has_duplicate: duplicates.length > 0, duplicates });
+});
+
+router.get('/', requireAuth, (req, res) => {
+  const {
+    is_draft = '0',
+    search = '',
+    operation_type = '',
+    property_type = '',
+    governorate = '',
+    area = '',
+    followup_status = '',
+    stale_only = '0',
+  } = req.query;
+
+  const staleDays = parseInt(getSetting('stale_alert_days', '30'), 10) || 30;
+  const conditions = ['p.is_draft = ?'];
+  const params = [is_draft === '1' ? 1 : 0];
+
+  if (operation_type) {
+    conditions.push('p.operation_type = ?');
+    params.push(operation_type);
+  }
+  if (property_type) {
+    conditions.push('p.property_type = ?');
+    params.push(property_type);
+  }
+  if (governorate) {
+    conditions.push('p.governorate = ?');
+    params.push(governorate);
+  }
+  if (area) {
+    conditions.push('p.area = ?');
+    params.push(area);
+  }
+  if (followup_status) {
+    conditions.push('p.followup_status = ?');
+    params.push(followup_status);
+  }
+  if (stale_only === '1') {
+    conditions.push(`julianday('now') - julianday(p.last_followup_at) >= ?`);
+    conditions.push(`p.followup_status IN ('available', 'negotiating', 'reserved')`);
+    params.push(staleDays);
+  }
+  if (search && String(search).trim()) {
+    const q = `%${String(search).trim()}%`;
+    conditions.push(`(
+      p.property_code LIKE ? OR p.governorate LIKE ? OR p.area LIKE ? OR
+      p.block LIKE ? OR p.plot_number LIKE ? OR p.notes LIKE ?
+    )`);
+    params.push(q, q, q, q, q, q);
+  }
+
+  const rows = db.prepare(`
+    SELECT p.*,
+      u.full_name AS created_by_name,
+      c.full_name AS owner_client_name,
+      c.phone AS owner_client_phone,
+      co.office_name AS cooperating_office_name,
+      CAST(julianday('now') - julianday(p.last_followup_at) AS INTEGER) AS days_since_followup,
+      (SELECT file_path FROM property_media pm WHERE pm.property_id = p.id AND pm.media_type = 'image' ORDER BY pm.is_cover DESC, pm.sort_order ASC LIMIT 1) AS cover_image
+    FROM properties p
+    LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN clients c ON c.id = p.owner_client_id
+    LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY p.updated_at DESC, p.id DESC
+  `).all(...params);
+
+  res.json(rows.map((r) => enrichProperty(r, req.user)));
+});
+
+router.get('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare(`
+    SELECT p.*,
+      u.full_name AS created_by_name,
+      c.full_name AS owner_client_name,
+      c.phone AS owner_client_phone,
+      co.office_name AS cooperating_office_name,
+      co.contact_person AS cooperating_contact_person,
+      co.phones AS cooperating_phones,
+      CAST(julianday('now') - julianday(p.last_followup_at) AS INTEGER) AS days_since_followup
+    FROM properties p
+    LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN clients c ON c.id = p.owner_client_id
+    LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
+    WHERE p.id = ?
+  `).get(id);
+
+  if (!row) return res.status(404).json({ error: 'العقار غير موجود' });
+
+  const offers = db.prepare(`
+    SELECT po.*, u.full_name AS recorded_by_name
+    FROM property_offers po
+    LEFT JOIN users u ON u.id = po.recorded_by
+    WHERE po.property_id = ?
+    ORDER BY po.offer_date DESC, po.id DESC
+  `).all(id);
+
+  const income_units = db.prepare(`
+    SELECT * FROM property_income_units WHERE property_id = ? ORDER BY id ASC
+  `).all(id);
+
+  const media = db.prepare(`
+    SELECT * FROM property_media WHERE property_id = ? ORDER BY is_cover DESC, sort_order ASC, id ASC
+  `).all(id);
+
+  const documents = db.prepare(`
+    SELECT pd.*, u.full_name AS uploaded_by_name
+    FROM property_documents pd
+    LEFT JOIN users u ON u.id = pd.uploaded_by
+    WHERE pd.property_id = ?
+    ORDER BY pd.created_at DESC
+  `).all(id);
+
+  const enriched = enrichProperty(row, req.user);
+  enriched.offers = offers;
+  enriched.income_units = income_units;
+  enriched.media = media;
+  enriched.documents = documents;
+  enriched.whatsapp_message = generateWhatsappMessage(enriched);
+
+  res.json(enriched);
+});
+
+router.post('/', requireAuth, (req, res) => {
+  const body = req.body || {};
+  const isDraft = Boolean(body.is_draft);
+
+  const errors = validatePropertyPayload(body, isDraft);
+  if (errors.length > 0) {
+    return res.status(400).json({ error: errors[0], errors });
+  }
+
+  // Duplicate check
+  const duplicates = findDuplicateProperties({
+    governorate: body.governorate,
+    area: body.area,
+    block: body.block,
+    plot_number: body.plot_number,
+  });
+  if (duplicates.length > 0 && !body.confirm_duplicate) {
+    return res.status(409).json({
+      error: 'تنبيه: يوجد عقار مسجل مسبقاً بنفس العنوان (المحافظة + المنطقة + القطعة + رقم القسيمة)',
+      duplicates,
+      requires_confirmation: true,
+    });
+  }
+
+  const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
+  const incomeMetrics = ['investment_building', 'commercial_building', 'commercial_complex'].includes(body.property_type)
+    ? calculateIncomeMetrics(incomeUnits, body.asking_price)
+    : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
+
+  let propertyId;
+  let assignedCode = null;
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+
+    if (!isDraft) {
+      if (body.property_code && req.user.role === 'admin') {
+        const dupCode = db.prepare('SELECT id FROM properties WHERE property_code = ?').get(body.property_code.trim());
+        if (dupCode) throw new Error('رمز العقار المدخل مستخدم مسبقاً');
+        assignedCode = body.property_code.trim();
+      } else {
+        assignedCode = generateNextPropertyCode(body.property_type);
+      }
+    }
+
+    const info = db.prepare(`
+      INSERT INTO properties (
+        property_code, is_draft, operation_type, property_type,
+        governorate, area, block, street, avenue, plot_number,
+        map_url, area_sqm, dimensions, frontage, setback, land_depth, land_shape,
+        site_nature, site_nature_details,
+        general_specs, technical_specs,
+        sale_method, asking_price, current_offer_price, monthly_income, annual_income, roi_percent,
+        source_type, owner_client_id, owner_name_override, owner_phone_override,
+        hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
+        notes, created_by, next_followup_date, followup_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      assignedCode,
+      isDraft ? 1 : 0,
+      body.operation_type,
+      body.property_type,
+      body.governorate,
+      body.area,
+      body.block || '',
+      body.street || '',
+      body.avenue || '',
+      body.plot_number || '',
+      body.map_url || '',
+      body.area_sqm ? Number(body.area_sqm) : null,
+      body.dimensions || '',
+      body.frontage || '',
+      body.setback || '',
+      body.land_depth || '',
+      body.land_shape || 'مستطيلة',
+      body.site_nature || '',
+      body.site_nature_details || '',
+      JSON.stringify(body.general_specs || {}),
+      JSON.stringify(body.technical_specs || {}),
+      body.sale_method || 'fixed_price',
+      body.asking_price ? Number(body.asking_price) : null,
+      body.current_offer_price ? Number(body.current_offer_price) : null,
+      incomeMetrics.monthly_income,
+      incomeMetrics.annual_income,
+      incomeMetrics.roi_percent,
+      body.source_type || 'direct_owner',
+      body.owner_client_id ? Number(body.owner_client_id) : null,
+      body.owner_name_override || '',
+      body.owner_phone_override || '',
+      body.hide_owner_from_staff ? 1 : 0,
+      body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+      body.office_commission_agreement || '',
+      body.notes || '',
+      req.user.id,
+      body.next_followup_date || null,
+      body.followup_status || 'available'
+    );
+
+    propertyId = info.lastInsertRowid;
+
+    // Save income units
+    if (incomeUnits.length > 0) {
+      const insertUnit = db.prepare(`
+        INSERT INTO property_income_units (property_id, unit_category, model_name, unit_count, monthly_rent, area_sqm, rooms_count, bathrooms_count, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const u of incomeUnits) {
+        insertUnit.run(
+          propertyId,
+          u.unit_category || 'apartment_model',
+          u.model_name || 'نموذج',
+          Number(u.unit_count) || 1,
+          Number(u.monthly_rent) || 0,
+          u.area_sqm ? Number(u.area_sqm) : null,
+          u.rooms_count ? Number(u.rooms_count) : null,
+          u.bathrooms_count ? Number(u.bathrooms_count) : null,
+          u.notes || ''
+        );
+      }
+    }
+
+    // Record initial offer in timeline if present
+    if (body.current_offer_price && Number(body.current_offer_price) > 0) {
+      db.prepare(`
+        INSERT INTO property_offers (property_id, offer_amount, offer_date, bidder_name, notes, recorded_by)
+        VALUES (?, ?, date('now'), ?, ?, ?)
+      `).run(
+        propertyId,
+        Number(body.current_offer_price),
+        body.initial_bidder_name || 'سوم عند الإدخال',
+        'تم تسجيله عند إدخال العقار',
+        req.user.id
+      );
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    return res.status(400).json({ error: err.message || 'تعذر حفظ العقار' });
+  }
+
+  res.status(201).json({
+    id: propertyId,
+    property_code: assignedCode,
+    is_draft: isDraft,
+    message: isDraft ? 'تم حفظ المسودة بنجاح (بدون إصدار رمز عقار)' : `تم اعتماد العقار بنجاح بالرمز ${assignedCode}`,
+  });
+});
+
+router.put('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'العقار غير موجود' });
+
+  // Employees can only edit within their scope (their own properties or if admin)
+  if (req.user.role !== 'admin' && existing.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'يمكنك تعديل العقارات التي قمت بإدخالها فقط' });
+  }
+
+  const body = req.body || {};
+  const isDraft = body.is_draft !== undefined ? Boolean(body.is_draft) : Boolean(existing.is_draft);
+
+  // Code modification check: ONLY Admin can edit property_code
+  if (body.property_code !== undefined && body.property_code !== existing.property_code && existing.property_code !== null) {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'تعديل رمز العقار متاح للمدير العام فقط' });
+    }
+  }
+
+  const errors = validatePropertyPayload(body, isDraft);
+  if (errors.length > 0) {
+    return res.status(400).json({ error: errors[0], errors });
+  }
+
+  const duplicates = findDuplicateProperties({
+    governorate: body.governorate,
+    area: body.area,
+    block: body.block,
+    plot_number: body.plot_number,
+    excludeId: id,
+  });
+  if (duplicates.length > 0 && !body.confirm_duplicate) {
+    return res.status(409).json({
+      error: 'تنبيه: يوجد عقار آخر مسجل بنفس العنوان (المحافظة + المنطقة + القطعة + رقم القسيمة)',
+      duplicates,
+      requires_confirmation: true,
+    });
+  }
+
+  const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
+  const incomeMetrics = ['investment_building', 'commercial_building', 'commercial_complex'].includes(body.property_type)
+    ? calculateIncomeMetrics(incomeUnits, body.asking_price)
+    : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
+
+  let nextCode = existing.property_code;
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+
+    if (!isDraft && !existing.property_code) {
+      // Transitioning from Draft -> Finalized
+      nextCode = generateNextPropertyCode(body.property_type);
+    } else if (!isDraft && req.user.role === 'admin' && body.property_code && body.property_code.trim() !== existing.property_code) {
+      const dupCode = db.prepare('SELECT id FROM properties WHERE property_code = ? AND id != ?').get(body.property_code.trim(), id);
+      if (dupCode) throw new Error('رمز العقار المدخل مستخدم لعقار آخر');
+      nextCode = body.property_code.trim();
+    }
+
+    db.prepare(`
+      UPDATE properties SET
+        property_code = ?,
+        is_draft = ?,
+        operation_type = ?,
+        property_type = ?,
+        governorate = ?,
+        area = ?,
+        block = ?,
+        street = ?,
+        avenue = ?,
+        plot_number = ?,
+        map_url = ?,
+        area_sqm = ?,
+        dimensions = ?,
+        frontage = ?,
+        setback = ?,
+        land_depth = ?,
+        land_shape = ?,
+        site_nature = ?,
+        site_nature_details = ?,
+        general_specs = ?,
+        technical_specs = ?,
+        sale_method = ?,
+        asking_price = ?,
+        current_offer_price = ?,
+        monthly_income = ?,
+        annual_income = ?,
+        roi_percent = ?,
+        source_type = ?,
+        owner_client_id = ?,
+        owner_name_override = ?,
+        owner_phone_override = ?,
+        hide_owner_from_staff = ?,
+        cooperating_office_id = ?,
+        office_commission_agreement = ?,
+        notes = ?,
+        updated_at = datetime('now'),
+        last_followup_at = datetime('now'),
+        next_followup_date = ?,
+        followup_status = ?
+      WHERE id = ?
+    `).run(
+      isDraft ? null : nextCode,
+      isDraft ? 1 : 0,
+      body.operation_type,
+      body.property_type,
+      body.governorate,
+      body.area,
+      body.block || '',
+      body.street || '',
+      body.avenue || '',
+      body.plot_number || '',
+      body.map_url || '',
+      body.area_sqm ? Number(body.area_sqm) : null,
+      body.dimensions || '',
+      body.frontage || '',
+      body.setback || '',
+      body.land_depth || '',
+      body.land_shape || 'مستطيلة',
+      body.site_nature || '',
+      body.site_nature_details || '',
+      JSON.stringify(body.general_specs || {}),
+      JSON.stringify(body.technical_specs || {}),
+      body.sale_method || 'fixed_price',
+      body.asking_price ? Number(body.asking_price) : null,
+      body.current_offer_price ? Number(body.current_offer_price) : null,
+      incomeMetrics.monthly_income,
+      incomeMetrics.annual_income,
+      incomeMetrics.roi_percent,
+      body.source_type || 'direct_owner',
+      body.owner_client_id ? Number(body.owner_client_id) : null,
+      body.owner_name_override || '',
+      body.owner_phone_override || '',
+      body.hide_owner_from_staff !== undefined ? (body.hide_owner_from_staff ? 1 : 0) : existing.hide_owner_from_staff,
+      body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+      body.office_commission_agreement || '',
+      body.notes || '',
+      body.next_followup_date || null,
+      body.followup_status || existing.followup_status,
+      id
+    );
+
+    if (Array.isArray(body.income_units)) {
+      db.prepare('DELETE FROM property_income_units WHERE property_id = ?').run(id);
+      const insertUnit = db.prepare(`
+        INSERT INTO property_income_units (property_id, unit_category, model_name, unit_count, monthly_rent, area_sqm, rooms_count, bathrooms_count, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const u of incomeUnits) {
+        insertUnit.run(
+          id,
+          u.unit_category || 'apartment_model',
+          u.model_name || 'نموذج',
+          Number(u.unit_count) || 1,
+          Number(u.monthly_rent) || 0,
+          u.area_sqm ? Number(u.area_sqm) : null,
+          u.rooms_count ? Number(u.rooms_count) : null,
+          u.bathrooms_count ? Number(u.bathrooms_count) : null,
+          u.notes || ''
+        );
+      }
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    return res.status(400).json({ error: err.message || 'تعذر تحديث العقار' });
+  }
+
+  res.json({
+    id,
+    property_code: isDraft ? null : nextCode,
+    message: isDraft ? 'تم تحديث المسودة' : `تم حفظ التعديلات بنجاح (${nextCode})`,
+  });
+});
+
+router.post('/:id/offers', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const { offer_amount, offer_date, bidder_name, bidder_phone, notes } = req.body || {};
+  if (!offer_amount || Number(offer_amount) <= 0) {
+    return res.status(400).json({ error: 'يرجى إدخال قيمة سوم صحيحة' });
+  }
+  const prop = db.prepare('SELECT id FROM properties WHERE id = ?').get(id);
+  if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
+
+  db.prepare(`
+    INSERT INTO property_offers (property_id, offer_amount, offer_date, bidder_name, bidder_phone, notes, recorded_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, Number(offer_amount), offer_date || new Date().toISOString().slice(0, 10), bidder_name || '', bidder_phone || '', notes || '', req.user.id);
+
+  db.prepare(`
+    UPDATE properties SET current_offer_price = ?, last_followup_at = datetime('now'), updated_at = datetime('now') WHERE id = ?
+  `).run(Number(offer_amount), id);
+
+  res.status(201).json({ message: 'تم تسجيل السوم في السجل الزمني وتحديث السوم الحالي' });
+});
+
+router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res) => {
+  const id = Number(req.params.id);
+  const prop = db.prepare('SELECT id FROM properties WHERE id = ?').get(id);
+  if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
+
+  const insert = db.prepare(`
+    INSERT INTO property_media (property_id, media_type, file_path, file_name, sort_order, is_cover)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+
+  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM property_media WHERE property_id = ?').get(id).cnt;
+  const uploaded = [];
+
+  (req.files || []).forEach((file, idx) => {
+    const isVideo = file.mimetype.startsWith('video/');
+    const filePath = `/uploads/media/${file.filename}`;
+    const info = insert.run(id, isVideo ? 'video' : 'image', filePath, file.originalname, existingCount + idx, existingCount === 0 && idx === 0 && !isVideo ? 1 : 0);
+    uploaded.push({ id: info.lastInsertRowid, file_path: filePath, media_type: isVideo ? 'video' : 'image', file_name: file.originalname });
+  });
+
+  res.status(201).json({ uploaded });
+});
+
+router.delete('/:id/media/:mediaId', requireAuth, (req, res) => {
+  db.prepare('DELETE FROM property_media WHERE id = ? AND property_id = ?').run(Number(req.params.mediaId), Number(req.params.id));
+  res.json({ message: 'تم حذف الوسيط' });
+});
+
+router.post('/:id/documents', requireAuth, uploadDocs.single('file'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!req.file) return res.status(400).json({ error: 'يرجى إرفاق ملف' });
+
+  const { doc_type = 'other', title = req.file.originalname } = req.body || {};
+  const filePath = `/uploads/docs/${req.file.filename}`;
+  const info = db.prepare(`
+    INSERT INTO property_documents (property_id, doc_type, title, file_path, file_name, uploaded_by)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(id, doc_type, title, filePath, req.file.originalname, req.user.id);
+
+  res.status(201).json({ id: info.lastInsertRowid, file_path: filePath, title });
+});
+
+router.delete('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'العقار غير موجود' });
+  if (req.user.role !== 'admin' && existing.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'لا تملك صلاحية حذف هذا العقار' });
+  }
+  db.prepare('DELETE FROM properties WHERE id = ?').run(id);
+  res.json({ message: 'تم حذف العقار بنجاح' });
+});
+
+export default router;

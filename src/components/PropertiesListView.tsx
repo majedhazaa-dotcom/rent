@@ -1,0 +1,231 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle
+} from 'lucide-react';
+import { apiFetch } from '../api/client';
+import {
+  OPERATION_TYPES,
+  PROPERTY_TYPES,
+  PROPERTY_TYPE_MAP,
+  GOVERNORATES,
+  FOLLOW_UP_STATUSES,
+} from '../../shared/constants.js';
+import { A4PreviewModal } from './A4PreviewModal';
+
+export const PropertiesListView: React.FC<{
+  user: any;
+  companySettings: Record<string, string>;
+  onNewProperty: () => void;
+  onEditProperty: (id: number) => void;
+}> = ({ user, companySettings, onNewProperty, onEditProperty }) => {
+  const [tab, setTab] = useState<'active' | 'drafts'>('active');
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [opFilter, setOpFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [govFilter, setGovFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [previewItem, setPreviewItem] = useState<any | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const load = () => {
+    setLoading(true);
+    const qs = new URLSearchParams({
+      is_draft: tab === 'drafts' ? '1' : '0',
+      ...(search ? { search } : {}),
+      ...(opFilter ? { operation_type: opFilter } : {}),
+      ...(typeFilter ? { property_type: typeFilter } : {}),
+      ...(govFilter ? { governorate: govFilter } : {}),
+      ...(statusFilter ? { followup_status: statusFilter } : {}),
+    });
+    apiFetch(`/api/properties?${qs.toString()}`)
+      .then(setItems)
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
+  }, [tab, opFilter, typeFilter, govFilter, statusFilter]);
+
+  const handleOpenPreview = async (id: number) => {
+    const full = await apiFetch(`/api/properties/${id}`);
+    setPreviewItem(full);
+  };
+
+  const handleCopyWhatsapp = async (id: number) => {
+    const full = await apiFetch(`/api/properties/${id}`);
+    navigator.clipboard.writeText(full.whatsapp_message || '');
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold text-emerald-950">سجل العقارات والمسودات</h1>
+          <p className="text-xs text-slate-500">المسودات محفوظة بشكل منفصل ولا تصدر رمزاً أو تظهر في البحث والمطابقة</p>
+        </div>
+        <button
+          onClick={onNewProperty}
+          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          إدخال عقار جديد
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-emerald-200 pb-2">
+        <button
+          onClick={() => setTab('active')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-2 ${
+            tab === 'active' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          العقارات المعتمدة
+        </button>
+        <button
+          onClick={() => setTab('drafts')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-2 ${
+            tab === 'drafts' ? 'bg-amber-600 text-white' : 'bg-white text-slate-600 border border-slate-200'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          المسودات (بدون رمز)
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-emerald-100 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-3">
+        <div className="sm:col-span-2 relative">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && load()}
+            placeholder="بحث بالرمز، المنطقة، القطعة، القسيمة..."
+            className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-xs"
+          />
+          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+        </div>
+        <select value={opFilter} onChange={(e) => setOpFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل العمليات</option>
+          {OPERATION_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل أنواع العقارات</option>
+          {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} ({t.code})</option>)}
+        </select>
+        <select value={govFilter} onChange={(e) => setGovFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل المحافظات</option>
+          {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل الحالات</option>
+          {FOLLOW_UP_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
+      </div>
+
+      {/* Table/Cards */}
+      {loading ? (
+        <div className="p-10 text-center text-emerald-700 text-sm font-semibold">جاري التحميل...</div>
+      ) : items.length === 0 ? (
+        <div className="bg-white rounded-2xl p-10 text-center text-slate-500 text-sm border border-emerald-100">
+          لا توجد عقارات مطابقة للبحث.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {items.map((p) => {
+            const typeInfo = PROPERTY_TYPE_MAP[p.property_type];
+            const opLabel = OPERATION_TYPES.find((o) => o.value === p.operation_type)?.label;
+            const statusLabel = FOLLOW_UP_STATUSES.find((s) => s.value === p.followup_status)?.label;
+            return (
+              <div key={p.id} className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-sm hover:border-emerald-300 transition flex flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
+                        p.is_draft ? 'bg-amber-100 text-amber-900' : 'bg-emerald-800 text-white'
+                      }`}>
+                        {p.property_code || 'مسودة'}
+                      </span>
+                      <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded-lg">
+                        {opLabel} • {typeInfo?.label}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  <div className="font-bold text-sm text-slate-800 mb-1">
+                    {p.governorate} — {p.area} {p.block ? `(قطعة ${p.block})` : ''} {p.plot_number ? `قسيمة ${p.plot_number}` : ''}
+                  </div>
+
+                  <div className="flex flex-wrap gap-3 text-xs text-slate-500 mb-3">
+                    {p.area_sqm && <span>المساحة: {p.area_sqm} م²</span>}
+                    {p.site_nature && <span>الموقع: {p.site_nature}</span>}
+                    {p.asking_price && (
+                      <span className="font-bold text-emerald-900">
+                        المطلوب: {Number(p.asking_price).toLocaleString('en-US')} د.ك
+                      </span>
+                    )}
+                    {p.roi_percent > 0 && (
+                      <span className="font-bold text-emerald-700">العائد: {p.roi_percent}%</span>
+                    )}
+                  </div>
+
+                  {p.days_since_followup >= 30 && !p.is_draft && (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg mb-2 inline-flex items-center gap-1 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      لم يُحدّث منذ {p.days_since_followup} يوماً
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <div className="text-[11px] text-slate-400">بواسطة: {p.created_by_name}</div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleCopyWhatsapp(p.id)}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedId === p.id ? <Check className="w-3.5 h-3.5" /> : <MessageCircle className="w-3.5 h-3.5" />}
+                      {copiedId === p.id ? 'نُسخت' : 'واتساب'}
+                    </button>
+                    <button
+                      onClick={() => handleOpenPreview(p.id)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      A4
+                    </button>
+                    <button
+                      onClick={() => onEditProperty(p.id)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      تعديل
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {previewItem && (
+        <A4PreviewModal
+          property={previewItem}
+          user={user}
+          companySettings={companySettings}
+          onClose={() => setPreviewItem(null)}
+        />
+      )}
+    </div>
+  );
+};
