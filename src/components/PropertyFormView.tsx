@@ -917,7 +917,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 inputMode="numeric"
                 value={currentOfferPrice}
                 onChange={(e) => setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value))}
-                placeholder="300000"
+                placeholder="أدخل المبلغ"
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-amber-800"
               />
             </div>
@@ -928,7 +928,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 inputMode="numeric"
                 value={askingPrice}
                 onChange={(e) => setAskingPrice(sanitizeWholeAmountInput(e.target.value))}
-                placeholder="350000"
+                placeholder="أدخل المبلغ"
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-emerald-900"
               />
             </div>
