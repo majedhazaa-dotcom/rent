@@ -237,14 +237,15 @@ router.post('/', requireAuth, (req, res) => {
       INSERT INTO properties (
         property_code, is_draft, operation_type, property_type,
         governorate, area, block, street, avenue, plot_number,
-        map_url, area_sqm, dimensions, frontage, setback, land_depth, land_shape,
+        map_url, kuwait_finder_url, paci_number,
+        area_sqm, dimensions, frontage, setback, land_depth, land_shape,
         site_nature, site_nature_details,
         general_specs, technical_specs,
         sale_method, asking_price, current_offer_price, monthly_income, annual_income, roi_percent,
         source_type, owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
         notes, created_by, next_followup_date, followup_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       assignedCode,
       isDraft ? 1 : 0,
@@ -257,6 +258,8 @@ router.post('/', requireAuth, (req, res) => {
       body.avenue || '',
       body.plot_number || '',
       body.map_url || '',
+      body.kuwait_finder_url || '',
+      body.paci_number || '',
       body.area_sqm ? Number(body.area_sqm) : null,
       body.dimensions || '',
       body.frontage || '',
@@ -409,6 +412,8 @@ router.put('/:id', requireAuth, (req, res) => {
         avenue = ?,
         plot_number = ?,
         map_url = ?,
+        kuwait_finder_url = ?,
+        paci_number = ?,
         area_sqm = ?,
         dimensions = ?,
         frontage = ?,
@@ -450,6 +455,8 @@ router.put('/:id', requireAuth, (req, res) => {
       body.avenue || '',
       body.plot_number || '',
       body.map_url || '',
+      body.kuwait_finder_url || '',
+      body.paci_number || '',
       body.area_sqm ? Number(body.area_sqm) : null,
       body.dimensions || '',
       body.frontage || '',

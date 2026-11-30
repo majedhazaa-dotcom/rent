@@ -147,7 +147,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
               <div className="border border-slate-200 rounded-xl p-4">
                 <h3 className="font-bold text-emerald-900 border-b border-emerald-100 pb-2 mb-3 text-sm">
-                  العنوان الكويتي
+                  بيانات الموقع والعنوان
                 </h3>
                 <dl className="grid grid-cols-2 gap-y-2 text-sm">
                   <dt className="text-slate-500">المحافظة:</dt>

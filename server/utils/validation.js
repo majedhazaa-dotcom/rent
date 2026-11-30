@@ -54,6 +54,9 @@ export function validatePropertyPayload(body, isDraft = false) {
   if (body.owner_phone_override && !isValidKuwaitPhone(body.owner_phone_override)) {
     errors.push('رقم هاتف المالك يجب أن يتكون من 8 أرقام فقط بدون أحرف');
   }
+  if (body.paci_number && !isValidKuwaitPhone(body.paci_number)) {
+    errors.push('الرقم الآلي يجب أن يتكون من 8 أرقام فقط بدون أحرف');
+  }
 
   if (body.followup_status && !VALID_STATUSES.has(body.followup_status)) {
     errors.push('حالة المتابعة غير صالحة');

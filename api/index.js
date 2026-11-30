@@ -168,6 +168,9 @@ function validatePropertyPayload(body, isDraft = false) {
   if (body.owner_phone_override && !isValidKuwaitPhone(body.owner_phone_override)) {
     errors.push('رقم هاتف المالك يجب أن يتكون من 8 أرقام فقط بدون أحرف');
   }
+  if (body.paci_number && !isValidKuwaitPhone(body.paci_number)) {
+    errors.push('الرقم الآلي يجب أن يتكون من 8 أرقام فقط بدون أحرف');
+  }
   return errors;
 }
 
@@ -392,6 +395,8 @@ app.post('/api/properties', requireAuth, async (req, res) => {
       avenue: body.avenue || '',
       plot_number: body.plot_number || '',
       map_url: body.map_url || '',
+      kuwait_finder_url: body.kuwait_finder_url || '',
+      paci_number: body.paci_number || '',
       area_sqm: body.area_sqm ? Number(body.area_sqm) : null,
       dimensions: body.dimensions || '',
       frontage: body.frontage || '',
@@ -498,6 +503,8 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     avenue: body.avenue || '',
     plot_number: body.plot_number || '',
     map_url: body.map_url || '',
+    kuwait_finder_url: body.kuwait_finder_url || '',
+    paci_number: body.paci_number || '',
     area_sqm: body.area_sqm ? Number(body.area_sqm) : null,
     dimensions: body.dimensions || '',
     frontage: body.frontage || '',

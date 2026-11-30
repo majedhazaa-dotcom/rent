@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS properties (
   avenue TEXT DEFAULT '',
   plot_number TEXT DEFAULT '',
   map_url TEXT DEFAULT '',
+  kuwait_finder_url TEXT DEFAULT '',
+  paci_number TEXT DEFAULT '',
   area_sqm NUMERIC,
   dimensions TEXT DEFAULT '',
   frontage TEXT DEFAULT '',

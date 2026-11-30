@@ -230,6 +230,8 @@ export function initSchema() {
     if (!propCols.includes(name)) db.exec(`ALTER TABLE properties ADD COLUMN ${name} ${def};`);
   };
   addPropCol('map_url', "TEXT DEFAULT ''");
+  addPropCol('kuwait_finder_url', "TEXT DEFAULT ''");
+  addPropCol('paci_number', "TEXT DEFAULT ''");
   addPropCol('site_nature_details', "TEXT DEFAULT ''");
   addPropCol('land_depth', "TEXT DEFAULT ''");
   addPropCol('land_shape', "TEXT DEFAULT 'مستطيلة'");

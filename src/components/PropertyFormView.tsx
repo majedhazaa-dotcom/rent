@@ -95,14 +95,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [propertyCode, setPropertyCode] = useState('');
   const [isDraft, setIsDraft] = useState(false);
 
-  // 4. Location & Address + Google Maps
+  // 4. Location & Address + Google Maps + Kuwait Finder + PACI Number
   const [governorate, setGovernorate] = useState('حولي');
   const [area, setArea] = useState('السالمية');
   const [block, setBlock] = useState('');
   const [street, setStreet] = useState('');
   const [avenue, setAvenue] = useState('');
   const [plotNumber, setPlotNumber] = useState('');
+  const [paciNumber, setPaciNumber] = useState('');
   const [mapUrl, setMapUrl] = useState('');
+  const [kuwaitFinderUrl, setKuwaitFinderUrl] = useState('');
 
   // 5. Land Data
   const [areaSqm, setAreaSqm] = useState('');
@@ -186,7 +188,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setStreet(p.street || '');
         setAvenue(p.avenue || '');
         setPlotNumber(p.plot_number || '');
+        setPaciNumber(p.paci_number || '');
         setMapUrl(p.map_url || '');
+        setKuwaitFinderUrl(p.kuwait_finder_url || '');
         setAreaSqm(p.area_sqm ?? '');
         setFrontage(p.frontage || '');
         setLandDepth(p.land_depth || '');
@@ -259,7 +263,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   const areasForGov = KUWAIT_LOCATIONS[governorate] || [];
   const typeInfo = PROPERTY_TYPE_MAP[propertyType];
-  const opLabel = OPERATION_TYPES.find((o) => o.value === operationType)?.label || 'بيع';
+  const opBadgeMap: Record<string, string> = {
+    sale: 'للبيع',
+    buy: 'للشراء',
+    rent: 'للإيجار',
+    exchange: 'للبدل',
+  };
+  const opTitleBadge = opBadgeMap[operationType] || 'للبيع';
 
   const handleGovernorateChange = (gov: string) => {
     setGovernorate(gov);
@@ -272,7 +282,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     setStreet('');
     setAvenue('');
     setPlotNumber('');
+    setPaciNumber('');
     setMapUrl('');
+    setKuwaitFinderUrl('');
     setAreaSqm('');
     setFrontage('');
     setLandDepth('');
@@ -308,7 +320,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         street,
         avenue,
         plot_number: plotNumber,
+        paci_number: paciNumber,
         map_url: mapUrl,
+        kuwait_finder_url: kuwaitFinderUrl,
         area_sqm: areaSqm ? Number(areaSqm) : null,
         dimensions: dimensionsStr,
         frontage,
@@ -394,10 +408,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   const handleShareLocationWa = () => {
-    const url = mapUrl || `https://maps.google.com/?q=${encodeURIComponent(`الكويت ${governorate} ${area} قطعة ${block}`)}`;
-    const text = `موقع العقار (${typeInfo?.label}): ${governorate} - ${area}${block ? ` قطعة ${block}` : ''}\n${url}`;
+    const gMap = mapUrl || `https://maps.google.com/?q=${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`;
+    const kfMap = kuwaitFinderUrl ? `\nكويت فايندر: ${kuwaitFinderUrl}` : '';
+    const paciLine = paciNumber ? `\nالرقم الآلي: ${paciNumber}` : '';
+    const text = `موقع العقار (${typeInfo?.label}): ${governorate} - ${area}${block ? ` قطعة ${block}` : ''}${paciLine}\nقوقل ماب: ${gMap}${kfMap}`;
     navigator.clipboard.writeText(text);
-    setSuccessMsg('تم نسخ رابط الموقع لمشاركته عبر الواتساب');
+    setSuccessMsg('تم نسخ بيانات وروابط الموقع لمشاركتها عبر الواتساب');
     setTimeout(() => setSuccessMsg(''), 2500);
   };
 
@@ -462,7 +478,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className="flex flex-col items-center">
           <div className="text-lg font-extrabold tracking-tight">
             {propertyId ? `تعديل عقار (${propertyCode || 'مسودة'})` : `إضافة عقار جديد`}{' '}
-            <span className="text-lime-300">(لـ{opLabel})</span>
+            <span className="text-lime-300">({opTitleBadge})</span>
           </div>
           <div className="flex gap-1.5 mt-1.5">
             {OPERATION_TYPES.map((op) => (
@@ -554,14 +570,14 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* 2. بيانات الموقع والعنوان + Google Maps Box */}
+      {/* 2. بيانات الموقع والعنوان + Google Maps + Kuwait Finder */}
       <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
         <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center gap-2">
           <MapPin className="w-4 h-4 text-lime-300" />
-          بيانات الموقع والعنوان الكويتي
+          بيانات الموقع والعنوان
         </div>
         <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Right: Kuwaiti Address Fields */}
+          {/* Right: Address Fields + PACI Automated Number */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">المحافظة *</label>
@@ -623,6 +639,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
               />
             </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-emerald-900 mb-1">الرقم الآلي (8 أرقام)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="\d{8}"
+                maxLength={8}
+                title="الرقم الآلي يجب أن يتكون من 8 أرقام فقط"
+                value={paciNumber}
+                onChange={(e) => setPaciNumber(sanitizePhoneInput(e.target.value))}
+                placeholder="أدخل الرقم الآلي المكون من 8 أرقام"
+                className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/30 text-xs font-bold"
+              />
+            </div>
 
             {duplicates.length > 0 && (
               <div className="sm:col-span-2 bg-red-50 border border-red-300 rounded-xl p-2.5 text-xs text-red-900">
@@ -638,54 +668,92 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             )}
           </div>
 
-          {/* Left: Map Link & Actions */}
-          <div className="lg:col-span-5 bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-emerald-900">رابط الموقع (اختياري)</label>
-              <input
-                type="url"
-                dir="ltr"
-                value={mapUrl}
-                onChange={(e) => setMapUrl(e.target.value)}
-                placeholder="https://maps.google.com/..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
-              />
-              <a
-                href={`https://www.google.com/maps/search/${encodeURIComponent(`الكويت ${governorate} ${area} قطعة ${block}`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                تحديد الموقع على الخريطة
-              </a>
-              {mapUrl && (
+          {/* Left: Google Maps + Kuwait Finder Links & Actions */}
+          <div className="lg:col-span-5 bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-emerald-900">رابط قوقل ماب (اختياري)</label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={mapUrl}
+                  onChange={(e) => setMapUrl(e.target.value)}
+                  placeholder="https://maps.google.com/..."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
+                />
                 <a
-                  href={mapUrl}
+                  href={`https://www.google.com/maps/search/${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
+                  className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  فتح الموقع
+                  <MapPin className="w-3.5 h-3.5" />
+                  تحديد على قوقل ماب
                 </a>
-              )}
+                {mapUrl && (
+                  <a
+                    href={mapUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    فتح قوقل ماب
+                  </a>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-emerald-900">رابط كويت فايندر (اختياري)</label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={kuwaitFinderUrl}
+                  onChange={(e) => setKuwaitFinderUrl(e.target.value)}
+                  placeholder="https://gis.paci.gov.kw/..."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
+                />
+                <a
+                  href="https://gis.paci.gov.kw/kuwaitfinder"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  تحديد على كويت فايندر
+                </a>
+                {kuwaitFinderUrl && (
+                  <a
+                    href={kuwaitFinderUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    فتح كويت فايندر
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="h-24 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 border border-emerald-200 flex items-center justify-between px-4">
+              <div className="flex items-center gap-2.5">
+                <MapPin className="w-7 h-7 text-red-600 shrink-0" />
+                <div>
+                  <div className="text-xs font-extrabold text-emerald-950">{governorate} - {area}</div>
+                  <div className="text-[11px] text-emerald-700">
+                    {block ? `قطعة ${block}` : ''} {plotNumber ? `• قسيمة ${plotNumber}` : ''} {paciNumber ? `• آلي: ${paciNumber}` : ''}
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={handleShareLocationWa}
-                className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="bg-emerald-700 hover:bg-emerald-800 text-white py-2 px-3 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                مشاركة الموقع عبر الواتساب
+                مشاركة عبر الواتساب
               </button>
-            </div>
-            <div className="h-36 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 border border-emerald-200 flex flex-col items-center justify-center text-center p-3">
-              <MapPin className="w-8 h-8 text-red-600 mb-1" />
-              <div className="text-xs font-extrabold text-emerald-950">{governorate} - {area}</div>
-              <div className="text-[11px] text-emerald-700">
-                {block ? `قطعة ${block}` : ''} {plotNumber ? `• قسيمة ${plotNumber}` : ''}
-              </div>
-              <span className="text-[10px] text-slate-400 mt-1">Google Maps</span>
             </div>
           </div>
         </div>

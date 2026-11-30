@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Building2, Users, Handshake, Briefcase, Plus, Bell, Calendar,
   MessageCircle, Eye, BarChart3, Clock, AlertCircle, CheckCircle,
-  Target, FileText, Home, Layers
+  Target, FileText, Home, Layers, Search, X
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { BrandLogo } from './BrandLogo';
@@ -26,6 +26,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [showApptForm, setShowApptForm] = useState(false);
   const [apptTitle, setApptTitle] = useState('');
   const [apptDate, setApptDate] = useState('');
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<{ properties: any[]; requests: any[] } | null>(null);
+  const [searching, setSearching] = useState(false);
+
+  const handleGlobalSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const q = globalQuery.trim();
+    if (!q) {
+      setSearchResults(null);
+      return;
+    }
+    setSearching(true);
+    try {
+      const [props, reqs] = await Promise.all([
+        apiFetch(`/api/properties?is_draft=0&search=${encodeURIComponent(q)}`),
+        apiFetch('/api/clients/requests/all'),
+      ]);
+      const qLower = q.toLowerCase();
+      const matchedReqs = (reqs || []).filter((r: any) =>
+        [r.client_name, r.client_phone, r.property_type, ...(r.preferred_areas || []), ...(r.preferred_governorates || [])]
+          .some((v) => String(v || '').toLowerCase().includes(qLower))
+      );
+      setSearchResults({ properties: props || [], requests: matchedReqs });
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const load = () => {
     Promise.all([
@@ -203,8 +230,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* 5 Quick Action Pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      {/* 4 Quick Action Pills + Global Search Box */}
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
         <button
           onClick={onNewProperty}
           className="bg-gradient-to-l from-amber-300 to-yellow-200 hover:from-amber-400 hover:to-yellow-300 text-emerald-950 font-extrabold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
@@ -233,14 +260,89 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <MessageCircle className="w-4 h-4 text-emerald-600" />
           إرسال واتساب
         </button>
-        <button
-          onClick={() => onNavigate('reports')}
-          className="bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-        >
-          <BarChart3 className="w-4 h-4 text-emerald-700" />
-          التقارير
-        </button>
+        <form onSubmit={handleGlobalSearch} className="col-span-2 flex gap-1.5 bg-white border border-emerald-300 rounded-xl p-1 shadow-sm">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              value={globalQuery}
+              onChange={(e) => {
+                setGlobalQuery(e.target.value);
+                if (!e.target.value.trim()) setSearchResults(null);
+              }}
+              placeholder="بحث عام: عروض، طلبات، أو كود (V-0001)..."
+              className="w-full pr-8 pl-2 py-1.5 text-xs outline-none bg-transparent text-emerald-950"
+            />
+            <Search className="w-4 h-4 text-emerald-700 absolute right-2 top-1.5" />
+          </div>
+          {searchResults && (
+            <button
+              type="button"
+              onClick={() => { setGlobalQuery(''); setSearchResults(null); }}
+              className="px-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              title="مسح البحث"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={searching}
+            className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+          >
+            {searching ? '...' : 'بحث'}
+          </button>
+        </form>
       </div>
+
+      {/* Global Search Results Panel */}
+      {searchResults && (
+        <div className="bg-white border-2 border-emerald-400 rounded-2xl p-4 shadow-md space-y-3">
+          <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
+            <span className="font-extrabold text-sm text-emerald-950">
+              نتائج البحث العام عن «{globalQuery}» — العروض ({searchResults.properties.length}) | الطلبات ({searchResults.requests.length})
+            </span>
+            <button onClick={() => setSearchResults(null)} className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer">
+              إغلاق
+            </button>
+          </div>
+          {searchResults.properties.length === 0 && searchResults.requests.length === 0 ? (
+            <div className="text-xs text-slate-500 text-center py-3">لا توجد عروض أو طلبات مطابقة للبحث.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {searchResults.properties.map((p: any) => (
+                <div
+                  key={`p-${p.id}`}
+                  onClick={() => onOpenProperty(p.id)}
+                  className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 cursor-pointer flex justify-between items-center"
+                >
+                  <div>
+                    <span className="bg-emerald-800 text-white px-2 py-0.5 rounded font-bold ml-2">{p.property_code}</span>
+                    <span className="font-bold text-emerald-950">{p.governorate} - {p.area}</span>
+                    {p.block && <span className="text-slate-500 mr-1">(قطعة {p.block})</span>}
+                  </div>
+                  <span className="font-bold text-emerald-800">
+                    {p.asking_price ? `${Number(p.asking_price).toLocaleString('en-US')} د.ك` : 'عرض'}
+                  </span>
+                </div>
+              ))}
+              {searchResults.requests.map((r: any) => (
+                <div
+                  key={`r-${r.id}`}
+                  onClick={() => onNavigate('clients')}
+                  className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 cursor-pointer flex justify-between items-center"
+                >
+                  <div>
+                    <span className="bg-sky-700 text-white px-2 py-0.5 rounded font-bold ml-2">طلب</span>
+                    <span className="font-bold text-sky-950">{r.client_name}</span>
+                    <span className="text-slate-600 mr-1">({(r.preferred_areas || []).join('، ') || r.preferred_governorates?.join('، ')})</span>
+                  </div>
+                  <span className="font-bold text-sky-800">{r.matches_count} مطابق</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Middle 3-Card Analytics Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
