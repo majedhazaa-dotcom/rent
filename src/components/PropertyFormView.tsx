@@ -1147,12 +1147,6 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <option value="">-- اختر المكتب المتعاون --</option>
                   {offices.map((o) => <option key={o.id} value={o.id}>{o.office_name}</option>)}
                 </select>
-                <input
-                  placeholder="اتفاقية تقسيم العمولة"
-                  value={officeCommissionAgreement}
-                  onChange={(e) => setOfficeCommissionAgreement(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
-                />
               </div>
             )}
 
