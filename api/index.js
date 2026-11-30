@@ -167,9 +167,6 @@ function validatePropertyPayload(body, isDraft = false) {
   if (!body.area || !String(body.area).trim()) errors.push('يرجى اختيار المنطقة');
   if (!isDraft && (!body.block || !String(body.block).trim())) errors.push('يرجى إدخال رقم القطعة للاعتماد النهائي');
   if (body.followup_status && !VALID_STATUSES.has(body.followup_status)) errors.push('حالة المتابعة غير صالحة');
-  if (body.source_type === 'cooperating_office' && !isDraft && !body.cooperating_office_id) {
-    errors.push('يرجى اختيار المكتب المتعاون');
-  }
   if (!isWholeKwdAmount(body.asking_price) || !isWholeKwdAmount(body.current_offer_price)) {
     errors.push('المبالغ يجب أن تكون بالدينار الكويتي الصحيح بدون أفلاس');
   }

@@ -62,10 +62,6 @@ export function validatePropertyPayload(body, isDraft = false) {
     errors.push('حالة المتابعة غير صالحة');
   }
 
-  if (body.source_type === 'cooperating_office' && !isDraft && !body.cooperating_office_id) {
-    errors.push('يرجى اختيار المكتب المتعاون عند تحديد مصدر العرض عبر مكتب متعاون');
-  }
-
   return errors;
 }
 

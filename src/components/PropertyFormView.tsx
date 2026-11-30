@@ -1137,18 +1137,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
                 />
               </div>
-            ) : (
-              <div className="space-y-2">
-                <select
-                  value={cooperatingOfficeId}
-                  onChange={(e) => setCooperatingOfficeId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
-                >
-                  <option value="">-- اختر المكتب المتعاون --</option>
-                  {offices.map((o) => <option key={o.id} value={o.id}>{o.office_name}</option>)}
-                </select>
-              </div>
-            )}
+            ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
               <span className="font-semibold">الموظف: {createdByName}</span>
