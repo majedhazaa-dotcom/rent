@@ -41,6 +41,35 @@ const uploadDocs = multer({ storage: docsStorage, limits: { fileSize: 25 * 1024 
 
 const router = express.Router();
 
+function resolveOrCreateCooperatingOffice({ name, phone, governorate, area, userId }) {
+  const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanName || !cleanPhone) return null;
+
+  const allOffices = db.prepare('SELECT id, office_name, phones FROM cooperating_offices').all();
+  const matched = allOffices.find((o) => {
+    const phonesList = JSON.parse(o.phones || '[]');
+    const phoneMatch = phonesList.includes(cleanPhone);
+    const nameMatch = String(o.office_name || '').trim() === cleanName;
+    return phoneMatch || (nameMatch && phoneMatch);
+  });
+
+  if (matched) return matched.id;
+
+  const info = db.prepare(`
+    INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, default_commission_split, notes, created_by)
+    VALUES (?, ?, ?, ?, 50, ?, ?)
+  `).run(
+    cleanName,
+    cleanName,
+    JSON.stringify([cleanPhone]),
+    JSON.stringify([governorate, area].filter(Boolean)),
+    'تمت الإضافة تلقائياً من شاشة العقار (غير مباشر)',
+    userId
+  );
+  return info.lastInsertRowid;
+}
+
 function enrichProperty(row, user) {
   if (!row) return null;
   const parsed = {
@@ -223,6 +252,17 @@ router.post('/', requireAuth, (req, res) => {
   try {
     db.exec('BEGIN IMMEDIATE');
 
+    let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
+    if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+      resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
+        name: body.coop_broker_name,
+        phone: body.coop_broker_phone,
+        governorate: body.governorate,
+        area: body.area,
+        userId: req.user.id,
+      });
+    }
+
     if (!isDraft) {
       if (body.property_code && req.user.role === 'admin') {
         const dupCode = db.prepare('SELECT id FROM properties WHERE property_code = ?').get(body.property_code.trim());
@@ -281,7 +321,7 @@ router.post('/', requireAuth, (req, res) => {
       body.owner_name_override || '',
       body.owner_phone_override || '',
       body.hide_owner_from_staff ? 1 : 0,
-      body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+      resolvedCoopOfficeId,
       body.office_commission_agreement || '',
       body.notes || '',
       req.user.id,
@@ -390,6 +430,17 @@ router.put('/:id', requireAuth, (req, res) => {
   try {
     db.exec('BEGIN IMMEDIATE');
 
+    let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
+    if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+      resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
+        name: body.coop_broker_name,
+        phone: body.coop_broker_phone,
+        governorate: body.governorate,
+        area: body.area,
+        userId: req.user.id,
+      });
+    }
+
     if (!isDraft && !existing.property_code) {
       // Transitioning from Draft -> Finalized
       nextCode = generateNextPropertyCode(body.property_type);
@@ -478,7 +529,7 @@ router.put('/:id', requireAuth, (req, res) => {
       body.owner_name_override || '',
       body.owner_phone_override || '',
       body.hide_owner_from_staff !== undefined ? (body.hide_owner_from_staff ? 1 : 0) : existing.hide_owner_from_staff,
-      body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+      resolvedCoopOfficeId,
       body.office_commission_agreement || '',
       body.notes || '',
       body.next_followup_date || null,

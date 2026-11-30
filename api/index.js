@@ -179,7 +179,44 @@ function validatePropertyPayload(body, isDraft = false) {
   if (body.paci_number && !isValidKuwaitPhone(body.paci_number)) {
     errors.push('الرقم الآلي يجب أن يتكون من 8 أرقام فقط بدون أحرف');
   }
+  if (body.coop_broker_name && !isValidName(body.coop_broker_name)) {
+    errors.push('اسم المكتب/الوسيط المتعاون يجب ألا يقل عن حرفين');
+  }
+  if (body.coop_broker_phone && !isValidKuwaitPhone(body.coop_broker_phone)) {
+    errors.push('رقم هاتف المكتب/الوسيط المتعاون يجب أن يتكون من 8 أرقام فقط بدون أحرف');
+  }
   return errors;
+}
+
+async function resolveOrCreateCooperatingOffice(sb, { name, phone, governorate, area, userId }) {
+  const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanName || !cleanPhone) return null;
+
+  const { data: allOffices } = await sb.from('cooperating_offices').select('id, office_name, phones');
+  const matched = (allOffices || []).find((o) => {
+    const phonesList = Array.isArray(o.phones) ? o.phones : [];
+    const phoneMatch = phonesList.includes(cleanPhone);
+    const nameMatch = String(o.office_name || '').trim() === cleanName;
+    return phoneMatch || (nameMatch && phoneMatch);
+  });
+
+  if (matched) return matched.id;
+
+  const { data: created } = await sb
+    .from('cooperating_offices')
+    .insert({
+      office_name: cleanName,
+      contact_person: cleanName,
+      phones: [cleanPhone],
+      covered_areas: [governorate, area].filter(Boolean),
+      default_commission_split: 50,
+      notes: 'تمت الإضافة تلقائياً من شاشة العقار (غير مباشر)',
+      created_by: userId,
+    })
+    .select('id')
+    .single();
+  return created?.id || null;
 }
 
 // ---------- Health ----------
@@ -382,6 +419,17 @@ app.post('/api/properties', requireAuth, async (req, res) => {
     ? calculateIncomeMetrics(incomeUnits, body.asking_price)
     : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
 
+  let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
+  if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+    resolvedCoopOfficeId = await resolveOrCreateCooperatingOffice(sb, {
+      name: body.coop_broker_name,
+      phone: body.coop_broker_phone,
+      governorate: body.governorate,
+      area: body.area,
+      userId: req.user.id,
+    });
+  }
+
   let assignedCode = null;
   if (!isDraft) {
     assignedCode = body.property_code && req.user.role === 'admin'
@@ -426,7 +474,7 @@ app.post('/api/properties', requireAuth, async (req, res) => {
       owner_name_override: body.owner_name_override || '',
       owner_phone_override: body.owner_phone_override || '',
       hide_owner_from_staff: Boolean(body.hide_owner_from_staff),
-      cooperating_office_id: body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+      cooperating_office_id: resolvedCoopOfficeId,
       office_commission_agreement: body.office_commission_agreement || '',
       notes: body.notes || '',
       created_by: req.user.id,
@@ -492,6 +540,17 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     ? calculateIncomeMetrics(incomeUnits, body.asking_price)
     : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
 
+  let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
+  if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+    resolvedCoopOfficeId = await resolveOrCreateCooperatingOffice(sb, {
+      name: body.coop_broker_name,
+      phone: body.coop_broker_phone,
+      governorate: body.governorate,
+      area: body.area,
+      userId: req.user.id,
+    });
+  }
+
   let nextCode = existing.property_code;
   if (!isDraft && !existing.property_code) {
     nextCode = await generateNextPropertyCode(sb, body.property_type);
@@ -534,7 +593,7 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     owner_name_override: body.owner_name_override || '',
     owner_phone_override: body.owner_phone_override || '',
     hide_owner_from_staff: body.hide_owner_from_staff !== undefined ? Boolean(body.hide_owner_from_staff) : existing.hide_owner_from_staff,
-    cooperating_office_id: body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+    cooperating_office_id: resolvedCoopOfficeId,
     office_commission_agreement: body.office_commission_agreement || '',
     notes: body.notes || '',
     updated_at: new Date().toISOString(),

@@ -150,6 +150,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [ownerPhoneOverride, setOwnerPhoneOverride] = useState('');
   const [hideOwnerFromStaff, setHideOwnerFromStaff] = useState(false);
   const [cooperatingOfficeId, setCooperatingOfficeId] = useState('');
+  const [coopBrokerName, setCoopBrokerName] = useState('');
+  const [coopBrokerPhone, setCoopBrokerPhone] = useState('');
   const [officeCommissionAgreement, setOfficeCommissionAgreement] = useState('');
   const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
 
@@ -212,6 +214,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setHideOwnerFromStaff(Boolean(p.hide_owner_from_staff));
         setOwnerDetailsHidden(Boolean(p.owner_details_hidden));
         setCooperatingOfficeId(p.cooperating_office_id ? String(p.cooperating_office_id) : '');
+        setCoopBrokerName(p.cooperating_office_name || '');
+        try {
+          const parsedPhones = typeof p.cooperating_phones === 'string' ? JSON.parse(p.cooperating_phones || '[]') : (p.cooperating_phones || []);
+          setCoopBrokerPhone(parsedPhones[0] || '');
+        } catch {
+          setCoopBrokerPhone('');
+        }
         setOfficeCommissionAgreement(p.office_commission_agreement || '');
         setNotes(p.notes || '');
         setMedia(p.media || []);
@@ -343,6 +352,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         owner_phone_override: ownerPhoneOverride,
         hide_owner_from_staff: hideOwnerFromStaff,
         cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
+        coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
+        coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
         office_commission_agreement: officeCommissionAgreement,
         notes,
         followup_status: followupStatus,
@@ -1137,7 +1148,28 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
                 />
               </div>
-            ) : null}
+            ) : (
+              <div className="space-y-2">
+                <input
+                  minLength={2}
+                  placeholder="اسم المكتب المتعاون / الوسيط (يُحفظ تلقائياً)"
+                  value={coopBrokerName}
+                  onChange={(e) => setCoopBrokerName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
+                />
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="\d{8}"
+                  maxLength={8}
+                  title="رقم الهاتف يجب أن يكون 8 أرقام فقط"
+                  placeholder="رقم الهاتف (8 أرقام)"
+                  value={coopBrokerPhone}
+                  onChange={(e) => setCoopBrokerPhone(sanitizePhoneInput(e.target.value))}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
+                />
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
               <span className="font-semibold">الموظف: {createdByName}</span>

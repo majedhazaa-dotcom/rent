@@ -57,6 +57,12 @@ export function validatePropertyPayload(body, isDraft = false) {
   if (body.paci_number && !isValidKuwaitPhone(body.paci_number)) {
     errors.push('الرقم الآلي يجب أن يتكون من 8 أرقام فقط بدون أحرف');
   }
+  if (body.coop_broker_name && !isValidName(body.coop_broker_name)) {
+    errors.push('اسم المكتب/الوسيط المتعاون يجب ألا يقل عن حرفين');
+  }
+  if (body.coop_broker_phone && !isValidKuwaitPhone(body.coop_broker_phone)) {
+    errors.push('رقم هاتف المكتب/الوسيط المتعاون يجب أن يتكون من 8 أرقام فقط بدون أحرف');
+  }
 
   if (body.followup_status && !VALID_STATUSES.has(body.followup_status)) {
     errors.push('حالة المتابعة غير صالحة');
