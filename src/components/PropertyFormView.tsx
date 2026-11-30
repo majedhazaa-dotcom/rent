@@ -407,6 +407,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     setShowOfferModal(false);
   };
 
+  const resolveLocationHref = (val: string) => {
+    const clean = String(val || '').trim();
+    if (!clean) return '';
+    if (/^https?:\/\//i.test(clean)) return clean;
+    if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(clean)) {
+      return `https://www.google.com/maps?q=${encodeURIComponent(clean.replace(/\s+/g, ''))}`;
+    }
+    return `https://${clean}`;
+  };
+
   const handleShareLocationWa = () => {
     const gMap = mapUrl || `https://maps.google.com/?q=${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`;
     const kfMap = kuwaitFinderUrl ? `\nكويت فايندر: ${kuwaitFinderUrl}` : '';
@@ -672,13 +682,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <div className="lg:col-span-5 bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-emerald-900">رابط قوقل ماب (اختياري)</label>
+                <label className="block text-[11px] font-bold text-emerald-900">رابط قوقل ماب أو الإحداثيات (اختياري)</label>
                 <input
-                  type="url"
+                  type="text"
                   dir="ltr"
                   value={mapUrl}
                   onChange={(e) => setMapUrl(e.target.value)}
-                  placeholder="https://maps.google.com/..."
+                  placeholder="https://maps.google.com/... أو 29.286, 47.876"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
                 />
                 <a
@@ -692,7 +702,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 </a>
                 {mapUrl && (
                   <a
-                    href={mapUrl}
+                    href={resolveLocationHref(mapUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
@@ -704,33 +714,33 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-emerald-900">رابط كويت فايندر (اختياري)</label>
+                <label className="block text-[11px] font-bold text-emerald-900">رابط كويت فايندر أو الإحداثيات (اختياري)</label>
                 <input
-                  type="url"
+                  type="text"
                   dir="ltr"
                   value={kuwaitFinderUrl}
                   onChange={(e) => setKuwaitFinderUrl(e.target.value)}
-                  placeholder="https://gis.paci.gov.kw/..."
+                  placeholder="رابط كويت فايندر أو 29.286075, 47.876778"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
                 />
                 <a
-                  href="https://gis.paci.gov.kw/kuwaitfinder"
+                  href="https://gis.paci.gov.kw/"
                   target="_blank"
                   rel="noreferrer"
                   className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  تحديد على كويت فايندر
+                  تحديد على كويت فايندر (PACI)
                 </a>
                 {kuwaitFinderUrl && (
                   <a
-                    href={kuwaitFinderUrl}
+                    href={resolveLocationHref(kuwaitFinderUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    فتح كويت فايندر
+                    فتح الموقع / الإحداثيات
                   </a>
                 )}
               </div>
