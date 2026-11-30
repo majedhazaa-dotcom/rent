@@ -27,7 +27,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
 
   const companyName = companySettings.company_name || 'فيلا لأعمال السمسرة';
   const companyActivity = companySettings.company_activity || 'إدارة العقارات والاستثمارات — الكويت';
-  const companyLogo = companySettings.company_logo || '/villa-logo.jpg';
+  const companyLogo = !companySettings.company_logo || companySettings.company_logo === '/villa-logo.jpg' ? '/villa-logo.png' : companySettings.company_logo;
   const companyPhone = companySettings.company_phone || '22458899 / 99887766';
   const companyAddress = companySettings.company_address || 'الكويت - شرق';
   const companyEmail = companySettings.company_email || '';

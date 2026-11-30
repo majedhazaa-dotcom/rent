@@ -22,7 +22,7 @@ export function seedDatabase() {
     ['company_twitter', 'villaa_kw', 'حساب تويتر (X)', 'social'],
     ['company_instagram', 'villa.kw', 'حساب الانستغرام', 'social'],
     ['company_tiktok', 'villa_kw', 'حساب تيكتوك', 'social'],
-    ['company_logo', '/villa-logo.jpg', 'شعار الشركة (اللوغو)', 'general'],
+    ['company_logo', '/villa-logo.png', 'شعار الشركة (اللوغو)', 'general'],
     ['code_pad_length', '4', 'عدد خانات التسلسل الرقمي لرمز العقار', 'numbering'],
     ['stale_alert_days', '30', 'عدد الأيام لإصدار تنبيه عدم التحديث/المتابعة', 'alerts'],
     ['default_commission_rate', '1.0', 'نسبة العمولة الافتراضية (%)', 'commissions'],

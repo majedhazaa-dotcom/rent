@@ -71,7 +71,7 @@ export const ReportsAndSettingsView: React.FC<{
   };
 
   const handleResetLogo = () => {
-    setSettings(settings.map((s) => (s.key === 'company_logo' ? { ...s, value: '/villa-logo.jpg' } : s)));
+    setSettings(settings.map((s) => (s.key === 'company_logo' ? { ...s, value: '/villa-logo.png' } : s)));
   };
 
   const handleAddUser = async (e: React.FormEvent) => {
@@ -251,11 +251,16 @@ export const ReportsAndSettingsView: React.FC<{
           {/* Logo Uploader */}
           <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-16 h-16 rounded-xl overflow-hidden bg-emerald-900 border border-emerald-700 p-1 flex items-center justify-center shrink-0">
+              <div className="w-16 h-16 rounded-xl bg-emerald-900/10 border border-emerald-200 p-1 flex items-center justify-center shrink-0">
                 <img
-                  src={settings.find((s) => s.key === 'company_logo')?.value || '/villa-logo.jpg'}
+                  src={
+                    !settings.find((s) => s.key === 'company_logo')?.value ||
+                    settings.find((s) => s.key === 'company_logo')?.value === '/villa-logo.jpg'
+                      ? '/villa-logo.png'
+                      : settings.find((s) => s.key === 'company_logo')?.value
+                  }
                   alt="شعار الشركة"
-                  className="w-full h-full object-contain mix-blend-lighten scale-105"
+                  className="w-full h-full object-contain"
                 />
               </div>
               <div>

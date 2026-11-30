@@ -164,11 +164,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3.5 text-center">
-          <div className="w-16 h-16 rounded-2xl overflow-hidden bg-emerald-950/90 border border-amber-300/50 shadow-sm p-1 flex items-center justify-center shrink-0">
+          <div className="w-16 h-16 flex items-center justify-center shrink-0 bg-transparent">
             <img
-              src={companySettings.company_logo || '/villa-logo.jpg'}
+              src={!companySettings.company_logo || companySettings.company_logo === '/villa-logo.jpg' ? '/villa-logo.png' : companySettings.company_logo}
               alt={companySettings.company_name || 'فيلا'}
-              className="w-full h-full object-contain mix-blend-lighten scale-105"
+              className="w-full h-full object-contain drop-shadow-sm"
             />
           </div>
           <div>
