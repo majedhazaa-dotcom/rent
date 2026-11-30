@@ -121,6 +121,14 @@ router.put('/:id', requireAuth, (req, res) => {
   res.json({ message: 'تم تحديث بيانات العميل' });
 });
 
+router.delete('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT id FROM clients WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'العميل غير موجود' });
+  db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+  res.json({ message: 'تم حذف ملف العميل بنجاح' });
+});
+
 router.post('/:id/communications', requireAuth, (req, res) => {
   const clientId = Number(req.params.id);
   const { contact_date, channel = 'call', summary, next_followup_date } = req.body || {};
@@ -261,6 +269,12 @@ router.patch('/requests/:id/status', requireAuth, (req, res) => {
   }
   db.prepare('UPDATE client_requests SET status = ? WHERE id = ?').run(status, Number(req.params.id));
   res.json({ message: 'تم تحديث حالة الطلب' });
+});
+
+router.delete('/requests/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM client_requests WHERE id = ?').run(id);
+  res.json({ message: 'تم حذف الطلب بنجاح' });
 });
 
 export default router;

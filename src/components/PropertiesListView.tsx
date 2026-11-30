@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
@@ -58,6 +58,12 @@ export const PropertiesListView: React.FC<{
     navigator.clipboard.writeText(full.whatsapp_message || '');
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleDeleteProperty = async (id: number, label: string) => {
+    if (!window.confirm(`هل أنت متأكد من حذف العقار (${label})؟`)) return;
+    await apiFetch(`/api/properties/${id}`, { method: 'DELETE' });
+    load();
   };
 
   return (
@@ -209,6 +215,14 @@ export const PropertiesListView: React.FC<{
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       تعديل
+                    </button>
+                    <button
+                      onClick={() => handleDeleteProperty(p.id, p.property_code || 'مسودة')}
+                      className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      title="حذف العقار"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      حذف
                     </button>
                   </div>
                 </div>

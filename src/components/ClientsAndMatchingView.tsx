@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3 } from 'lucide-react';
+import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
@@ -12,8 +12,9 @@ export const ClientsAndMatchingView: React.FC<{
   const [requests, setRequests] = useState<any[]>([]);
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
 
-  // New Client Form (without Civil ID)
+  // New / Edit Client Form (without Civil ID)
   const [showNewClient, setShowNewClient] = useState(false);
+  const [editingClientId, setEditingClientId] = useState<number | null>(null);
   const [cName, setCName] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cAddress, setCAddress] = useState('');
@@ -53,21 +54,56 @@ export const ClientsAndMatchingView: React.FC<{
     setSelectedClient(detail);
   };
 
-  const handleCreateClient = async (e: React.FormEvent) => {
+  const openNewClientForm = () => {
+    setEditingClientId(null);
+    setCName(''); setCPhone(''); setCAddress(''); setCType('buyer'); setCBudgetMin(''); setCBudgetMax('');
+    setShowNewClient(true);
+  };
+
+  const openEditClientForm = (c: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingClientId(c.id);
+    setCName(c.full_name || '');
+    setCPhone(c.phone || '');
+    setCAddress(c.address || '');
+    setCType(c.client_type || 'buyer');
+    setCBudgetMin(c.budget_min ? String(c.budget_min) : '');
+    setCBudgetMax(c.budget_max ? String(c.budget_max) : '');
+    setShowNewClient(true);
+  };
+
+  const handleSaveClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiFetch('/api/clients', {
-      method: 'POST',
-      body: JSON.stringify({
-        full_name: cName,
-        phone: cPhone,
-        address: cAddress,
-        client_type: cType,
-        budget_min: cBudgetMin ? Number(cBudgetMin) : null,
-        budget_max: cBudgetMax ? Number(cBudgetMax) : null,
-      }),
-    });
+    const payload = {
+      full_name: cName,
+      phone: cPhone,
+      address: cAddress,
+      client_type: cType,
+      budget_min: cBudgetMin ? Number(cBudgetMin) : null,
+      budget_max: cBudgetMax ? Number(cBudgetMax) : null,
+    };
+    if (editingClientId) {
+      await apiFetch(`/api/clients/${editingClientId}`, { method: 'PUT', body: JSON.stringify(payload) });
+    } else {
+      await apiFetch('/api/clients', { method: 'POST', body: JSON.stringify(payload) });
+    }
+    setEditingClientId(null);
     setCName(''); setCPhone(''); setCAddress(''); setCBudgetMin(''); setCBudgetMax('');
     setShowNewClient(false);
+    loadAll();
+  };
+
+  const handleDeleteClient = async (id: number, name: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!window.confirm(`هل أنت متأكد من حذف ملف العميل (${name})؟`)) return;
+    await apiFetch(`/api/clients/${id}`, { method: 'DELETE' });
+    if (selectedClient?.id === id) setSelectedClient(null);
+    loadAll();
+  };
+
+  const handleDeleteRequest = async (id: number) => {
+    if (!window.confirm(`هل أنت متأكد من حذف الطلب رقم #${id}؟`)) return;
+    await apiFetch(`/api/clients/requests/${id}`, { method: 'DELETE' });
     loadAll();
   };
 
@@ -202,7 +238,7 @@ export const ClientsAndMatchingView: React.FC<{
             <div className="flex justify-between items-center">
               <span className="text-sm font-bold text-emerald-900">قائمة العملاء</span>
               <button
-                onClick={() => setShowNewClient(!showNewClient)}
+                onClick={() => (showNewClient && !editingClientId ? setShowNewClient(false) : openNewClientForm())}
                 className="bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -211,7 +247,15 @@ export const ClientsAndMatchingView: React.FC<{
             </div>
 
             {showNewClient && (
-              <form onSubmit={handleCreateClient} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <form onSubmit={handleSaveClient} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-3 flex items-center justify-between border-b border-emerald-100 pb-2">
+                  <span className="font-extrabold text-xs text-emerald-950">
+                    {editingClientId ? `تعديل بيانات العميل #${editingClientId}` : 'إضافة عميل جديد'}
+                  </span>
+                  <button type="button" onClick={() => { setShowNewClient(false); setEditingClientId(null); }} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
                 <input required minLength={2} placeholder="الاسم الكامل (حرفين على الأقل) *" value={cName} onChange={(e) => setCName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <input required type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} title="رقم الهاتف يجب أن يكون 8 أرقام فقط" placeholder="رقم الهاتف (8 أرقام) *" value={cPhone} onChange={(e) => setCPhone(sanitizePhoneInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <input placeholder="العنوان" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
@@ -226,9 +270,14 @@ export const ClientsAndMatchingView: React.FC<{
                   <input type="text" inputMode="numeric" placeholder="أقل ميزانية (د.ك بدون أفلاس)" value={cBudgetMin} onChange={(e) => setCBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                   <input type="text" inputMode="numeric" placeholder="الحد الأعلى للميزانية (د.ك بدون أفلاس)" value={cBudgetMax} onChange={(e) => setCBudgetMax(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
-                <button type="submit" className="sm:col-span-3 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
-                  حفظ ملف العميل
-                </button>
+                <div className="sm:col-span-3 flex gap-2">
+                  <button type="submit" className="flex-1 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
+                    {editingClientId ? 'حفظ تعديلات العميل' : 'حفظ ملف العميل'}
+                  </button>
+                  <button type="button" onClick={() => { setShowNewClient(false); setEditingClientId(null); }} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer">
+                    إلغاء
+                  </button>
+                </div>
               </form>
             )}
 
@@ -241,7 +290,7 @@ export const ClientsAndMatchingView: React.FC<{
                     selectedClient?.id === c.id ? 'border-emerald-600 ring-2 ring-emerald-100' : 'border-emerald-100 hover:border-emerald-300'
                   }`}
                 >
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-2">
                     <div>
                       <div className="font-bold text-sm text-emerald-950">{c.full_name}</div>
                       <div className="text-xs text-slate-500 flex items-center gap-3 mt-1">
@@ -249,10 +298,26 @@ export const ClientsAndMatchingView: React.FC<{
                         {c.address && <span>• {c.address}</span>}
                       </div>
                     </div>
-                    <div className="text-left text-[11px]">
+                    <div className="flex items-center gap-1.5 text-[11px]">
                       <span className="bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
                         عقارات: {c.properties_count} | طلبات: {c.requests_count}
                       </span>
+                      <button
+                        type="button"
+                        onClick={(e) => openEditClientForm(c, e)}
+                        className="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        تعديل
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteClient(c.id, c.full_name, e)}
+                        className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        حذف
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -508,6 +573,14 @@ export const ClientsAndMatchingView: React.FC<{
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       تعديل الطلب
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRequest(req.id)}
+                      className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      حذف
                     </button>
                     <span className="bg-emerald-100 text-emerald-900 px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-700" />

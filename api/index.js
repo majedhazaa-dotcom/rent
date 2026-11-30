@@ -686,6 +686,34 @@ app.post('/api/clients', requireAuth, async (req, res) => {
   res.status(201).json({ id: data.id, message: 'تم إضافة العميل بنجاح' });
 });
 
+app.put('/api/clients/:id', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  if (!isValidName(body.full_name)) return res.status(400).json({ error: 'اسم العميل مطلوب ويجب ألا يقل عن حرفين' });
+  if (!isValidKuwaitPhone(body.phone)) return res.status(400).json({ error: 'رقم هاتف العميل يجب أن يتكون من 8 أرقام فقط بدون أحرف' });
+  if (!isWholeKwdAmount(body.budget_min) || !isWholeKwdAmount(body.budget_max)) {
+    return res.status(400).json({ error: 'الميزانية يجب أن تكون بالدينار الكويتي الصحيح بدون أفلاس' });
+  }
+  const sb = getSupabase();
+  const { error } = await sb.from('clients').update({
+    full_name: body.full_name.trim(),
+    phone: body.phone.trim(),
+    address: body.address || '',
+    client_type: body.client_type || 'both',
+    budget_min: body.budget_min ? Number(body.budget_min) : null,
+    budget_max: body.budget_max ? Number(body.budget_max) : null,
+    notes: body.notes || '',
+    updated_at: new Date().toISOString(),
+  }).eq('id', Number(req.params.id));
+  if (error) return res.status(400).json({ error: error.message });
+  res.json({ message: 'تم تحديث بيانات العميل' });
+});
+
+app.delete('/api/clients/:id', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('clients').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف ملف العميل بنجاح' });
+});
+
 app.post('/api/clients/:id/communications', requireAuth, async (req, res) => {
   const { channel = 'call', summary, contact_date } = req.body || {};
   if (!summary) return res.status(400).json({ error: 'يرجى إدخال ملخص التواصل' });
@@ -744,6 +772,12 @@ app.put('/api/clients/requests/:id', requireAuth, async (req, res) => {
   res.json({ id, message: 'تم تحديث الطلب بنجاح' });
 });
 
+app.delete('/api/clients/requests/:id', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('client_requests').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف الطلب بنجاح' });
+});
+
 // ---------- Offices & Deals ----------
 app.get('/api/offices', requireAuth, async (_, res) => {
   const sb = getSupabase();
@@ -768,6 +802,31 @@ app.post('/api/offices', requireAuth, async (req, res) => {
   }).select('id').single();
   if (error) return res.status(400).json({ error: error.message });
   res.status(201).json({ id: data.id, message: 'تم إضافة المكتب المتعاون' });
+});
+
+app.put('/api/offices/:id', requireAuth, async (req, res) => {
+  const { office_name, contact_person, phones, covered_areas, default_commission_split = 50, notes = '' } = req.body || {};
+  if (!isValidName(office_name) || !isValidName(contact_person)) {
+    return res.status(400).json({ error: 'اسم المكتب والوسيط مطلوبان (لا يقل كل منهما عن حرفين)' });
+  }
+  const sb = getSupabase();
+  const phonesArr = Array.isArray(phones) ? phones : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const areasArr = Array.isArray(covered_areas) ? covered_areas : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);
+  await sb.from('cooperating_offices').update({
+    office_name: office_name.trim(),
+    contact_person: contact_person.trim(),
+    phones: phonesArr,
+    covered_areas: areasArr,
+    default_commission_split: Number(default_commission_split) || 50,
+    notes,
+  }).eq('id', Number(req.params.id));
+  res.json({ message: 'تم تحديث بيانات المكتب المتعاون' });
+});
+
+app.delete('/api/offices/:id', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('cooperating_offices').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف المكتب المتعاون' });
 });
 
 app.get('/api/deals', requireAuth, async (_, res) => {
@@ -830,6 +889,40 @@ app.patch('/api/deals/:id/status', requireAuth, async (req, res) => {
   const sb = getSupabase();
   await sb.from('deals').update({ commission_status: req.body?.commission_status }).eq('id', Number(req.params.id));
   res.json({ message: 'تم تحديث حالة العمولة' });
+});
+
+app.put('/api/deals/:id', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const sb = getSupabase();
+  const dealValue = Number(body.deal_value);
+  const commissionRate = Number(body.commission_rate ?? 1.0);
+  const totalCommission = Number(((dealValue * commissionRate) / 100).toFixed(3));
+  const coopSplit = body.cooperating_office_id ? Number(body.cooperating_office_split_percent ?? 50) : 0;
+  const coopShare = Number(((totalCommission * coopSplit) / 100).toFixed(3));
+  const netForVilla = totalCommission - coopShare;
+  const officeShare = Number((netForVilla * 0.5).toFixed(3));
+  const employeeShare = Number((netForVilla - officeShare).toFixed(3));
+
+  await sb.from('deals').update({
+    property_id: Number(body.property_id),
+    client_id: Number(body.client_id),
+    cooperating_office_id: body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+    deal_type: body.deal_type || 'sale',
+    deal_value: dealValue,
+    commission_rate: commissionRate,
+    total_commission: totalCommission,
+    office_share: officeShare,
+    employee_share: employeeShare,
+    cooperating_office_share: coopShare,
+    notes: body.notes || '',
+  }).eq('id', Number(req.params.id));
+  res.json({ message: 'تم تحديث بيانات الصفقة وحساب العمولات' });
+});
+
+app.delete('/api/deals/:id', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('deals').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف الصفقة بنجاح' });
 });
 
 // ---------- Reports, Alerts & Settings ----------

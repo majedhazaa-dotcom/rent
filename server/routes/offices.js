@@ -84,4 +84,10 @@ router.put('/:id', requireAuth, (req, res) => {
   res.json({ message: 'تم تحديث بيانات المكتب المتعاون' });
 });
 
+router.delete('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM cooperating_offices WHERE id = ?').run(id);
+  res.json({ message: 'تم حذف المكتب المتعاون بنجاح' });
+});
+
 export default router;

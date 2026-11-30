@@ -102,4 +102,54 @@ router.patch('/:id/status', requireAuth, (req, res) => {
   res.json({ message: 'تم تحديث حالة العمولة' });
 });
 
+router.put('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM deals WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'الصفقة غير موجودة' });
+
+  const body = req.body || {};
+  const errors = validateDealPayload(body);
+  if (errors.length > 0) return res.status(400).json({ error: errors[0], errors });
+
+  const dealValue = Number(body.deal_value);
+  const commissionRate = body.commission_rate !== undefined ? Number(body.commission_rate) : existing.commission_rate;
+  const totalCommission = Number(((dealValue * commissionRate) / 100).toFixed(3));
+  const coopSplitPercent = body.cooperating_office_id ? Number(body.cooperating_office_split_percent ?? 50) : 0;
+  const coopShare = Number(((totalCommission * coopSplitPercent) / 100).toFixed(3));
+  const netForVilla = Number((totalCommission - coopShare).toFixed(3));
+  const defaultOfficeSharePct = parseFloat(getSetting('default_office_share_percent', '50'));
+  const officeShare = Number(((netForVilla * defaultOfficeSharePct) / 100).toFixed(3));
+  const employeeShare = Number((netForVilla - officeShare).toFixed(3));
+
+  db.prepare(`
+    UPDATE deals SET
+      property_id = ?, client_id = ?, cooperating_office_id = ?, deal_type = ?,
+      deal_value = ?, commission_rate = ?, total_commission = ?,
+      office_share = ?, employee_share = ?, cooperating_office_share = ?,
+      notes = ?
+    WHERE id = ?
+  `).run(
+    Number(body.property_id),
+    Number(body.client_id),
+    body.cooperating_office_id ? Number(body.cooperating_office_id) : null,
+    body.deal_type || existing.deal_type,
+    dealValue,
+    commissionRate,
+    totalCommission,
+    officeShare,
+    employeeShare,
+    coopShare,
+    body.notes !== undefined ? body.notes : existing.notes,
+    id
+  );
+
+  res.json({ message: 'تم تحديث بيانات الصفقة وحساب العمولات' });
+});
+
+router.delete('/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM deals WHERE id = ?').run(id);
+  res.json({ message: 'تم حذف الصفقة بنجاح' });
+});
+
 export default router;
