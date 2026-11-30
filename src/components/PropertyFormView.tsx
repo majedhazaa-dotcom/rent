@@ -418,8 +418,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   const handleShareLocationWa = () => {
-    const gMap = mapUrl || `https://maps.google.com/?q=${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`;
-    const kfMap = kuwaitFinderUrl ? `\nكويت فايندر: ${kuwaitFinderUrl}` : '';
+    const gMap = mapUrl ? resolveLocationHref(mapUrl) : `https://maps.google.com/?q=${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`;
+    const kfAuto = paciNumber && /^\d{8}$/.test(paciNumber.trim()) ? `https://gis.paci.gov.kw/Search/${paciNumber.trim()}` : '';
+    const kfMap = kuwaitFinderUrl ? `\nكويت فايندر: ${resolveLocationHref(kuwaitFinderUrl)}` : kfAuto ? `\nكويت فايندر: ${kfAuto}` : '';
     const paciLine = paciNumber ? `\nالرقم الآلي: ${paciNumber}` : '';
     const text = `موقع العقار (${typeInfo?.label}): ${governorate} - ${area}${block ? ` قطعة ${block}` : ''}${paciLine}\nقوقل ماب: ${gMap}${kfMap}`;
     navigator.clipboard.writeText(text);
@@ -724,13 +725,19 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
                 />
                 <a
-                  href="https://gis.paci.gov.kw/"
+                  href={
+                    paciNumber && /^\d{8}$/.test(paciNumber.trim())
+                      ? `https://gis.paci.gov.kw/Search/${paciNumber.trim()}`
+                      : 'https://gis.paci.gov.kw/'
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  تحديد على كويت فايندر (PACI)
+                  {paciNumber && /^\d{8}$/.test(paciNumber.trim())
+                    ? `الانتقال إلى الرقم الآلي (${paciNumber}) في كويت فايندر`
+                    : 'تحديد على كويت فايندر (PACI)'}
                 </a>
                 {kuwaitFinderUrl && (
                   <a
