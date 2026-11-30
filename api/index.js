@@ -685,12 +685,13 @@ app.post('/api/clients/:id/communications', requireAuth, async (req, res) => {
 app.post('/api/clients/requests', requireAuth, async (req, res) => {
   const body = req.body || {};
   const sb = getSupabase();
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
   const { data, error } = await sb.from('client_requests').insert({
     client_id: Number(body.client_id),
     operation_type: body.operation_type,
     property_type: body.property_type,
     preferred_governorates: body.preferred_governorates || [],
-    preferred_areas: body.preferred_areas || [],
+    preferred_areas: preferredAreas,
     budget_min: body.budget_min ? Number(body.budget_min) : null,
     budget_max: body.budget_max ? Number(body.budget_max) : null,
     min_area_sqm: body.min_area_sqm ? Number(body.min_area_sqm) : null,

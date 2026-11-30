@@ -173,6 +173,8 @@ router.post('/requests', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
   }
 
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+
   const info = db.prepare(`
     INSERT INTO client_requests (
       client_id, operation_type, property_type,
@@ -184,7 +186,7 @@ router.post('/requests', requireAuth, (req, res) => {
     body.operation_type,
     body.property_type,
     JSON.stringify(body.preferred_governorates || []),
-    JSON.stringify(body.preferred_areas || []),
+    JSON.stringify(preferredAreas),
     body.budget_min ? Number(body.budget_min) : null,
     body.budget_max ? Number(body.budget_max) : null,
     body.min_area_sqm ? Number(body.min_area_sqm) : null,

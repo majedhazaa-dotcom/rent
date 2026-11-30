@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus } from 'lucide-react';
+import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 
@@ -11,11 +11,10 @@ export const ClientsAndMatchingView: React.FC<{
   const [requests, setRequests] = useState<any[]>([]);
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
 
-  // New Client Form
+  // New Client Form (without Civil ID)
   const [showNewClient, setShowNewClient] = useState(false);
   const [cName, setCName] = useState('');
   const [cPhone, setCPhone] = useState('');
-  const [cCivilId, setCCivilId] = useState('');
   const [cAddress, setCAddress] = useState('');
   const [cType, setCType] = useState('buyer');
   const [cBudgetMin, setCBudgetMin] = useState('');
@@ -25,13 +24,14 @@ export const ClientsAndMatchingView: React.FC<{
   const [commSummary, setCommSummary] = useState('');
   const [commChannel, setCommChannel] = useState('call');
 
-  // New Request Form
+  // New Request Form (up to 5 preferred areas + clear max budget)
   const [showNewReq, setShowNewReq] = useState(false);
   const [rClientId, setRClientId] = useState('');
   const [rOpType, setROpType] = useState('buy');
   const [rPropType, setRPropType] = useState('villa');
   const [rGov, setRGov] = useState('العاصمة');
-  const [rArea, setRArea] = useState('');
+  const [rSelectedArea, setRSelectedArea] = useState('');
+  const [rAreas, setRAreas] = useState<string[]>([]);
   const [rBudgetMin, setRBudgetMin] = useState('');
   const [rBudgetMax, setRBudgetMax] = useState('');
   const [rMinArea, setRMinArea] = useState('');
@@ -57,14 +57,13 @@ export const ClientsAndMatchingView: React.FC<{
       body: JSON.stringify({
         full_name: cName,
         phone: cPhone,
-        civil_id: cCivilId,
         address: cAddress,
         client_type: cType,
         budget_min: cBudgetMin ? Number(cBudgetMin) : null,
         budget_max: cBudgetMax ? Number(cBudgetMax) : null,
       }),
     });
-    setCName(''); setCPhone(''); setCCivilId(''); setCAddress('');
+    setCName(''); setCPhone(''); setCAddress(''); setCBudgetMin(''); setCBudgetMax('');
     setShowNewClient(false);
     loadAll();
   };
@@ -80,21 +79,46 @@ export const ClientsAndMatchingView: React.FC<{
     openClientDetail(selectedClient.id);
   };
 
+  const handleAddPreferredArea = (areaName: string) => {
+    if (!areaName || rAreas.includes(areaName) || rAreas.length >= 5) return;
+    setRAreas([...rAreas, areaName]);
+    setRSelectedArea('');
+  };
+
+  const handleRemovePreferredArea = (areaName: string) => {
+    setRAreas(rAreas.filter((a) => a !== areaName));
+  };
+
   const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Derive governorates covering all selected areas (or fallback to current rGov)
+    const govsSet = new Set<string>();
+    if (rAreas.length > 0) {
+      for (const a of rAreas) {
+        const gov = GOVERNORATES.find((g) => (KUWAIT_LOCATIONS[g] || []).includes(a));
+        if (gov) govsSet.add(gov);
+      }
+    } else if (rGov) {
+      govsSet.add(rGov);
+    }
+
     await apiFetch('/api/clients/requests', {
       method: 'POST',
       body: JSON.stringify({
         client_id: Number(rClientId),
         operation_type: rOpType,
         property_type: rPropType,
-        preferred_governorates: rGov ? [rGov] : [],
-        preferred_areas: rArea ? [rArea] : [],
+        preferred_governorates: Array.from(govsSet),
+        preferred_areas: rAreas,
         budget_min: rBudgetMin ? Number(rBudgetMin) : null,
         budget_max: rBudgetMax ? Number(rBudgetMax) : null,
         min_area_sqm: rMinArea ? Number(rMinArea) : null,
       }),
     });
+    setRAreas([]);
+    setRBudgetMin('');
+    setRBudgetMax('');
+    setRMinArea('');
     setShowNewReq(false);
     loadAll();
   };
@@ -146,7 +170,6 @@ export const ClientsAndMatchingView: React.FC<{
               <form onSubmit={handleCreateClient} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input required placeholder="الاسم الكامل *" value={cName} onChange={(e) => setCName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <input required placeholder="رقم الهاتف *" value={cPhone} onChange={(e) => setCPhone(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-                <input placeholder="الرقم المدني / الهوية" value={cCivilId} onChange={(e) => setCCivilId(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <input placeholder="العنوان" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <select value={cType} onChange={(e) => setCType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
                   <option value="buyer">مشتري</option>
@@ -155,9 +178,9 @@ export const ClientsAndMatchingView: React.FC<{
                   <option value="tenant">مستأجر</option>
                   <option value="both">مالك ومشتري</option>
                 </select>
-                <div className="flex gap-2">
-                  <input type="number" placeholder="أقل ميزانية" value={cBudgetMin} onChange={(e) => setCBudgetMin(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
-                  <input type="number" placeholder="أعلى ميزانية" value={cBudgetMax} onChange={(e) => setCBudgetMax(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                <div className="sm:col-span-2 flex gap-2">
+                  <input type="number" placeholder="أقل ميزانية (د.ك)" value={cBudgetMin} onChange={(e) => setCBudgetMin(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="number" placeholder="الحد الأعلى للميزانية (د.ك)" value={cBudgetMax} onChange={(e) => setCBudgetMax(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <button type="submit" className="sm:col-span-3 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
                   حفظ ملف العميل
@@ -179,7 +202,7 @@ export const ClientsAndMatchingView: React.FC<{
                       <div className="font-bold text-sm text-emerald-950">{c.full_name}</div>
                       <div className="text-xs text-slate-500 flex items-center gap-3 mt-1">
                         <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {c.phone}</span>
-                        {c.civil_id && <span>المدني: {c.civil_id}</span>}
+                        {c.address && <span>• {c.address}</span>}
                       </div>
                     </div>
                     <div className="text-left text-[11px]">
@@ -269,28 +292,118 @@ export const ClientsAndMatchingView: React.FC<{
           </div>
 
           {showNewReq && (
-            <form onSubmit={handleCreateRequest} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <select required value={rClientId} onChange={(e) => setRClientId(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                <option value="">-- اختر العميل * --</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
-              </select>
-              <select value={rOpType} onChange={(e) => setROpType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                {OPERATION_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <select value={rPropType} onChange={(e) => setRPropType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
-              <select value={rGov} onChange={(e) => { setRGov(e.target.value); setRArea(''); }} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
-              <select value={rArea} onChange={(e) => setRArea(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                <option value="">كل مناطق المحافظة</option>
-                {(KUWAIT_LOCATIONS[rGov] || []).map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
-              <input type="number" placeholder="أقل ميزانية (د.ك)" value={rBudgetMin} onChange={(e) => setRBudgetMin(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input type="number" placeholder="أعلى ميزانية (د.ك)" value={rBudgetMax} onChange={(e) => setRBudgetMax(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input type="number" placeholder="أقل مساحة (م²)" value={rMinArea} onChange={(e) => setRMinArea(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <button type="submit" className="sm:col-span-4 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
+            <form onSubmit={handleCreateRequest} className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) *</label>
+                  <select required value={rClientId} onChange={(e) => setRClientId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                    <option value="">-- اختر العميل * --</option>
+                    {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">نوع الطلب</label>
+                  <select value={rOpType} onChange={(e) => setROpType(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                    {OPERATION_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">نوع العقار المطلوب</label>
+                  <select value={rPropType} onChange={(e) => setRPropType(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                    {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">أقل مساحة مطلوبة (م²)</label>
+                  <input type="number" placeholder="مثال: 400" value={rMinArea} onChange={(e) => setRMinArea(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                </div>
+              </div>
+
+              {/* Up to 5 Preferred Areas */}
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-emerald-700" />
+                    المناطق المرغوبة للبحث (بحد أقصى 5 مناطق)
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                    {rAreas.length} / 5 مناطق
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select
+                    value={rGov}
+                    onChange={(e) => { setRGov(e.target.value); setRSelectedArea(''); }}
+                    className="px-3 py-2 rounded-xl border border-emerald-200 text-xs bg-white"
+                  >
+                    {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <select
+                    value={rSelectedArea}
+                    disabled={rAreas.length >= 5}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRSelectedArea(val);
+                      if (val) handleAddPreferredArea(val);
+                    }}
+                    className="px-3 py-2 rounded-xl border border-emerald-200 text-xs bg-white disabled:opacity-50"
+                  >
+                    <option value="">{rAreas.length >= 5 ? 'تم الوصول للحد الأقصى (5 مناطق)' : '-- اختر منطقة لإضافتها --'}</option>
+                    {(KUWAIT_LOCATIONS[rGov] || []).map((a) => (
+                      <option key={a} value={a} disabled={rAreas.includes(a)}>{a}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!rSelectedArea || rAreas.length >= 5}
+                    onClick={() => handleAddPreferredArea(rSelectedArea)}
+                    className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    + إضافة المنطقة
+                  </button>
+                </div>
+                {rAreas.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {rAreas.map((areaName) => (
+                      <span
+                        key={areaName}
+                        className="inline-flex items-center gap-1.5 bg-emerald-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg"
+                      >
+                        {areaName}
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePreferredArea(areaName)}
+                          className="hover:text-amber-200 cursor-pointer"
+                          title="إزالة المنطقة"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Max Budget & Min Budget */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">الحد الأدنى للمبلغ (د.ك - اختياري)</label>
+                  <input type="number" placeholder="مثال: 300000" value={rBudgetMin} onChange={(e) => setRBudgetMin(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك) *</label>
+                  <input
+                    required
+                    type="number"
+                    placeholder="مثال: 550000"
+                    value={rBudgetMax}
+                    onChange={(e) => setRBudgetMax(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border-2 border-emerald-400 bg-emerald-50/40 text-xs font-extrabold text-emerald-950"
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer">
                 حفظ الطلب وتشغيل المطابقة الذكية
               </button>
             </form>
@@ -304,11 +417,23 @@ export const ClientsAndMatchingView: React.FC<{
                     <div className="font-extrabold text-sm text-emerald-950">
                       طلب العميل: {req.client_name} ({req.client_phone})
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
-                      المطلوب: {OPERATION_TYPES.find((o) => o.value === req.operation_type)?.label}{' '}
-                      {PROPERTY_TYPE_MAP[req.property_type]?.label} •{' '}
-                      {req.preferred_governorates?.join('، ')} {req.preferred_areas?.length ? `(${req.preferred_areas.join('، ')})` : ''}
-                      {req.budget_max ? ` • حتى ${Number(req.budget_max).toLocaleString('en-US')} د.ك` : ''}
+                    <div className="text-xs text-slate-600 mt-1 flex flex-wrap items-center gap-2">
+                      <span>
+                        المطلوب: {OPERATION_TYPES.find((o) => o.value === req.operation_type)?.label}{' '}
+                        {PROPERTY_TYPE_MAP[req.property_type]?.label}
+                      </span>
+                      {req.preferred_areas?.length > 0 ? (
+                        <span className="bg-emerald-50 text-emerald-900 px-2 py-0.5 rounded-md font-bold">
+                          المناطق ({req.preferred_areas.length}): {req.preferred_areas.join('، ')}
+                        </span>
+                      ) : (
+                        <span>• {req.preferred_governorates?.join('، ')}</span>
+                      )}
+                      {req.budget_max && (
+                        <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md font-extrabold">
+                          الحد الأعلى للمبلغ: {Number(req.budget_max).toLocaleString('en-US')} د.ك
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="bg-emerald-100 text-emerald-900 px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1">
