@@ -33,6 +33,18 @@ router.post('/', requireAuth, (req, res) => {
   if (phonesArr.length === 0 || phonesArr.some((p) => !isValidKuwaitPhone(p))) {
     return res.status(400).json({ error: 'أرقام هواتف المكتب المتعاون يجب أن تتكون من 8 أرقام فقط بدون أحرف' });
   }
+
+  // Prevent duplicate office by matching phone or name+phone
+  const existingOffices = db.prepare('SELECT id, office_name, phones FROM cooperating_offices').all();
+  const duplicate = existingOffices.find((o) => {
+    const list = JSON.parse(o.phones || '[]');
+    return phonesArr.some((p) => list.includes(p));
+  });
+  if (duplicate) {
+    return res.status(409).json({
+      error: `هذا المكتب/الوسيط مسجل مسبقاً برقم الهاتف (${duplicate.office_name})`,
+    });
+  }
   const areasArr = Array.isArray(covered_areas)
     ? covered_areas.filter(Boolean)
     : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);

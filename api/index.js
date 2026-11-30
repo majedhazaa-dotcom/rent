@@ -863,15 +863,36 @@ app.delete('/api/clients/requests/:id', requireAuth, async (req, res) => {
 // ---------- Offices & Deals ----------
 app.get('/api/offices', requireAuth, async (_, res) => {
   const sb = getSupabase();
-  const { data } = await sb.from('cooperating_offices').select('*').order('id', { ascending: false });
-  res.json(data || []);
+  const [{ data: offices }, { data: props }] = await Promise.all([
+    sb.from('cooperating_offices').select('*').order('id', { ascending: false }),
+    sb.from('properties').select('cooperating_office_id').eq('is_draft', false).not('cooperating_office_id', 'is', null),
+  ]);
+  const counts = {};
+  for (const p of props || []) {
+    counts[p.cooperating_office_id] = (counts[p.cooperating_office_id] || 0) + 1;
+  }
+  res.json((offices || []).map((o) => ({
+    ...o,
+    shared_properties_count: counts[o.id] || 0,
+  })));
 });
 
 app.post('/api/offices', requireAuth, async (req, res) => {
   const { office_name, contact_person, phones, covered_areas, default_commission_split = 50, notes = '' } = req.body || {};
-  if (!office_name || !contact_person) return res.status(400).json({ error: 'اسم المكتب والوسيط مطلوبان' });
+  if (!isValidName(office_name) || !isValidName(contact_person)) return res.status(400).json({ error: 'اسم المكتب والوسيط مطلوبان' });
   const sb = getSupabase();
   const phonesArr = Array.isArray(phones) ? phones : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (phonesArr.length === 0 || phonesArr.some((p) => !isValidKuwaitPhone(p))) {
+    return res.status(400).json({ error: 'رقم هاتف المكتب المتعاون يجب أن يتكون من 8 أرقام فقط بدون أحرف' });
+  }
+  const { data: existingOffices } = await sb.from('cooperating_offices').select('id, office_name, phones');
+  const duplicate = (existingOffices || []).find((o) => {
+    const list = Array.isArray(o.phones) ? o.phones : [];
+    return phonesArr.some((p) => list.includes(p));
+  });
+  if (duplicate) {
+    return res.status(409).json({ error: `هذا المكتب/الوسيط مسجل مسبقاً برقم الهاتف (${duplicate.office_name})` });
+  }
   const areasArr = Array.isArray(covered_areas) ? covered_areas : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);
   const { data, error } = await sb.from('cooperating_offices').insert({
     office_name: office_name.trim(),
