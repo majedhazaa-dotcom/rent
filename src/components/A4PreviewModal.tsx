@@ -273,7 +273,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               <div className="border border-amber-300 bg-amber-50/50 rounded-xl p-4 mb-4">
                 <h3 className="font-bold text-amber-900 mb-1 text-xs">بيانات المالك / المصدر (نسخة داخلية سرية)</h3>
                 <div className="text-sm flex flex-wrap gap-6">
-                  <span>المصدر: {property.source_type === 'direct_owner' ? 'مباشر من المالك' : property.cooperating_office_name || 'مكتب متعاون'}</span>
+                  <span>المصدر: {property.source_type === 'direct_owner' ? 'مباشر' : `غير مباشر (${property.cooperating_office_name || 'مكتب متعاون'})`}</span>
                   <span>الاسم: {property.owner_client_name || property.owner_name_override || '-'}</span>
                   <span>الهاتف: {property.owner_client_phone || property.owner_phone_override || '-'}</span>
                 </div>

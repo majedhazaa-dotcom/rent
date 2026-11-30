@@ -1094,20 +1094,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSourceType('direct_owner')}
-                className={`flex-1 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                className={`flex-1 py-2 rounded-lg border font-bold cursor-pointer ${
                   sourceType === 'direct_owner' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-50 border-slate-200'
                 }`}
               >
-                المالك مباشرة
+                مباشر
               </button>
               <button
                 type="button"
                 onClick={() => setSourceType('cooperating_office')}
-                className={`flex-1 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                className={`flex-1 py-2 rounded-lg border font-bold cursor-pointer ${
                   sourceType === 'cooperating_office' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-50 border-slate-200'
                 }`}
               >
-                عبر مكتب متعاون
+                غير مباشر
               </button>
             </div>
 
@@ -1156,14 +1156,14 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-              <span>الموظف: {createdByName}</span>
-              <span>{createdAt ? createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
+              <span className="font-semibold">الموظف: {createdByName}</span>
+              <span dir="ltr" className="font-semibold">{createdAt ? createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)}</span>
             </div>
 
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
-              <input type="checkbox" checked={hideOwnerFromStaff} onChange={(e) => setHideOwnerFromStaff(e.target.checked)} />
-              إخفاء بيانات المالك عن الموظفين
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer pt-1">
+              <input type="checkbox" checked={hideOwnerFromStaff} onChange={(e) => setHideOwnerFromStaff(e.target.checked)} className="rounded text-emerald-700" />
+              <span>إخفاء بيانات المالك عن الموظفين</span>
             </label>
           </div>
         </div>
