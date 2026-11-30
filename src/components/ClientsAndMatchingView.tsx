@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X } from 'lucide-react';
+import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
@@ -25,8 +25,9 @@ export const ClientsAndMatchingView: React.FC<{
   const [commSummary, setCommSummary] = useState('');
   const [commChannel, setCommChannel] = useState('call');
 
-  // New Request Form (up to 5 preferred areas + clear max budget)
+  // New / Edit Request Form (up to 5 preferred areas + clear max budget)
   const [showNewReq, setShowNewReq] = useState(false);
+  const [editingReqId, setEditingReqId] = useState<number | null>(null);
   const [rClientId, setRClientId] = useState('');
   const [rOpType, setROpType] = useState('buy');
   const [rPropType, setRPropType] = useState('villa');
@@ -36,6 +37,7 @@ export const ClientsAndMatchingView: React.FC<{
   const [rBudgetMin, setRBudgetMin] = useState('');
   const [rBudgetMax, setRBudgetMax] = useState('');
   const [rMinArea, setRMinArea] = useState('');
+  const [rStatus, setRStatus] = useState('active');
 
   const loadAll = () => {
     apiFetch('/api/clients').then(setClients);
@@ -90,9 +92,38 @@ export const ClientsAndMatchingView: React.FC<{
     setRAreas(rAreas.filter((a) => a !== areaName));
   };
 
-  const handleCreateRequest = async (e: React.FormEvent) => {
+  const openNewRequestForm = () => {
+    setEditingReqId(null);
+    setRClientId('');
+    setROpType('buy');
+    setRPropType('villa');
+    setRGov('العاصمة');
+    setRSelectedArea('');
+    setRAreas([]);
+    setRBudgetMin('');
+    setRBudgetMax('');
+    setRMinArea('');
+    setRStatus('active');
+    setShowNewReq(true);
+  };
+
+  const openEditRequestForm = (req: any) => {
+    setEditingReqId(req.id);
+    setRClientId(String(req.client_id));
+    setROpType(req.operation_type);
+    setRPropType(req.property_type);
+    setRGov((req.preferred_governorates && req.preferred_governorates[0]) || 'العاصمة');
+    setRSelectedArea('');
+    setRAreas(Array.isArray(req.preferred_areas) ? req.preferred_areas.slice(0, 5) : []);
+    setRBudgetMin(req.budget_min ? String(req.budget_min) : '');
+    setRBudgetMax(req.budget_max ? String(req.budget_max) : '');
+    setRMinArea(req.min_area_sqm ? String(req.min_area_sqm) : '');
+    setRStatus(req.status || 'active');
+    setShowNewReq(true);
+  };
+
+  const handleSaveRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Derive governorates covering all selected areas (or fallback to current rGov)
     const govsSet = new Set<string>();
     if (rAreas.length > 0) {
       for (const a of rAreas) {
@@ -103,19 +134,31 @@ export const ClientsAndMatchingView: React.FC<{
       govsSet.add(rGov);
     }
 
-    await apiFetch('/api/clients/requests', {
-      method: 'POST',
-      body: JSON.stringify({
-        client_id: Number(rClientId),
-        operation_type: rOpType,
-        property_type: rPropType,
-        preferred_governorates: Array.from(govsSet),
-        preferred_areas: rAreas,
-        budget_min: rBudgetMin ? Number(rBudgetMin) : null,
-        budget_max: rBudgetMax ? Number(rBudgetMax) : null,
-        min_area_sqm: rMinArea ? Number(rMinArea) : null,
-      }),
-    });
+    const payload = {
+      client_id: Number(rClientId),
+      operation_type: rOpType,
+      property_type: rPropType,
+      preferred_governorates: Array.from(govsSet),
+      preferred_areas: rAreas,
+      budget_min: rBudgetMin ? Number(rBudgetMin) : null,
+      budget_max: rBudgetMax ? Number(rBudgetMax) : null,
+      min_area_sqm: rMinArea ? Number(rMinArea) : null,
+      status: rStatus,
+    };
+
+    if (editingReqId) {
+      await apiFetch(`/api/clients/requests/${editingReqId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    } else {
+      await apiFetch('/api/clients/requests', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+
+    setEditingReqId(null);
     setRAreas([]);
     setRBudgetMin('');
     setRBudgetMax('');
@@ -284,7 +327,7 @@ export const ClientsAndMatchingView: React.FC<{
         <div className="space-y-4">
           <div className="flex justify-end">
             <button
-              onClick={() => setShowNewReq(!showNewReq)}
+              onClick={() => (showNewReq && !editingReqId ? setShowNewReq(false) : openNewRequestForm())}
               className="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -293,7 +336,15 @@ export const ClientsAndMatchingView: React.FC<{
           </div>
 
           {showNewReq && (
-            <form onSubmit={handleCreateRequest} className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-4">
+            <form onSubmit={handleSaveRequest} className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-4">
+              <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
+                <span className="font-extrabold text-sm text-emerald-950">
+                  {editingReqId ? `تعديل الطلب رقم #${editingReqId}` : 'تسجيل طلب عميل جديد'}
+                </span>
+                <button type="button" onClick={() => { setShowNewReq(false); setEditingReqId(null); }} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) *</label>
@@ -405,9 +456,20 @@ export const ClientsAndMatchingView: React.FC<{
                 </div>
               </div>
 
-              <button type="submit" className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer">
-                حفظ الطلب وتشغيل المطابقة الذكية
-              </button>
+              <div className="flex gap-2">
+                <button type="submit" className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer">
+                  {editingReqId ? 'حفظ تعديلات الطلب وإعادة المطابقة' : 'حفظ الطلب وتشغيل المطابقة الذكية'}
+                </button>
+                {editingReqId && (
+                  <button
+                    type="button"
+                    onClick={() => { setShowNewReq(false); setEditingReqId(null); }}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                  >
+                    إلغاء التعديل
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -438,10 +500,20 @@ export const ClientsAndMatchingView: React.FC<{
                       )}
                     </div>
                   </div>
-                  <span className="bg-emerald-100 text-emerald-900 px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                    {req.matches_count} عقار مطابق
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditRequestForm(req)}
+                      className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      تعديل الطلب
+                    </button>
+                    <span className="bg-emerald-100 text-emerald-900 px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                      {req.matches_count} عقار مطابق
+                    </span>
+                  </div>
                 </div>
 
                 {req.matches?.length > 0 && (

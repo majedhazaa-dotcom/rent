@@ -721,6 +721,29 @@ app.post('/api/clients/requests', requireAuth, async (req, res) => {
   res.status(201).json({ id: data.id, message: 'تم حفظ الطلب بنجاح' });
 });
 
+app.put('/api/clients/requests/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const body = req.body || {};
+  const sb = getSupabase();
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const updates = {
+    client_id: Number(body.client_id),
+    operation_type: body.operation_type,
+    property_type: body.property_type,
+    preferred_governorates: body.preferred_governorates || [],
+    preferred_areas: preferredAreas,
+    budget_min: body.budget_min ? Number(body.budget_min) : null,
+    budget_max: body.budget_max ? Number(body.budget_max) : null,
+    min_area_sqm: body.min_area_sqm ? Number(body.min_area_sqm) : null,
+    notes: body.notes || '',
+  };
+  if (['active', 'matched', 'closed'].includes(body.status)) updates.status = body.status;
+
+  const { error } = await sb.from('client_requests').update(updates).eq('id', id);
+  if (error) return res.status(400).json({ error: error.message });
+  res.json({ id, message: 'تم تحديث الطلب بنجاح' });
+});
+
 // ---------- Offices & Deals ----------
 app.get('/api/offices', requireAuth, async (_, res) => {
   const sb = getSupabase();

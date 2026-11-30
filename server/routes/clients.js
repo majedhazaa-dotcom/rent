@@ -204,6 +204,56 @@ router.post('/requests', requireAuth, (req, res) => {
   });
 });
 
+router.put('/requests/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM client_requests WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'الطلب غير موجود' });
+
+  const body = req.body || {};
+  if (!body.client_id || !body.operation_type || !body.property_type) {
+    return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
+  }
+
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const nextStatus = ['active', 'matched', 'closed'].includes(body.status) ? body.status : existing.status;
+
+  db.prepare(`
+    UPDATE client_requests SET
+      client_id = ?,
+      operation_type = ?,
+      property_type = ?,
+      preferred_governorates = ?,
+      preferred_areas = ?,
+      budget_min = ?,
+      budget_max = ?,
+      min_area_sqm = ?,
+      notes = ?,
+      status = ?
+    WHERE id = ?
+  `).run(
+    Number(body.client_id),
+    body.operation_type,
+    body.property_type,
+    JSON.stringify(body.preferred_governorates || []),
+    JSON.stringify(preferredAreas),
+    body.budget_min ? Number(body.budget_min) : null,
+    body.budget_max ? Number(body.budget_max) : null,
+    body.min_area_sqm ? Number(body.min_area_sqm) : null,
+    body.notes !== undefined ? body.notes : existing.notes,
+    nextStatus,
+    id
+  );
+
+  const updated = db.prepare('SELECT * FROM client_requests WHERE id = ?').get(id);
+  const matches = findMatchesForRequest(updated).map((m) => maskPropertyOwner(m, req.user));
+
+  res.json({
+    id,
+    matches,
+    message: `تم تحديث الطلب والعثور على ${matches.length} عقار مطابق`,
+  });
+});
+
 router.patch('/requests/:id/status', requireAuth, (req, res) => {
   const { status } = req.body || {};
   if (!['active', 'matched', 'closed'].includes(status)) {
