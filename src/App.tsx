@@ -29,6 +29,9 @@ export function App() {
         const map: Record<string, string> = {};
         (res.settings || []).forEach((s: any) => { map[s.key] = s.value; });
         setCompanySettings(map);
+        if (map.company_name) {
+          document.title = `${map.company_name} | نظام إدارة العقارات`;
+        }
       })
       .catch(() => {});
   };
@@ -98,7 +101,12 @@ export function App() {
       <aside className="no-print hidden lg:flex w-64 bg-emerald-950 text-white flex-col justify-between p-4 shrink-0">
         <div className="space-y-6">
           <div className="pb-4 border-b border-emerald-800/70">
-            <BrandLogo size="sm" light />
+            <BrandLogo
+              size="sm"
+              light
+              companyName={companySettings.company_name}
+              companyActivity={companySettings.company_activity}
+            />
           </div>
 
           <nav className="space-y-1.5">
@@ -148,7 +156,12 @@ export function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile Header */}
         <header className="no-print lg:hidden bg-emerald-950 text-white p-3.5 flex items-center justify-between">
-          <BrandLogo size="sm" light />
+          <BrandLogo
+            size="sm"
+            light
+            companyName={companySettings.company_name}
+            companyActivity={companySettings.company_activity}
+          />
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-emerald-900">
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -181,6 +194,7 @@ export function App() {
           {view === 'dashboard' && (
             <DashboardView
               user={user}
+              companySettings={companySettings}
               onOpenProperty={openEditProperty}
               onNewProperty={openNewProperty}
               onNavigate={(v) => setView(v)}
@@ -208,10 +222,20 @@ export function App() {
           )}
           {view === 'deals' && <OfficesAndDealsView />}
           {view === 'reports' && (
-            <ReportsAndSettingsView user={user} mode="reports" onSettingsUpdated={loadSettings} />
+            <ReportsAndSettingsView
+              user={user}
+              mode="reports"
+              companySettings={companySettings}
+              onSettingsUpdated={loadSettings}
+            />
           )}
           {view === 'settings' && (
-            <ReportsAndSettingsView user={user} mode="settings" onSettingsUpdated={loadSettings} />
+            <ReportsAndSettingsView
+              user={user}
+              mode="settings"
+              companySettings={companySettings}
+              onSettingsUpdated={loadSettings}
+            />
           )}
         </main>
       </div>

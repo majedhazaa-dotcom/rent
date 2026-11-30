@@ -228,9 +228,10 @@ INSERT INTO property_sequences (property_type, prefix, last_number) VALUES
 ON CONFLICT (property_type) DO NOTHING;
 
 INSERT INTO system_settings (key, value, label, category) VALUES
-  ('company_name', 'فيلا لأعمال السمسرة', 'اسم المكتب في الواجهة والمطبوعات', 'general'),
-  ('company_phone', '22458899 / 99887766', 'أرقام التواصل الرسمية للمكتب', 'general'),
-  ('company_address', 'الكويت - شرق - برج العاصمة التجاري - الدور 14', 'عنوان المكتب في المطبوعات', 'general'),
+  ('company_name', 'فيلا لأعمال السمسرة', 'اسم الشركة في الواجهة والمطبوعات', 'general'),
+  ('company_activity', 'إدارة العقارات والاستثمارات — الكويت', 'نشاط الشركة في الواجهة والمطبوعات', 'general'),
+  ('company_phone', '22458899 / 99887766', 'تليفونات الشركة الرسمية', 'general'),
+  ('company_address', 'الكويت - شرق - برج العاصمة التجاري - الدور 14', 'عنوان الشركة في المطبوعات والكتب', 'general'),
   ('code_pad_length', '4', 'عدد خانات التسلسل الرقمي لرمز العقار', 'numbering'),
   ('stale_alert_days', '30', 'عدد الأيام لإصدار تنبيه عدم التحديث/المتابعة', 'alerts'),
   ('default_commission_rate', '1.0', 'نسبة العمولة الافتراضية (%)', 'commissions'),

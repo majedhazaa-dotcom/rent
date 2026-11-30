@@ -9,6 +9,7 @@ import { BrandLogo } from './BrandLogo';
 
 interface DashboardViewProps {
   user: any;
+  companySettings?: Record<string, string>;
   onOpenProperty: (id: number) => void;
   onNewProperty: () => void;
   onNavigate: (view: 'properties' | 'clients' | 'deals' | 'reports' | 'settings') => void;
@@ -16,6 +17,7 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
+  companySettings = {},
   onOpenProperty,
   onNewProperty,
   onNavigate,
@@ -162,9 +164,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="text-center">
-          <div className="text-2xl font-extrabold text-amber-300 tracking-wide">شركة فيلا</div>
+          <div className="text-2xl font-extrabold text-amber-300 tracking-wide">
+            {companySettings.company_name || 'شركة فيلا'}
+          </div>
           <div className="text-xs font-bold text-emerald-100 tracking-wider mt-0.5">
-            — لأعمال السمسرة العقارية —
+            — {companySettings.company_activity || 'لأعمال السمسرة العقارية'} —
           </div>
         </div>
 

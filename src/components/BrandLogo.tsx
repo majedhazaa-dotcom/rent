@@ -1,8 +1,15 @@
 import React from 'react';
 
-export const BrandLogo: React.FC<{ size?: 'sm' | 'md' | 'lg'; light?: boolean }> = ({
+export const BrandLogo: React.FC<{
+  size?: 'sm' | 'md' | 'lg';
+  light?: boolean;
+  companyName?: string;
+  companyActivity?: string;
+}> = ({
   size = 'md',
   light = false,
+  companyName = 'فيلا لأعمال السمسرة',
+  companyActivity = 'إدارة العقارات والاستثمارات — الكويت',
 }) => {
   const dims = size === 'sm' ? 'w-8 h-8' : size === 'lg' ? 'w-14 h-14' : 'w-10 h-10';
   return (
@@ -26,10 +33,10 @@ export const BrandLogo: React.FC<{ size?: 'sm' | 'md' | 'lg'; light?: boolean }>
       </div>
       <div>
         <div className={`font-extrabold tracking-tight ${size === 'lg' ? 'text-xl' : 'text-base'} ${light ? 'text-white' : 'text-emerald-950'}`}>
-          فيلا لأعمال السمسرة
+          {companyName}
         </div>
         <div className={`text-[11px] font-medium ${light ? 'text-emerald-100' : 'text-emerald-700'}`}>
-          إدارة العقارات والاستثمارات — الكويت
+          {companyActivity}
         </div>
       </div>
     </div>

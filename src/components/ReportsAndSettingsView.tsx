@@ -6,8 +6,9 @@ import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 export const ReportsAndSettingsView: React.FC<{
   user: any;
   mode: 'reports' | 'settings';
+  companySettings?: Record<string, string>;
   onSettingsUpdated: () => void;
-}> = ({ user, mode, onSettingsUpdated }) => {
+}> = ({ user, mode, companySettings = {}, onSettingsUpdated }) => {
   const [analytics, setAnalytics] = useState<any>(null);
   const [settings, setSettings] = useState<any[]>([]);
   const [sequences, setSequences] = useState<any[]>([]);
@@ -38,13 +39,19 @@ export const ReportsAndSettingsView: React.FC<{
   }, [mode]);
 
   const handleSaveSettings = async () => {
+    if (user?.role !== 'admin') return;
+    const confirmed = window.confirm(
+      'برجاء التأكد من التغيير:\nسيتم تحديث بيانات الشركة (الاسم، النشاط، العنوان، التليفونات) وإعدادات النظام في كامل البرنامج والكتب والمطبوعات.\nهل أنت متأكد من حفظ التغييرات؟'
+    );
+    if (!confirmed) return;
+
     await apiFetch('/api/reports/settings', {
       method: 'PUT',
       body: JSON.stringify({ settings }),
     });
-    setSavedMsg('تم حفظ إعدادات النظام بنجاح');
+    setSavedMsg('تم حفظ إعدادات الشركة والنظام وتحديث جميع المطبوعات والكتب بنجاح');
     onSettingsUpdated();
-    setTimeout(() => setSavedMsg(''), 2500);
+    setTimeout(() => setSavedMsg(''), 3500);
   };
 
   const handleAddUser = async (e: React.FormEvent) => {
@@ -76,12 +83,20 @@ export const ReportsAndSettingsView: React.FC<{
     if (!analytics) return <div className="p-10 text-center text-emerald-700">جاري تحميل التقارير...</div>;
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-emerald-700" />
-            التقارير والتحليلات التفصيلية
-          </h1>
-          <p className="text-xs text-slate-500">تقارير العقارات والعمولات وأداء الموظفين — فيلا لأعمال السمسرة</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm">
+          <div>
+            <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-emerald-700" />
+              التقارير والتحليلات التفصيلية
+            </h1>
+            <p className="text-xs text-slate-500">
+              {companySettings.company_name || 'فيلا لأعمال السمسرة'} — {companySettings.company_activity || ''}
+            </p>
+          </div>
+          <div className="text-left text-xs text-slate-600">
+            <div>{companySettings.company_address || ''}</div>
+            <div dir="ltr" className="font-bold text-emerald-800">{companySettings.company_phone || ''}</div>
+          </div>
         </div>
 
         {/* Commissions Summary */}

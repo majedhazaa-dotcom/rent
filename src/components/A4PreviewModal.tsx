@@ -26,6 +26,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   const statusLabel = FOLLOW_UP_STATUSES.find((s) => s.value === property.followup_status)?.label || 'متاح';
 
   const companyName = companySettings.company_name || 'فيلا لأعمال السمسرة';
+  const companyActivity = companySettings.company_activity || 'إدارة العقارات والاستثمارات — الكويت';
   const companyPhone = companySettings.company_phone || '22458899 / 99887766';
   const companyAddress = companySettings.company_address || 'الكويت - شرق';
 
@@ -98,7 +99,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
           <div>
             {/* Header */}
             <div className="flex items-center justify-between border-b-2 border-emerald-700 pb-4 mb-6">
-              <BrandLogo size="lg" />
+              <BrandLogo size="lg" companyName={companyName} companyActivity={companyActivity} />
               <div className="text-left">
                 <div className="inline-block bg-emerald-800 text-white px-4 py-1.5 rounded-lg font-bold text-base mb-1">
                   {property.property_code || 'مسودة — بدون رمز'}
