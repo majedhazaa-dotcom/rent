@@ -746,7 +746,7 @@ app.post('/api/clients/requests', requireAuth, async (req, res) => {
   if (existingReq) {
     return res.status(409).json({ error: 'هذا العميل لديه طلب مسجل مسبقاً. يرجى تعديل طلبه الحالي بدلاً من إضافة طلب جديد.' });
   }
-  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
   const { data, error } = await sb.from('client_requests').insert({
     client_id: Number(body.client_id),
     operation_type: body.operation_type,
@@ -768,7 +768,7 @@ app.put('/api/clients/requests/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const body = req.body || {};
   const sb = getSupabase();
-  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
   const updates = {
     client_id: Number(body.client_id),
     operation_type: body.operation_type,

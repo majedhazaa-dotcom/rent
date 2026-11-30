@@ -119,7 +119,7 @@ export const ClientsAndMatchingView: React.FC<{
   };
 
   const handleAddPreferredArea = (areaName: string) => {
-    if (!areaName || rAreas.includes(areaName) || rAreas.length >= 5) return;
+    if (!areaName || rAreas.includes(areaName) || rAreas.length >= 10) return;
     setRAreas([...rAreas, areaName]);
     setRSelectedArea('');
   };
@@ -150,7 +150,7 @@ export const ClientsAndMatchingView: React.FC<{
     setRPropType(req.property_type);
     setRGov((req.preferred_governorates && req.preferred_governorates[0]) || 'العاصمة');
     setRSelectedArea('');
-    setRAreas(Array.isArray(req.preferred_areas) ? req.preferred_areas.slice(0, 5) : []);
+    setRAreas(Array.isArray(req.preferred_areas) ? req.preferred_areas.slice(0, 10) : []);
     setRBudgetMin(req.budget_min ? String(req.budget_min) : '');
     setRBudgetMax(req.budget_max ? String(req.budget_max) : '');
     setRMinArea(req.min_area_sqm ? String(req.min_area_sqm) : '');
@@ -467,15 +467,15 @@ export const ClientsAndMatchingView: React.FC<{
                 </div>
               </div>
 
-              {/* Up to 5 Preferred Areas */}
+              {/* Up to 10 Preferred Areas */}
               <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-emerald-700" />
-                    المناطق المرغوبة للبحث (بحد أقصى 5 مناطق)
+                    المناطق المرغوبة للبحث (بحد أقصى 10 مناطق)
                   </span>
                   <span className="text-[11px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                    {rAreas.length} / 5 مناطق
+                    {rAreas.length} / 10 مناطق
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -488,7 +488,7 @@ export const ClientsAndMatchingView: React.FC<{
                   </select>
                   <select
                     value={rSelectedArea}
-                    disabled={rAreas.length >= 5}
+                    disabled={rAreas.length >= 10}
                     onChange={(e) => {
                       const val = e.target.value;
                       setRSelectedArea(val);
@@ -496,14 +496,14 @@ export const ClientsAndMatchingView: React.FC<{
                     }}
                     className="px-3 py-2 rounded-xl border border-emerald-200 text-xs bg-white disabled:opacity-50"
                   >
-                    <option value="">{rAreas.length >= 5 ? 'تم الوصول للحد الأقصى (5 مناطق)' : '-- اختر منطقة لإضافتها --'}</option>
+                    <option value="">{rAreas.length >= 10 ? 'تم الوصول للحد الأقصى (10 مناطق)' : '-- اختر منطقة لإضافتها --'}</option>
                     {(KUWAIT_LOCATIONS[rGov] || []).map((a) => (
                       <option key={a} value={a} disabled={rAreas.includes(a)}>{a}</option>
                     ))}
                   </select>
                   <button
                     type="button"
-                    disabled={!rSelectedArea || rAreas.length >= 5}
+                    disabled={!rSelectedArea || rAreas.length >= 10}
                     onClick={() => handleAddPreferredArea(rSelectedArea)}
                     className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
                   >

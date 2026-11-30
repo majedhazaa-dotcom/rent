@@ -186,7 +186,7 @@ router.post('/requests', requireAuth, (req, res) => {
     return res.status(409).json({ error: 'هذا العميل لديه طلب مسجل مسبقاً. يرجى تعديل طلبه الحالي بدلاً من إضافة طلب جديد.' });
   }
 
-  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
 
   const info = db.prepare(`
     INSERT INTO client_requests (
@@ -227,7 +227,7 @@ router.put('/requests/:id', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
   }
 
-  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
+  const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
   const nextStatus = ['active', 'matched', 'closed'].includes(body.status) ? body.status : existing.status;
 
   db.prepare(`
