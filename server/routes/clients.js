@@ -181,6 +181,11 @@ router.post('/requests', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
   }
 
+  const existingReq = db.prepare('SELECT id FROM client_requests WHERE client_id = ?').get(Number(body.client_id));
+  if (existingReq) {
+    return res.status(409).json({ error: 'هذا العميل لديه طلب مسجل مسبقاً. يرجى تعديل طلبه الحالي بدلاً من إضافة طلب جديد.' });
+  }
+
   const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
 
   const info = db.prepare(`

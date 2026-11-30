@@ -413,9 +413,40 @@ export const ClientsAndMatchingView: React.FC<{
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) *</label>
-                  <select required value={rClientId} onChange={(e) => setRClientId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-                    <option value="">-- اختر العميل * --</option>
-                    {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
+                  <select
+                    required
+                    disabled={Boolean(editingReqId)}
+                    value={rClientId}
+                    onChange={(e) => setRClientId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white disabled:bg-slate-100"
+                  >
+                    {editingReqId ? (
+                      clients
+                        .filter((c) => String(c.id) === rClientId)
+                        .map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)
+                    ) : (
+                      <>
+                        {(() => {
+                          const availableClients = clients.filter(
+                            (c) => !requests.some(
+                              (r) => Number(r.client_id) === Number(c.id) && Array.isArray(r.preferred_areas) && r.preferred_areas.length > 0
+                            ) && !requests.some((r) => Number(r.client_id) === Number(c.id))
+                          );
+                          return (
+                            <>
+                              <option value="">
+                                {availableClients.length === 0
+                                  ? '-- جميع العملاء لديهم طلبات مسجلة (عدّل الطلب أدناه) --'
+                                  : '-- اختر العميل * --'}
+                              </option>
+                              {availableClients.map((c) => (
+                                <option key={c.id} value={c.id}>{c.full_name}</option>
+                              ))}
+                            </>
+                          );
+                        })()}
+                      </>
+                    )}
                   </select>
                 </div>
                 <div>

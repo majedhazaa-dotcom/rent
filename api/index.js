@@ -738,6 +738,14 @@ app.post('/api/clients/:id/communications', requireAuth, async (req, res) => {
 app.post('/api/clients/requests', requireAuth, async (req, res) => {
   const body = req.body || {};
   const sb = getSupabase();
+  const { data: existingReq } = await sb
+    .from('client_requests')
+    .select('id')
+    .eq('client_id', Number(body.client_id))
+    .maybeSingle();
+  if (existingReq) {
+    return res.status(409).json({ error: 'هذا العميل لديه طلب مسجل مسبقاً. يرجى تعديل طلبه الحالي بدلاً من إضافة طلب جديد.' });
+  }
   const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 5) : [];
   const { data, error } = await sb.from('client_requests').insert({
     client_id: Number(body.client_id),
