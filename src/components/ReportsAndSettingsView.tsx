@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Settings, UserPlus, Shield, Save } from 'lucide-react';
+import { BarChart3, Settings, UserPlus, Shield, Save, Upload, RotateCcw } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 
@@ -52,6 +52,26 @@ export const ReportsAndSettingsView: React.FC<{
     setSavedMsg('تم حفظ إعدادات الشركة والنظام وتحديث جميع المطبوعات والكتب بنجاح');
     onSettingsUpdated();
     setTimeout(() => setSavedMsg(''), 3500);
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const exists = settings.some((s) => s.key === 'company_logo');
+      if (exists) {
+        setSettings(settings.map((s) => (s.key === 'company_logo' ? { ...s, value: dataUrl } : s)));
+      } else {
+        setSettings([...settings, { key: 'company_logo', value: dataUrl, label: 'شعار الشركة (اللوغو)', category: 'general' }]);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResetLogo = () => {
+    setSettings(settings.map((s) => (s.key === 'company_logo' ? { ...s, value: '/villa-logo.jpg' } : s)));
   };
 
   const handleAddUser = async (e: React.FormEvent) => {
@@ -226,18 +246,54 @@ export const ReportsAndSettingsView: React.FC<{
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
-          <h2 className="font-extrabold text-sm text-emerald-950">القواعد التشغيلية والمطبوعات</h2>
-          {settings.map((s, idx) => (
-            <div key={s.key}>
-              <label className="block text-xs font-bold text-slate-600 mb-1">{s.label}</label>
-              <input
-                type="text"
-                value={s.value}
-                onChange={(e) => setSettings(settings.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item)))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+          <h2 className="font-extrabold text-sm text-emerald-950">بيانات الشركة والتواصل الاجتماعي والقواعد التشغيلية</h2>
+
+          {/* Logo Uploader */}
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={settings.find((s) => s.key === 'company_logo')?.value || '/villa-logo.jpg'}
+                alt="شعار الشركة"
+                className="w-14 h-14 rounded-xl object-contain bg-[#142333] border border-emerald-300"
               />
+              <div>
+                <div className="text-xs font-extrabold text-emerald-950">شعار الشركة (اللوغو)</div>
+                <div className="text-[11px] text-slate-500">يظهر في الواجهة، الكتب، والمطبوعات</div>
+              </div>
             </div>
-          ))}
+            <div className="flex items-center gap-2">
+              <label className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                تغيير اللوغو
+                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+              </label>
+              <button
+                type="button"
+                onClick={handleResetLogo}
+                className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+                title="استعادة الشعار الافتراضي"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {settings
+            .filter((s) => s.key !== 'company_logo')
+            .map((s) => (
+              <div key={s.key}>
+                <label className="block text-xs font-bold text-slate-600 mb-1">{s.label}</label>
+                <input
+                  type="text"
+                  dir={s.category === 'social' ? 'ltr' : 'rtl'}
+                  value={s.value}
+                  onChange={(e) =>
+                    setSettings(settings.map((item) => (item.key === s.key ? { ...item, value: e.target.value } : item)))
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+            ))}
         </div>
 
         <div className="bg-white border border-emerald-100 rounded-2xl p-5">

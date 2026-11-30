@@ -65,6 +65,16 @@ export function generateWhatsappMessage(property) {
   const typeLabel = PROPERTY_TYPE_MAP[property.property_type]?.label || property.property_type;
   const companyName = getSetting('company_name', 'فيلا لأعمال السمسرة');
   const companyPhone = getSetting('company_phone', '');
+  const companyEmail = getSetting('company_email', '');
+  const companyTwitter = getSetting('company_twitter', '');
+  const companyInstagram = getSetting('company_instagram', '');
+  const companyTiktok = getSetting('company_tiktok', '');
+
+  const socialLine = [
+    companyInstagram ? `IG: @${companyInstagram}` : null,
+    companyTwitter ? `X: @${companyTwitter}` : null,
+    companyTiktok ? `TikTok: @${companyTiktok}` : null,
+  ].filter(Boolean).join(' | ');
 
   const lines = [
     `🏢 *${companyName}*`,
@@ -78,6 +88,8 @@ export function generateWhatsappMessage(property) {
     property.annual_income > 0 ? `📈 الدخل السنوي: ${Number(property.annual_income).toLocaleString('en-US')} د.ك (العائد ${property.roi_percent}%)` : null,
     property.notes ? `📝 ملاحظات: ${property.notes}` : null,
     companyPhone ? `📞 للاستفسار: ${companyPhone}` : null,
+    companyEmail ? `✉️ ${companyEmail}` : null,
+    socialLine ? `🌐 ${socialLine}` : null,
   ].filter(Boolean);
 
   return lines.join('\n');

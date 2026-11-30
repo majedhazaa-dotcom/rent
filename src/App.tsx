@@ -106,6 +106,7 @@ export function App() {
               light
               companyName={companySettings.company_name}
               companyActivity={companySettings.company_activity}
+              companyLogo={companySettings.company_logo}
             />
           </div>
 
@@ -136,6 +137,14 @@ export function App() {
         </div>
 
         <div className="pt-4 border-t border-emerald-800/70 space-y-3">
+          {(companySettings.company_email || companySettings.company_instagram || companySettings.company_twitter || companySettings.company_tiktok) && (
+            <div className="bg-emerald-900/40 rounded-xl p-2.5 text-[10px] text-emerald-100 space-y-0.5" dir="ltr">
+              {companySettings.company_email && <div>✉ {companySettings.company_email}</div>}
+              {companySettings.company_instagram && <div>IG: @{companySettings.company_instagram}</div>}
+              {companySettings.company_twitter && <div>X: @{companySettings.company_twitter}</div>}
+              {companySettings.company_tiktok && <div>TikTok: @{companySettings.company_tiktok}</div>}
+            </div>
+          )}
           <div className="bg-emerald-900/70 rounded-xl p-3">
             <div className="text-xs font-extrabold text-white">{user.full_name}</div>
             <div className="text-[11px] text-emerald-300 mt-0.5">
@@ -161,6 +170,7 @@ export function App() {
             light
             companyName={companySettings.company_name}
             companyActivity={companySettings.company_activity}
+            companyLogo={companySettings.company_logo}
           />
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-emerald-900">
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

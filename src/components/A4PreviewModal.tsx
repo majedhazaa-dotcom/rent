@@ -27,13 +27,24 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
 
   const companyName = companySettings.company_name || 'فيلا لأعمال السمسرة';
   const companyActivity = companySettings.company_activity || 'إدارة العقارات والاستثمارات — الكويت';
+  const companyLogo = companySettings.company_logo || '/villa-logo.jpg';
   const companyPhone = companySettings.company_phone || '22458899 / 99887766';
   const companyAddress = companySettings.company_address || 'الكويت - شرق';
+  const companyEmail = companySettings.company_email || '';
+  const companyTwitter = companySettings.company_twitter || '';
+  const companyInstagram = companySettings.company_instagram || '';
+  const companyTiktok = companySettings.company_tiktok || '';
 
   const isIncomeBuilding = ['investment_building', 'commercial_building', 'commercial_complex'].includes(property.property_type);
   const incomeUnits = property.income_units || [];
 
   const handleCopyWhatsapp = () => {
+    const socialLine = [
+      companyInstagram ? `IG: @${companyInstagram}` : null,
+      companyTwitter ? `X: @${companyTwitter}` : null,
+      companyTiktok ? `TikTok: @${companyTiktok}` : null,
+    ].filter(Boolean).join(' | ');
+
     const lines = [
       `🏢 *${companyName}*`,
       `📌 *عرض عقاري: ${opLabel} ${typeInfo?.label || ''}*`,
@@ -45,6 +56,8 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
       property.annual_income > 0 ? `📈 الدخل السنوي: ${Number(property.annual_income).toLocaleString('en-US')} د.ك (${property.roi_percent}%)` : null,
       property.notes ? `📝 ملاحظات: ${property.notes}` : null,
       `📞 للتواصل: ${companyPhone}`,
+      companyEmail ? `✉️ ${companyEmail}` : null,
+      socialLine ? `🌐 ${socialLine}` : null,
     ].filter(Boolean);
     navigator.clipboard.writeText(lines.join('\n'));
     setCopiedWa(true);
@@ -99,7 +112,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
           <div>
             {/* Header */}
             <div className="flex items-center justify-between border-b-2 border-emerald-700 pb-4 mb-6">
-              <BrandLogo size="lg" companyName={companyName} companyActivity={companyActivity} />
+              <BrandLogo size="lg" companyName={companyName} companyActivity={companyActivity} companyLogo={companyLogo} />
               <div className="text-left">
                 <div className="inline-block bg-emerald-800 text-white px-4 py-1.5 rounded-lg font-bold text-base mb-1">
                   {property.property_code || 'مسودة — بدون رمز'}
@@ -269,10 +282,20 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="border-t-2 border-emerald-700 pt-3 mt-6 flex flex-wrap justify-between items-center text-xs text-slate-600">
-            <div className="font-bold text-emerald-900">{companyName}</div>
-            <div>{companyAddress}</div>
-            <div dir="ltr" className="font-semibold text-emerald-800">{companyPhone}</div>
+          <div className="border-t-2 border-emerald-700 pt-3 mt-6 space-y-1.5 text-xs text-slate-600">
+            <div className="flex flex-wrap justify-between items-center">
+              <div className="font-bold text-emerald-900">{companyName}</div>
+              <div>{companyAddress}</div>
+              <div dir="ltr" className="font-semibold text-emerald-800">{companyPhone}</div>
+            </div>
+            {(companyEmail || companyTwitter || companyInstagram || companyTiktok) && (
+              <div className="flex flex-wrap justify-center gap-4 text-[11px] text-emerald-800 font-semibold pt-1 border-t border-emerald-100" dir="ltr">
+                {companyEmail && <span>✉ {companyEmail}</span>}
+                {companyTwitter && <span>X: @{companyTwitter}</span>}
+                {companyInstagram && <span>IG: @{companyInstagram}</span>}
+                {companyTiktok && <span>TikTok: @{companyTiktok}</span>}
+              </div>
+            )}
           </div>
         </div>
       </div>
