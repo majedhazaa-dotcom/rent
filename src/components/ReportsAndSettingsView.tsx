@@ -251,11 +251,13 @@ export const ReportsAndSettingsView: React.FC<{
           {/* Logo Uploader */}
           <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <img
-                src={settings.find((s) => s.key === 'company_logo')?.value || '/villa-logo.jpg'}
-                alt="شعار الشركة"
-                className="w-14 h-14 rounded-xl object-contain bg-[#142333] border border-emerald-300"
-              />
+              <div className="w-16 h-16 rounded-xl overflow-hidden bg-emerald-900 border border-emerald-700 p-1 flex items-center justify-center shrink-0">
+                <img
+                  src={settings.find((s) => s.key === 'company_logo')?.value || '/villa-logo.jpg'}
+                  alt="شعار الشركة"
+                  className="w-full h-full object-contain mix-blend-lighten scale-105"
+                />
+              </div>
               <div>
                 <div className="text-xs font-extrabold text-emerald-950">شعار الشركة (اللوغو)</div>
                 <div className="text-[11px] text-slate-500">يظهر في الواجهة، الكتب، والمطبوعات</div>

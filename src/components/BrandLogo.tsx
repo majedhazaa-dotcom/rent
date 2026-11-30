@@ -13,18 +13,20 @@ export const BrandLogo: React.FC<{
   companyActivity = 'إدارة العقارات والاستثمارات — الكويت',
   companyLogo = '/villa-logo.jpg',
 }) => {
-  const dims = size === 'sm' ? 'w-10 h-10' : size === 'lg' ? 'w-16 h-16' : 'w-12 h-12';
+  const dims = size === 'sm' ? 'w-11 h-11' : size === 'lg' ? 'w-20 h-20' : 'w-14 h-14';
   return (
     <div className="flex items-center gap-3 select-none">
       <div
-        className={`${dims} rounded-xl overflow-hidden flex items-center justify-center shadow-sm shrink-0 bg-[#142333] border ${
-          light ? 'border-amber-300/40' : 'border-emerald-700/30'
+        className={`${dims} rounded-xl overflow-hidden flex items-center justify-center shrink-0 p-1 ${
+          light
+            ? 'bg-emerald-950/90 border border-amber-300/40 shadow-sm'
+            : 'bg-emerald-900 border border-emerald-700 shadow-sm'
         }`}
       >
         <img
           src={companyLogo || '/villa-logo.jpg'}
           alt={companyName}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-contain mix-blend-lighten scale-105"
         />
       </div>
       <div>
