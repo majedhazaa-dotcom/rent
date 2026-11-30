@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Briefcase, Handshake, Plus, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
 
 export const OfficesAndDealsView: React.FC = () => {
   const [subTab, setSubTab] = useState<'deals' | 'offices'>('deals');
@@ -140,7 +141,7 @@ export const OfficesAndDealsView: React.FC = () => {
                 <option value="">-- بدون مكتب متعاون (مباشر) --</option>
                 {offices.map((o) => <option key={o.id} value={o.id}>{o.office_name}</option>)}
               </select>
-              <input required type="number" placeholder="قيمة الصفقة (د.ك) *" value={dValue} onChange={(e) => setDValue(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input required type="text" inputMode="numeric" placeholder="قيمة الصفقة (د.ك بدون أفلاس) *" value={dValue} onChange={(e) => setDValue(sanitizeWholeAmountInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input required type="number" step="0.1" placeholder="نسبة العمولة (%)" value={dRate} onChange={(e) => setDRate(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               {dOfficeId ? (
                 <input type="number" placeholder="حصة المكتب المتعاون (%)" value={dCoopSplit} onChange={(e) => setDCoopSplit(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
@@ -229,9 +230,9 @@ export const OfficesAndDealsView: React.FC = () => {
 
           {showNewOffice && (
             <form onSubmit={handleCreateOffice} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input required placeholder="اسم المكتب العقاري *" value={oName} onChange={(e) => setOName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input required placeholder="اسم الوسيط / جهة الاتصال *" value={oContact} onChange={(e) => setOContact(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input required placeholder="أرقام الهواتف (مفصولة بفاصلة)" value={oPhones} onChange={(e) => setOPhones(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input required minLength={2} placeholder="اسم المكتب العقاري (حرفين على الأقل) *" value={oName} onChange={(e) => setOName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input required minLength={2} placeholder="اسم الوسيط (حرفين على الأقل) *" value={oContact} onChange={(e) => setOContact(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input required type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} title="رقم الهاتف يجب أن يكون 8 أرقام فقط" placeholder="رقم الهاتف (8 أرقام) *" value={oPhones} onChange={(e) => setOPhones(sanitizePhoneInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input placeholder="المناطق التي يغطيها (مفصولة بفاصلة)" value={oAreas} onChange={(e) => setOAreas(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input type="number" placeholder="نسبة تقسيم العمولة الافتراضية (%)" value={oSplit} onChange={(e) => setOSplit(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <button type="submit" className="sm:col-span-3 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">

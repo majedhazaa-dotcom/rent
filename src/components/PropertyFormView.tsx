@@ -15,6 +15,7 @@ import {
 } from '../../shared/constants.js';
 import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
+import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -910,22 +911,24 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">السوم الحالي (د.ك)</label>
+              <label className="text-xs font-bold text-slate-700">السوم الحالي (د.ك بدون أفلاس)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={currentOfferPrice}
-                onChange={(e) => setCurrentOfferPrice(e.target.value)}
-                placeholder="300,000"
+                onChange={(e) => setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value))}
+                placeholder="300000"
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-amber-800"
               />
             </div>
             <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">السعر المطلوب للبيع (د.ك)</label>
+              <label className="text-xs font-bold text-slate-700">السعر المطلوب للبيع (د.ك بدون أفلاس)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={askingPrice}
-                onChange={(e) => setAskingPrice(e.target.value)}
-                placeholder="350,000"
+                onChange={(e) => setAskingPrice(sanitizeWholeAmountInput(e.target.value))}
+                placeholder="350000"
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-emerald-900"
               />
             </div>
@@ -1031,15 +1034,21 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             ) : sourceType === 'direct_owner' ? (
               <div className="space-y-2">
                 <input
-                  placeholder="اسم المالك / صاحب العقار"
+                  minLength={2}
+                  placeholder="اسم المالك / صاحب العقار (حرفين على الأقل)"
                   value={ownerNameOverride}
                   onChange={(e) => setOwnerNameOverride(e.target.value)}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
                 />
                 <input
-                  placeholder="رقم الهاتف"
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="\d{8}"
+                  maxLength={8}
+                  title="رقم الهاتف يجب أن يكون 8 أرقام فقط"
+                  placeholder="رقم الهاتف (8 أرقام)"
                   value={ownerPhoneOverride}
-                  onChange={(e) => setOwnerPhoneOverride(e.target.value)}
+                  onChange={(e) => setOwnerPhoneOverride(sanitizePhoneInput(e.target.value))}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
                 />
               </div>
@@ -1132,9 +1141,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <input type="number" placeholder="مبلغ السوم (د.ك) *" value={newOfferAmount} onChange={(e) => setNewOfferAmount(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="text" placeholder="اسم السائم" value={newOfferBidder} onChange={(e) => setNewOfferBidder(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="text" placeholder="رقم الهاتف" value={newOfferPhone} onChange={(e) => setNewOfferPhone(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input type="text" inputMode="numeric" placeholder="مبلغ السوم (د.ك بدون أفلاس) *" value={newOfferAmount} onChange={(e) => setNewOfferAmount(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input type="text" minLength={2} placeholder="اسم السائم (حرفين على الأقل)" value={newOfferBidder} onChange={(e) => setNewOfferBidder(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} placeholder="رقم الهاتف (8 أرقام)" value={newOfferPhone} onChange={(e) => setNewOfferPhone(sanitizePhoneInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
             <input type="text" placeholder="ملاحظات" value={newOfferNotes} onChange={(e) => setNewOfferNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
             <button onClick={handleAddOffer} className="w-full bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
               إضافة للسجل

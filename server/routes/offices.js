@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db/database.js';
 import { requireAuth } from '../middleware/auth.js';
+import { isValidKuwaitPhone, isValidName } from '../../shared/validationRules.js';
 
 const router = express.Router();
 
@@ -22,13 +23,16 @@ router.get('/', requireAuth, (req, res) => {
 
 router.post('/', requireAuth, (req, res) => {
   const { office_name, contact_person, phones, covered_areas, default_commission_split = 50, notes = '' } = req.body || {};
-  if (!office_name || !contact_person) {
-    return res.status(400).json({ error: 'اسم المكتب واسم الوسيط/جهة الاتصال مطلوبان' });
+  if (!isValidName(office_name) || !isValidName(contact_person)) {
+    return res.status(400).json({ error: 'اسم المكتب واسم الوسيط مطلوبان (لا يقل كل منهما عن حرفين)' });
   }
 
   const phonesArr = Array.isArray(phones)
-    ? phones.filter(Boolean)
+    ? phones.map((s) => String(s).trim()).filter(Boolean)
     : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (phonesArr.length === 0 || phonesArr.some((p) => !isValidKuwaitPhone(p))) {
+    return res.status(400).json({ error: 'أرقام هواتف المكتب المتعاون يجب أن تتكون من 8 أرقام فقط بدون أحرف' });
+  }
   const areasArr = Array.isArray(covered_areas)
     ? covered_areas.filter(Boolean)
     : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);

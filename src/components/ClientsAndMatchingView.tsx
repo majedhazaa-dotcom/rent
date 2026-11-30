@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
+import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
 
 export const ClientsAndMatchingView: React.FC<{
   onOpenProperty: (id: number) => void;
@@ -168,8 +169,8 @@ export const ClientsAndMatchingView: React.FC<{
 
             {showNewClient && (
               <form onSubmit={handleCreateClient} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input required placeholder="الاسم الكامل *" value={cName} onChange={(e) => setCName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-                <input required placeholder="رقم الهاتف *" value={cPhone} onChange={(e) => setCPhone(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                <input required minLength={2} placeholder="الاسم الكامل (حرفين على الأقل) *" value={cName} onChange={(e) => setCName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                <input required type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} title="رقم الهاتف يجب أن يكون 8 أرقام فقط" placeholder="رقم الهاتف (8 أرقام) *" value={cPhone} onChange={(e) => setCPhone(sanitizePhoneInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <input placeholder="العنوان" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 <select value={cType} onChange={(e) => setCType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
                   <option value="buyer">مشتري</option>
@@ -179,8 +180,8 @@ export const ClientsAndMatchingView: React.FC<{
                   <option value="both">مالك ومشتري</option>
                 </select>
                 <div className="sm:col-span-2 flex gap-2">
-                  <input type="number" placeholder="أقل ميزانية (د.ك)" value={cBudgetMin} onChange={(e) => setCBudgetMin(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
-                  <input type="number" placeholder="الحد الأعلى للميزانية (د.ك)" value={cBudgetMax} onChange={(e) => setCBudgetMax(e.target.value)} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="text" inputMode="numeric" placeholder="أقل ميزانية (د.ك بدون أفلاس)" value={cBudgetMin} onChange={(e) => setCBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="text" inputMode="numeric" placeholder="الحد الأعلى للميزانية (د.ك بدون أفلاس)" value={cBudgetMax} onChange={(e) => setCBudgetMax(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <button type="submit" className="sm:col-span-3 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
                   حفظ ملف العميل
@@ -387,17 +388,18 @@ export const ClientsAndMatchingView: React.FC<{
               {/* Max Budget & Min Budget */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">الحد الأدنى للمبلغ (د.ك - اختياري)</label>
-                  <input type="number" placeholder="مثال: 300000" value={rBudgetMin} onChange={(e) => setRBudgetMin(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">الحد الأدنى للمبلغ (د.ك بدون أفلاس - اختياري)</label>
+                  <input type="text" inputMode="numeric" placeholder="مثال: 300000" value={rBudgetMin} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك) *</label>
+                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس) *</label>
                   <input
                     required
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     placeholder="مثال: 550000"
                     value={rBudgetMax}
-                    onChange={(e) => setRBudgetMax(e.target.value)}
+                    onChange={(e) => setRBudgetMax(sanitizeWholeAmountInput(e.target.value))}
                     className="w-full px-3 py-2 rounded-xl border-2 border-emerald-400 bg-emerald-50/40 text-xs font-extrabold text-emerald-950"
                   />
                 </div>

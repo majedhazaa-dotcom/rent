@@ -7,7 +7,7 @@ import {
   calculateIncomeMetrics,
   generateWhatsappMessage,
 } from '../utils/propertyHelpers.js';
-import { findDuplicateProperties, validatePropertyPayload } from '../utils/validation.js';
+import { findDuplicateProperties, validatePropertyPayload, validateClientPayload } from '../utils/validation.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
 import { maskPropertyOwner } from '../middleware/auth.js';
 
@@ -97,4 +97,15 @@ test('WhatsApp message omits confidential owner contact details', () => {
   assert.ok(msg.includes('فيلا لأعمال السمسرة'));
   assert.ok(msg.includes('V-TEST-01'));
   assert.ok(!msg.includes('99554433'));
+});
+
+test('Phone must be 8 digits, names >= 2 chars, and amounts whole KWD without fils', () => {
+  const badPhone = validateClientPayload({ full_name: 'علي', phone: '1234567' });
+  assert.ok(badPhone.length > 0);
+  const badName = validateClientPayload({ full_name: 'ع', phone: '99887766' });
+  assert.ok(badName.length > 0);
+  const badFils = validateClientPayload({ full_name: 'علي', phone: '99887766', budget_max: 500000.25 });
+  assert.ok(badFils.length > 0);
+  const validClient = validateClientPayload({ full_name: 'علي', phone: '99887766', budget_max: 500000 });
+  assert.equal(validClient.length, 0);
 });

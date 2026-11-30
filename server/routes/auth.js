@@ -55,8 +55,11 @@ router.get('/users', requireAuth, (req, res) => {
 
 router.post('/users', requireAuth, requireAdmin, (req, res) => {
   const { username, password, full_name, role, phone, can_view_owner_details } = req.body || {};
-  if (!username || !password || !full_name) {
-    return res.status(400).json({ error: 'اسم المستخدم وكلمة المرور والاسم الكامل مطلوبة' });
+  if (!username || !password || !full_name || String(full_name).trim().length < 2) {
+    return res.status(400).json({ error: 'اسم المستخدم وكلمة المرور والاسم الكامل (حرفين على الأقل) مطلوبة' });
+  }
+  if (phone && !/^\d{8}$/.test(String(phone).trim())) {
+    return res.status(400).json({ error: 'رقم الهاتف يجب أن يتكون من 8 أرقام فقط بدون أحرف' });
   }
   if (!['admin', 'employee'].includes(role || 'employee')) {
     return res.status(400).json({ error: 'الصلاحية غير صالحة' });

@@ -10,6 +10,11 @@ import {
   FOLLOW_UP_STATUSES,
   KUWAIT_LOCATIONS,
 } from '../shared/constants.js';
+import {
+  isValidKuwaitPhone,
+  isValidName,
+  isWholeKwdAmount,
+} from '../shared/validationRules.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'villa-kuwait-brokerage-secret-2026';
 const VALID_OPS = new Set(OPERATION_TYPES.map((o) => o.value));
@@ -153,6 +158,15 @@ function validatePropertyPayload(body, isDraft = false) {
   if (body.followup_status && !VALID_STATUSES.has(body.followup_status)) errors.push('حالة المتابعة غير صالحة');
   if (body.source_type === 'cooperating_office' && !isDraft && !body.cooperating_office_id) {
     errors.push('يرجى اختيار المكتب المتعاون');
+  }
+  if (!isWholeKwdAmount(body.asking_price) || !isWholeKwdAmount(body.current_offer_price)) {
+    errors.push('المبالغ يجب أن تكون بالدينار الكويتي الصحيح بدون أفلاس');
+  }
+  if (body.owner_name_override && !isValidName(body.owner_name_override)) {
+    errors.push('اسم المالك يجب ألا يقل عن حرفين');
+  }
+  if (body.owner_phone_override && !isValidKuwaitPhone(body.owner_phone_override)) {
+    errors.push('رقم هاتف المالك يجب أن يتكون من 8 أرقام فقط بدون أحرف');
   }
   return errors;
 }
@@ -650,7 +664,11 @@ app.get('/api/clients/:id', requireAuth, async (req, res) => {
 
 app.post('/api/clients', requireAuth, async (req, res) => {
   const body = req.body || {};
-  if (!body.full_name || !body.phone) return res.status(400).json({ error: 'اسم العميل ورقم الهاتف مطلوبان' });
+  if (!isValidName(body.full_name)) return res.status(400).json({ error: 'اسم العميل مطلوب ويجب ألا يقل عن حرفين' });
+  if (!isValidKuwaitPhone(body.phone)) return res.status(400).json({ error: 'رقم هاتف العميل يجب أن يتكون من 8 أرقام فقط بدون أحرف' });
+  if (!isWholeKwdAmount(body.budget_min) || !isWholeKwdAmount(body.budget_max)) {
+    return res.status(400).json({ error: 'الميزانية يجب أن تكون بالدينار الكويتي الصحيح بدون أفلاس' });
+  }
   const sb = getSupabase();
   const { data, error } = await sb.from('clients').insert({
     full_name: body.full_name.trim(),

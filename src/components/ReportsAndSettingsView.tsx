@@ -246,7 +246,7 @@ export const ReportsAndSettingsView: React.FC<{
         </h2>
 
         <form onSubmit={handleAddUser} className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 bg-emerald-50/60 p-3 rounded-xl">
-          <input required placeholder="الاسم الكامل *" value={uFull} onChange={(e) => setUFull(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
+          <input required minLength={2} placeholder="الاسم الكامل (حرفين على الأقل) *" value={uFull} onChange={(e) => setUFull(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
           <input required placeholder="اسم المستخدم *" value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
           <input required type="password" placeholder="كلمة المرور *" value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white" />
           <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
