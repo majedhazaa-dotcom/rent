@@ -43,8 +43,7 @@ export function requireAdmin(req, res, next) {
 export function canUserViewOwner(user, property) {
   if (!user) return false;
   if (user.role === 'admin') return true;
-  if (property.created_by && property.created_by === user.id) return true;
-  if (!property.hide_owner_from_staff) return true;
+  if (property.created_by && property.created_by === user.id && !property.hide_owner_from_staff) return true;
   return Boolean(user.can_view_owner_details);
 }
 
@@ -73,5 +72,9 @@ export function maskPropertyOwner(property, user) {
     owner_phone_override: 'محجوب',
     owner_client_phone: 'محجوب',
     owner_client_name: 'بيانات المالك محجوبة',
+    block: 'محجوب',
+    street: 'محجوب',
+    avenue: 'محجوب',
+    plot_number: 'محجوب',
   };
 }

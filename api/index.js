@@ -65,8 +65,7 @@ function requireAdmin(req, res, next) {
 function maskPropertyOwner(property, user) {
   const allowed =
     user?.role === 'admin' ||
-    (property.created_by && property.created_by === user?.id) ||
-    !property.hide_owner_from_staff ||
+    (property.created_by && property.created_by === user?.id && !property.hide_owner_from_staff) ||
     Boolean(user?.can_view_owner_details);
   if (allowed) return { ...property, owner_details_hidden: false };
   return {
@@ -78,6 +77,10 @@ function maskPropertyOwner(property, user) {
     owner_phone_override: 'محجوب',
     owner_client_phone: 'محجوب',
     owner_client_name: 'بيانات المالك محجوبة',
+    block: 'محجوب',
+    street: 'محجوب',
+    avenue: 'محجوب',
+    plot_number: 'محجوب',
   };
 }
 
@@ -945,14 +948,19 @@ app.delete('/api/offices/:id', requireAuth, async (req, res) => {
   res.json({ message: 'تم حذف المكتب المتعاون' });
 });
 
-app.get('/api/deals', requireAuth, async (_, res) => {
+app.get('/api/deals', requireAuth, async (req, res) => {
   const sb = getSupabase();
-  const { data } = await sb
+  const isAdmin = req.user.role === 'admin';
+  let q = sb
     .from('deals')
     .select('*, properties(property_code, governorate, area, property_type), clients(full_name), cooperating_offices(office_name), users(full_name)')
     .order('deal_date', { ascending: false });
+  if (!isAdmin) q = q.eq('employee_id', req.user.id);
+  const { data } = await q;
   res.json((data || []).map((d) => ({
     ...d,
+    office_share: isAdmin ? d.office_share : null,
+    cooperating_office_share: isAdmin ? d.cooperating_office_share : null,
     property_code: d.properties?.property_code || '',
     area: d.properties?.area || '',
     client_name: d.clients?.full_name || '',

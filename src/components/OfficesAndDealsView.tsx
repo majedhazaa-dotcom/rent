@@ -310,7 +310,11 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
                   </div>
                   <div>
                     <span className="text-slate-500 block">حصة مكتب فيلا</span>
-                    <span className="font-bold text-emerald-800">{Number(d.office_share).toLocaleString('en-US')} د.ك</span>
+                    <span className="font-bold text-emerald-800">
+                      {d.office_share !== null && d.office_share !== undefined
+                        ? `${Number(d.office_share).toLocaleString('en-US')} د.ك`
+                        : 'محجوب'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">حصة الموظف ({d.employee_name})</span>
