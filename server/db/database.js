@@ -373,10 +373,26 @@ export function initSchema() {
     VALUES ('mask_phones_for_staff', '1', 'إخفاء أرقام الملاك والعملاء عن بقية الموظفين', 'privacy')
   `).run();
 
-  // Safe migrations for External Brokers Network (tier, rating, commission split preset)
+  // Safe migrations for External Brokers Network (tier, rating, staff, brokers, address)
   const officeCols = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
   if (!officeCols.includes('broker_tier')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN broker_tier TEXT DEFAULT 'مباشر مع المالك';`);
   if (!officeCols.includes('credibility_rating')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN credibility_rating TEXT DEFAULT 'متعاون';`);
+  if (!officeCols.includes('office_address')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN office_address TEXT DEFAULT '';`);
+  if (!officeCols.includes('staff_members')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN staff_members TEXT DEFAULT '[]';`);
+  if (!officeCols.includes('external_brokers')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN external_brokers TEXT DEFAULT '[]';`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_property_dispatches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      office_id INTEGER NOT NULL REFERENCES cooperating_offices(id) ON DELETE CASCADE,
+      recipient_name TEXT DEFAULT '',
+      recipient_phone TEXT DEFAULT '',
+      property_ids TEXT NOT NULL DEFAULT '[]',
+      property_codes TEXT NOT NULL DEFAULT '[]',
+      sent_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 
   addPropCol('broker_tier', "TEXT DEFAULT ''");
   addPropCol('broker_rating', "TEXT DEFAULT ''");

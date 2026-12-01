@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X, Bell
+  BarChart3, Settings, LogOut, Menu, X, Bell, Building
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -11,11 +11,12 @@ import { PropertiesListView } from './components/PropertiesListView';
 import { PropertyFormView } from './components/PropertyFormView';
 import { ClientsAndMatchingView } from './components/ClientsAndMatchingView';
 import { OfficesAndDealsView } from './components/OfficesAndDealsView';
+import { BrokersDirectoryView } from './components/BrokersDirectoryView';
 import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
 import { PublicOfferView } from './components/PublicOfferView';
 import { MorningBriefModal } from './components/MorningBriefModal';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
@@ -110,6 +111,7 @@ export function App() {
     { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
     { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
     { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
+    { key: 'brokers', label: 'المكاتب والوسطاء', icon: <Building className="w-4 h-4" /> },
     { key: 'reports', label: 'التقارير والتحليلات', icon: <BarChart3 className="w-4 h-4" /> },
     { key: 'settings', label: 'الإعدادات والصلاحيات', icon: <Settings className="w-4 h-4" />, adminOnly: true },
   ];
@@ -295,6 +297,7 @@ export function App() {
             <ClientsAndMatchingView onOpenProperty={openEditProperty} />
           )}
           {view === 'deals' && <OfficesAndDealsView user={user} />}
+          {view === 'brokers' && <BrokersDirectoryView />}
           {view === 'reports' && (
             <ReportsAndSettingsView
               user={user}
