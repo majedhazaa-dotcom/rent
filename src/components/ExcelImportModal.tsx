@@ -194,8 +194,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   className="bg-white hover:bg-slate-50 border border-emerald-300 text-emerald-900 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  تحميل قالب Excel جاهز (RTL)
+                  تحميل قالب Excel فارغ (RTL)
                 </button>
+              </div>
+              <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                ملاحظة: زر القالب يحمّل ملفاً فارغاً للتعبئة (صف عناوين + صف مثال واحد فقط). لتصدير العقارات المسجلة فعلياً استخدم زر «تصدير إلى Excel» في شاشة سجل العقارات أو المسودات.
               </div>
 
               {headers.length > 0 && (

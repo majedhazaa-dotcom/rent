@@ -124,11 +124,18 @@ export const PropertiesListView: React.FC<{
           </button>
           <button
             type="button"
-            onClick={() => exportPropertiesToExcel(items, user, tab === 'drafts')}
+            onClick={() => {
+              const targetItems = selectedIds.length > 0
+                ? items.filter((p) => selectedIds.includes(p.id))
+                : items;
+              exportPropertiesToExcel(targetItems, user, tab === 'drafts');
+            }}
             className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            تصدير إلى Excel
+            {selectedIds.length > 0
+              ? `تصدير المحدد إلى Excel (${selectedIds.length} عقارات)`
+              : `تصدير إلى Excel (${items.length})`}
           </button>
           {isManagerOrAdmin && (
             <button
@@ -238,15 +245,13 @@ export const PropertiesListView: React.FC<{
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
-                      {!p.is_draft && (
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelect(p.id)}
-                          title="تحديد للإرسال عبر رابط"
-                          className="w-4 h-4 rounded text-[#8D91AC] cursor-pointer"
-                        />
-                      )}
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelect(p.id)}
+                        title="تحديد للتصدير أو الإرسال عبر رابط"
+                        className="w-4 h-4 rounded text-[#8D91AC] cursor-pointer"
+                      />
                       <span className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
                         p.is_draft ? 'bg-amber-100 text-amber-900' : 'bg-emerald-800 text-white'
                       }`}>
@@ -440,7 +445,18 @@ export const PropertiesListView: React.FC<{
             <Link2 className="w-4 h-4 text-lime-300" />
             <span>تم تحديد {selectedIds.length} عقار لإرسالها للعميل</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const targetItems = items.filter((p) => selectedIds.includes(p.id));
+                exportPropertiesToExcel(targetItems, user, tab === 'drafts');
+              }}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              تصدير المحدد إلى Excel ({selectedIds.length} عقارات)
+            </button>
             <button
               type="button"
               onClick={() => setShowShareModal(true)}
