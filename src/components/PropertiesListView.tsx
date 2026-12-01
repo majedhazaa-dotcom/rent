@@ -114,16 +114,14 @@ export const PropertiesListView: React.FC<{
               عرض الخريطة
             </button>
           </div>
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowShareModal(true)}
-              className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
-            >
-              <Link2 className="w-4 h-4" />
-              إرسال للعميل عبر رابط ({selectedIds.length})
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <Link2 className="w-4 h-4" />
+            إرسال مجموعة عقارات للعميل كرابط {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+          </button>
           <button
             type="button"
             onClick={() => exportPropertiesToExcel(items, user, tab === 'drafts')}
@@ -434,6 +432,32 @@ export const PropertiesListView: React.FC<{
           onClose={() => setShowImportModal(false)}
           onImported={() => load()}
         />
+      )}
+
+      {selectedIds.length > 0 && (
+        <div className="fixed bottom-4 left-4 right-4 lg:right-72 z-40 bg-emerald-950 text-white border-2 border-[#D4B48E] rounded-2xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-extrabold flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-lime-300" />
+            <span>تم تحديد {selectedIds.length} عقار لإرسالها للعميل</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="bg-[#D4B48E] hover:bg-[#c5a176] text-slate-950 px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              إرسال مجموعة عقارات للعميل كرابط
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="bg-emerald-900 hover:bg-emerald-800 text-emerald-100 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              إلغاء التحديد
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

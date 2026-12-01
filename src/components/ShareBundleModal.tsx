@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, Link2, Copy, Check, MessageCircle, Send, Sparkles } from 'lucide-react';
+import { X, Link2, Copy, Check, MessageCircle, Send, Sparkles, Search } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 import {
   sanitizePhoneInput,
   isValidPhone,
@@ -25,6 +26,9 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
   onClose,
   onCreated,
 }) => {
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<number[]>(propertyIds);
+  const [availableProperties, setAvailableProperties] = useState<any[]>([]);
+  const [propSearch, setPropSearch] = useState('');
   const [phone, setPhone] = useState(sanitizePhoneInput(initialClientPhone));
   const [name, setName] = useState(initialClientName);
   const [matchedClientId, setMatchedClientId] = useState<number | null>(initialClientId);
@@ -34,6 +38,16 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
   const [error, setError] = useState('');
   const [createdOffer, setCreatedOffer] = useState<{ token: string; client_name: string; client_phone: string; items_count: number } | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    apiFetch('/api/properties?is_draft=0')
+      .then((list) => setAvailableProperties(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
+
+  const togglePropertyId = (id: number) => {
+    setSelectedPropertyIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   // Auto-recognize client when 8 valid digits are entered
   useEffect(() => {
@@ -62,9 +76,10 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
     return () => { cancelled = true; clearTimeout(timer); };
   }, [phone, initialClientId]);
 
-  const phoneError = phone && !isValidPhone(phone) ? 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' : '';
-  const nameError = name && !isValidFullName(name) ? 'يرجى إدخال الاسم الثنائي للعميل (كلمتين على الأقل بدون أرقام أو رموز)' : '';
-  const isValid = propertyIds.length > 0 && isValidPhone(phone) && isValidFullName(name);
+  const isPrelinkedClient = Boolean(initialClientId && matchedClientId === initialClientId);
+  const phoneError = !isPrelinkedClient && phone && !isValidPhone(phone) ? 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' : '';
+  const nameError = !isPrelinkedClient && name && !isValidFullName(name) ? 'يرجى إدخال الاسم الثنائي للعميل (كلمتين على الأقل بدون أرقام أو رموز)' : '';
+  const isValid = selectedPropertyIds.length > 0 && (isPrelinkedClient || (isValidPhone(phone) && isValidFullName(name)));
 
   const shareUrl = createdOffer ? `${window.location.origin}/?offer=${createdOffer.token}` : '';
 
@@ -72,7 +87,11 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
     e.preventDefault();
     setError('');
     if (!isValid) {
-      setError(phoneError || nameError || 'يرجى استكمال اسم العميل ورقم هاتفه (8 أرقام)');
+      setError(
+        selectedPropertyIds.length === 0
+          ? 'يرجى تحديد عقار واحد على الأقل للإرسال'
+          : (phoneError || nameError || 'يرجى استكمال اسم العميل ورقم هاتفه (8 أرقام)')
+      );
       return;
     }
     setSubmitting(true);
@@ -81,9 +100,9 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
         method: 'POST',
         body: JSON.stringify({
           client_id: matchedClientId || undefined,
-          client_name: name.trim(),
-          client_phone: normalizePhone(phone),
-          property_ids: propertyIds,
+          client_name: isPrelinkedClient ? undefined : name.trim(),
+          client_phone: isPrelinkedClient ? undefined : normalizePhone(phone),
+          property_ids: selectedPropertyIds,
           title: title.trim(),
         }),
       });
@@ -121,7 +140,7 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
         <div className="bg-emerald-900 text-white px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2 font-extrabold text-sm">
             <Link2 className="w-4 h-4 text-lime-300" />
-            <span>إرسال العقارات للعميل عبر رابط تفاعلي ({propertyIds.length} عقار)</span>
+            <span>إرسال مجموعة عقارات للعميل كرابط ({selectedPropertyIds.length} عقار)</span>
           </div>
           <button type="button" onClick={onClose} className="text-emerald-200 hover:text-white cursor-pointer">
             <X className="w-5 h-5" />
@@ -229,6 +248,60 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
                 onChange={(e) => setTitle(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
               />
+            </div>
+
+            {/* Multi-select Property Picker */}
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-emerald-950">
+                  تحديد العقارات المرسلة ({selectedPropertyIds.length} مختار) <span className="text-rose-600">*</span>
+                </span>
+                <div className="relative w-44">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2" />
+                  <input
+                    placeholder="بحث بالكود أو المنطقة..."
+                    value={propSearch}
+                    onChange={(e) => setPropSearch(e.target.value)}
+                    className="w-full pr-8 pl-2 py-1 rounded-lg border border-emerald-200 bg-white text-[11px]"
+                  />
+                </div>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1">
+                {availableProperties
+                  .filter((p) => {
+                    const q = propSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      String(p.property_code || '').toLowerCase().includes(q) ||
+                      String(p.area || '').toLowerCase().includes(q) ||
+                      String(p.governorate || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((p) => {
+                    const checked = selectedPropertyIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer ${
+                          checked ? 'bg-emerald-100 border-emerald-500 font-bold text-emerald-950' : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePropertyId(p.id)}
+                            className="rounded text-emerald-700"
+                          />
+                          <span>{p.property_code || `#${p.id}`} — {PROPERTY_TYPE_MAP[p.property_type]?.label} ({p.area})</span>
+                        </div>
+                        <span className="text-emerald-800 font-bold">
+                          {p.asking_price ? `${Number(p.asking_price).toLocaleString('en-US')} د.ك` : 'على السوم'}
+                        </span>
+                      </label>
+                    );
+                  })}
+              </div>
             </div>
 
             <div className="flex gap-2 pt-2">

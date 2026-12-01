@@ -578,6 +578,21 @@ export const ClientsAndMatchingView: React.FC<{
                       </div>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShareTarget({
+                        propertyIds: [],
+                        clientId: selectedClient.id,
+                        clientName: selectedClient.full_name,
+                        clientPhone: selectedClient.phone_masked ? '' : selectedClient.phone,
+                      })
+                    }
+                    className="mt-3 w-full bg-[#8D91AC] hover:bg-[#767a96] text-white py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    إرسال مجموعة عقارات كرابط للعميل
+                  </button>
                 </div>
 
                 <form onSubmit={handleAddComm} className="bg-emerald-50/70 p-3 rounded-xl space-y-2">
@@ -902,7 +917,24 @@ export const ClientsAndMatchingView: React.FC<{
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShareTarget({
+                          propertyIds: (selectedMatches[req.id]?.length || 0) > 0
+                            ? selectedMatches[req.id]
+                            : (req.matches || []).map((m: any) => m.id),
+                          clientId: req.client_id,
+                          clientName: req.client_name,
+                          clientPhone: req.phone_masked ? '' : req.client_phone,
+                        })
+                      }
+                      className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      إرسال مجموعة عقارات كرابط
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditRequestForm(req)}
