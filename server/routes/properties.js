@@ -9,7 +9,6 @@ import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneM
 import { findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { PROPERTY_TYPES, OPERATION_TYPES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import { isValidFullName, isValidPhone, normalizePhone } from '../../shared/validationRules.js';
-import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
   calculateIncomeMetrics,
