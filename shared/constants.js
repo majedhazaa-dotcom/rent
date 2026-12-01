@@ -77,3 +77,12 @@ export const KUWAIT_LOCATIONS = {
 };
 
 export const GOVERNORATES = Object.keys(KUWAIT_LOCATIONS);
+
+export const REJECTION_REASONS = [
+  'السعر غير مناسب / أعلى من الميزانية',
+  'الموقع أو المنطقة غير مناسبة',
+  'المساحة غير مناسبة',
+  'مواصفات أو تصميم العقار غير مناسب',
+  'تم الشراء / التعاقد على عقار آخر',
+  'سبب آخر',
+];

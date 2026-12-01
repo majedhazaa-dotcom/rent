@@ -321,6 +321,29 @@ export function initSchema() {
       short_code TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1
     );
+
+    CREATE TABLE IF NOT EXISTS shared_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token TEXT UNIQUE NOT NULL,
+      client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      employee_id INTEGER NOT NULL REFERENCES users(id),
+      title TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'opened', 'responded')),
+      opened_at TEXT,
+      responded_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS shared_offer_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      offer_id INTEGER NOT NULL REFERENCES shared_offers(id) ON DELETE CASCADE,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      response_status TEXT NOT NULL DEFAULT 'pending' CHECK(response_status IN ('pending', 'interested', 'not_interested')),
+      rejection_reasons TEXT NOT NULL DEFAULT '[]',
+      client_note TEXT DEFAULT '',
+      responded_at TEXT,
+      UNIQUE(offer_id, property_id)
+    );
   `);
 
   // Seed default locations & property_types if empty

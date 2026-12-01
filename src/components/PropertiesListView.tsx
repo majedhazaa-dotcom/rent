@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
@@ -11,6 +11,7 @@ import {
   FOLLOW_UP_STATUSES,
 } from '../../shared/constants.js';
 import { A4PreviewModal } from './A4PreviewModal';
+import { ShareBundleModal } from './ShareBundleModal';
 
 export const PropertiesListView: React.FC<{
   user: any;
@@ -28,6 +29,12 @@ export const PropertiesListView: React.FC<{
   const [statusFilter, setStatusFilter] = useState('');
   const [previewItem, setPreviewItem] = useState<any | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const load = () => {
     setLoading(true);
@@ -98,7 +105,17 @@ export const PropertiesListView: React.FC<{
           <h1 className="text-xl font-extrabold text-emerald-950">سجل العقارات والمسودات</h1>
           <p className="text-xs text-slate-500">المسودات محفوظة بشكل منفصل ولا تصدر رمزاً أو تظهر في البحث والمطابقة</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <Link2 className="w-4 h-4" />
+              إرسال للعميل عبر رابط ({selectedIds.length})
+            </button>
+          )}
           {isSuperAdmin && (
             <button
               onClick={handleExportCsv}
@@ -184,11 +201,26 @@ export const PropertiesListView: React.FC<{
             const typeInfo = PROPERTY_TYPE_MAP[p.property_type];
             const opLabel = OPERATION_TYPES.find((o) => o.value === p.operation_type)?.label;
             const statusLabel = FOLLOW_UP_STATUSES.find((s) => s.value === p.followup_status)?.label;
+            const isSelected = selectedIds.includes(p.id);
             return (
-              <div key={p.id} className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-sm hover:border-emerald-300 transition flex flex-col justify-between">
+              <div
+                key={p.id}
+                className={`bg-white border rounded-2xl p-4 shadow-sm transition flex flex-col justify-between ${
+                  isSelected ? 'border-[#8D91AC] ring-2 ring-[#8D91AC]/30 bg-[#FBF9F5]' : 'border-emerald-100 hover:border-emerald-300'
+                }`}
+              >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
+                      {!p.is_draft && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(p.id)}
+                          title="تحديد للإرسال عبر رابط"
+                          className="w-4 h-4 rounded text-[#8D91AC] cursor-pointer"
+                        />
+                      )}
                       <span className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
                         p.is_draft ? 'bg-amber-100 text-amber-900' : 'bg-emerald-800 text-white'
                       }`}>
@@ -276,6 +308,14 @@ export const PropertiesListView: React.FC<{
           user={user}
           companySettings={companySettings}
           onClose={() => setPreviewItem(null)}
+        />
+      )}
+
+      {showShareModal && (
+        <ShareBundleModal
+          propertyIds={selectedIds}
+          onClose={() => setShowShareModal(false)}
+          onCreated={() => setSelectedIds([])}
         />
       )}
     </div>

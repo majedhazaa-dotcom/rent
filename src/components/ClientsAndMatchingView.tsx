@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2 } from 'lucide-react';
+import {
+  Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2,
+  Link2, CheckCircle2, XCircle, Copy, Check, Clock
+} from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { ShareBundleModal } from './ShareBundleModal';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import {
   sanitizePhoneInput,
@@ -14,10 +18,14 @@ import {
 export const ClientsAndMatchingView: React.FC<{
   onOpenProperty: (id: number) => void;
 }> = ({ onOpenProperty }) => {
-  const [subTab, setSubTab] = useState<'clients' | 'requests'>('clients');
+  const [subTab, setSubTab] = useState<'clients' | 'requests' | 'shared_offers'>('clients');
   const [clients, setClients] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
+  const [sharedOffers, setSharedOffers] = useState<any[]>([]);
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
+  const [selectedMatches, setSelectedMatches] = useState<Record<number, number[]>>({});
+  const [shareTarget, setShareTarget] = useState<{ propertyIds: number[]; clientId?: number; clientName?: string; clientPhone?: string } | null>(null);
+  const [copiedOfferToken, setCopiedOfferToken] = useState<string | null>(null);
 
   // New / Edit Client Form (without Civil ID)
   const [showNewClient, setShowNewClient] = useState(false);
@@ -56,6 +64,15 @@ export const ClientsAndMatchingView: React.FC<{
   const loadAll = () => {
     apiFetch('/api/clients').then(setClients);
     apiFetch('/api/clients/requests/all').then(setRequests);
+    apiFetch('/api/shared-offers').then(setSharedOffers).catch(() => {});
+  };
+
+  const toggleMatchSelect = (reqId: number, propId: number) => {
+    setSelectedMatches((prev) => {
+      const list = prev[reqId] || [];
+      const next = list.includes(propId) ? list.filter((id) => id !== propId) : [...list, propId];
+      return { ...prev, [reqId]: next };
+    });
   };
 
   useEffect(() => {
@@ -344,6 +361,15 @@ export const ClientsAndMatchingView: React.FC<{
           >
             <Target className="w-4 h-4" />
             الطلبات والمطابقة ({requests.length})
+          </button>
+          <button
+            onClick={() => setSubTab('shared_offers')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'shared_offers' ? 'bg-[#8D91AC] text-white' : 'bg-white border border-slate-200 text-slate-700'
+            }`}
+          >
+            <Link2 className="w-4 h-4" />
+            متابعة العروض المرسلة ({sharedOffers.length})
           </button>
         </div>
       </div>
@@ -831,54 +857,256 @@ export const ClientsAndMatchingView: React.FC<{
                 </div>
 
                 {req.matches?.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-emerald-50">
-                    {req.matches.map((m: any) => (
-                      <div
-                        key={m.id}
-                        className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between gap-2"
-                      >
-                        <div onClick={() => onOpenProperty(m.id)} className="cursor-pointer flex-1">
-                          <div className="font-bold text-xs text-emerald-950">
-                            {m.property_code} — {m.governorate} / {m.area}
-                          </div>
-                          <div className="text-[11px] text-slate-600">
-                            {m.area_sqm ? `${m.area_sqm} م² • ` : ''}
-                            {m.asking_price ? `${Number(m.asking_price).toLocaleString('en-US')} د.ك` : ''}
-                          </div>
-                          <div className="text-[10px] text-emerald-700 mt-0.5">{m.match_reasons?.join(' • ')}</div>
-                        </div>
-                        <div className="flex flex-col items-end gap-1.5 shrink-0">
-                          <span className="bg-emerald-700 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-lg">
-                            {m.match_score}%
-                          </span>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await apiFetch('/api/reports/appointments', {
-                                method: 'POST',
-                                body: JSON.stringify({
-                                  property_id: m.id,
-                                  client_id: req.client_id,
-                                  title: `طلب تنسيق معاينة: ${m.property_code} للعميل ${req.client_name}`,
-                                  appointment_type: 'viewing',
-                                  scheduled_at: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
-                                }),
-                              });
-                              window.alert(`تم إرسال طلب تنسيق معاينة للعقار ${m.property_code}`);
-                            }}
-                            className="bg-[#8D91AC] hover:bg-[#767a96] text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
-                          >
-                            طلب تنسيق معاينة
-                          </button>
-                        </div>
+                  <div className="space-y-2.5 pt-2 border-t border-emerald-50">
+                    {(selectedMatches[req.id]?.length || 0) > 0 && (
+                      <div className="flex items-center justify-between bg-[#F4EFE6] border border-[#D4B48E] rounded-xl px-3 py-2">
+                        <span className="text-xs font-bold text-slate-800">
+                          تم تحديد {selectedMatches[req.id].length} عقار للإرسال للعميل ({req.client_name})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShareTarget({
+                              propertyIds: selectedMatches[req.id],
+                              clientId: req.client_id,
+                              clientName: req.client_name,
+                              clientPhone: req.client_phone,
+                            })
+                          }
+                          className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                          إرسال المختارة عبر رابط
+                        </button>
                       </div>
-                    ))}
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {req.matches.map((m: any) => {
+                        const isChecked = (selectedMatches[req.id] || []).includes(m.id);
+                        return (
+                          <div
+                            key={m.id}
+                            className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                              isChecked ? 'bg-[#FBF9F5] border-[#8D91AC] ring-1 ring-[#8D91AC]' : 'bg-emerald-50/60 border-emerald-200'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleMatchSelect(req.id, m.id)}
+                              title="تحديد للإرسال عبر رابط"
+                              className="w-4 h-4 rounded text-[#8D91AC] cursor-pointer shrink-0"
+                            />
+                            <div onClick={() => onOpenProperty(m.id)} className="cursor-pointer flex-1">
+                              <div className="font-bold text-xs text-emerald-950">
+                                {m.property_code} — {m.governorate} / {m.area}
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                {m.area_sqm ? `${m.area_sqm} م² • ` : ''}
+                                {m.asking_price ? `${Number(m.asking_price).toLocaleString('en-US')} د.ك` : ''}
+                              </div>
+                              <div className="text-[10px] text-emerald-700 mt-0.5">{m.match_reasons?.join(' • ')}</div>
+                            </div>
+                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                              <span className="bg-emerald-700 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-lg">
+                                {m.match_score}%
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await apiFetch('/api/reports/appointments', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                      property_id: m.id,
+                                      client_id: req.client_id,
+                                      title: `طلب تنسيق معاينة: ${m.property_code} للعميل ${req.client_name}`,
+                                      appointment_type: 'viewing',
+                                      scheduled_at: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+                                    }),
+                                  });
+                                  window.alert(`تم إرسال طلب تنسيق معاينة للعقار ${m.property_code}`);
+                                }}
+                                className="bg-[#8D91AC] hover:bg-[#767a96] text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
+                              >
+                                طلب تنسيق معاينة
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {subTab === 'shared_offers' && (
+        <div className="space-y-4">
+          {sharedOffers.length === 0 ? (
+            <div className="bg-white border border-emerald-100 rounded-2xl p-8 text-center text-sm text-slate-500">
+              لم يتم إرسال أي روابط عروض للعملاء بعد. يمكنك تحديد عقار أو عدة عقارات من سجل العقارات أو نتائج المطابقة والضغط على «إرسال للعميل عبر رابط».
+            </div>
+          ) : (
+            sharedOffers.map((offer) => {
+              const interestedItems = (offer.items || []).filter((i: any) => i.response_status === 'interested');
+              const rejectedItems = (offer.items || []).filter((i: any) => i.response_status === 'not_interested');
+              const pendingItems = (offer.items || []).filter((i: any) => i.response_status === 'pending');
+              const offerUrl = `${window.location.origin}/?offer=${offer.token}`;
+              const statusBadge = offer.status === 'responded'
+                ? { label: 'تم الرد', cls: 'bg-emerald-100 text-emerald-900' }
+                : offer.status === 'opened'
+                  ? { label: 'تم الفتح', cls: 'bg-amber-100 text-amber-900' }
+                  : { label: 'قيد الانتظار', cls: 'bg-slate-100 text-slate-700' };
+
+              return (
+                <div key={offer.id} className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-extrabold text-sm text-emerald-950">{offer.client_name}</span>
+                        <span className="text-xs font-bold text-slate-500" dir="ltr">({offer.client_phone})</span>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${statusBadge.cls}`}>
+                          {statusBadge.label}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-3">
+                        {offer.title && <span>العنوان: {offer.title}</span>}
+                        <span>الموظف: {offer.employee_name}</span>
+                        <span>إجمالي العقارات: {offer.total_items}</span>
+                        <span className="text-emerald-700 font-bold">مهتم: {offer.interested_count}</span>
+                        <span className="text-rose-700 font-bold">مرفوض: {offer.not_interested_count}</span>
+                        <span>بانتظار الرد: {offer.pending_count}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(offerUrl);
+                          setCopiedOfferToken(offer.token);
+                          setTimeout(() => setCopiedOfferToken(null), 2000);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedOfferToken === offer.token ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedOfferToken === offer.token ? 'تم النسخ' : 'نسخ الرابط'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm('هل تريد حذف سجل هذا العرض؟')) return;
+                          await apiFetch(`/api/shared-offers/${offer.id}`, { method: 'DELETE' });
+                          loadAll();
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interested Properties (Green Highlight) */}
+                  {interestedItems.length > 0 && (
+                    <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-3 space-y-2">
+                      <div className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        عقارات أبدى العميل اهتمامه بها ({interestedItems.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {interestedItems.map((it: any) => (
+                          <div
+                            key={it.id}
+                            onClick={() => onOpenProperty(it.property_id)}
+                            className="bg-white border border-emerald-200 rounded-xl p-2.5 cursor-pointer hover:border-emerald-500 flex items-center justify-between gap-2"
+                          >
+                            <div>
+                              <div className="font-extrabold text-xs text-emerald-950">
+                                {it.property_code || `#${it.property_id}`} — {PROPERTY_TYPE_MAP[it.property_type]?.label}
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                {it.governorate} / {it.area} {it.area_sqm ? `• ${it.area_sqm} م²` : ''}
+                              </div>
+                            </div>
+                            <span className="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                              مهتم
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Rejected Properties with Reasons */}
+                  {rejectedItems.length > 0 && (
+                    <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3 space-y-2">
+                      <div className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
+                        <XCircle className="w-4 h-4 text-rose-600" />
+                        عقارات مرفوضة وأسباب الرفض ({rejectedItems.length})
+                      </div>
+                      <div className="space-y-2">
+                        {rejectedItems.map((it: any) => (
+                          <div key={it.id} className="bg-white border border-rose-200 rounded-xl p-2.5 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span
+                                onClick={() => onOpenProperty(it.property_id)}
+                                className="font-extrabold text-xs text-slate-900 cursor-pointer hover:underline"
+                              >
+                                {it.property_code || `#${it.property_id}`} — {PROPERTY_TYPE_MAP[it.property_type]?.label} ({it.governorate} / {it.area})
+                              </span>
+                              <span className="bg-rose-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                                غير مهتم
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(it.rejection_reasons || []).map((r: string) => (
+                                <span key={r} className="bg-rose-50 border border-rose-200 text-rose-800 px-2 py-0.5 rounded-lg text-[11px] font-bold">
+                                  {r}
+                                </span>
+                              ))}
+                            </div>
+                            {it.client_note && (
+                              <div className="text-[11px] text-slate-600">ملاحظة العميل: {it.client_note}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Pending Properties */}
+                  {pendingItems.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 pt-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>بانتظار رد العميل على:</span>
+                      {pendingItems.map((it: any) => (
+                        <span key={it.id} className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-bold">
+                          {it.property_code || `#${it.property_id}`} ({it.area})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {shareTarget && (
+        <ShareBundleModal
+          propertyIds={shareTarget.propertyIds}
+          initialClientId={shareTarget.clientId}
+          initialClientName={shareTarget.clientName}
+          initialClientPhone={shareTarget.clientPhone}
+          onClose={() => setShareTarget(null)}
+          onCreated={() => {
+            setSelectedMatches({});
+            loadAll();
+          }}
+        />
       )}
     </div>
   );

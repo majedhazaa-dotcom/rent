@@ -207,3 +207,25 @@ test('Database triggers enforce NOT NULL / CHECK constraints against direct SQL 
     db.prepare(`INSERT INTO clients (full_name, phone, address) VALUES ('علي', '99887766', 'العاصمة - السرة ق3')`).run();
   }, /DB_VALIDATION/);
 });
+
+test('Shared offers bundle creation and client interested / rejection reasons tracking', () => {
+  const admin = db.prepare(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`).get();
+  const client = db.prepare(`SELECT id FROM clients LIMIT 1`).get();
+  const token = `test_${Date.now()}`;
+
+  const offerInfo = db.prepare(`
+    INSERT INTO shared_offers (token, client_id, employee_id, title, status)
+    VALUES (?, ?, ?, 'اختبار باقة', 'pending')
+  `).run(token, client.id, admin.id);
+
+  db.prepare(`
+    INSERT INTO shared_offer_items (offer_id, property_id, response_status, rejection_reasons, client_note)
+    VALUES (?, ?, 'not_interested', ?, 'السعر أعلى من الميزانية')
+  `).run(offerInfo.lastInsertRowid, fixtureProp.id, JSON.stringify(['السعر غير مناسب / أعلى من الميزانية']));
+
+  const savedItem = db.prepare(`SELECT * FROM shared_offer_items WHERE offer_id = ?`).get(offerInfo.lastInsertRowid);
+  assert.equal(savedItem.response_status, 'not_interested');
+  assert.deepEqual(JSON.parse(savedItem.rejection_reasons), ['السعر غير مناسب / أعلى من الميزانية']);
+
+  db.prepare(`DELETE FROM shared_offers WHERE id = ?`).run(offerInfo.lastInsertRowid);
+});

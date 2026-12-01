@@ -12,10 +12,16 @@ import { PropertyFormView } from './components/PropertyFormView';
 import { ClientsAndMatchingView } from './components/ClientsAndMatchingView';
 import { OfficesAndDealsView } from './components/OfficesAndDealsView';
 import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
+import { PublicOfferView } from './components/PublicOfferView';
 
 type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'reports' | 'settings';
 
 export function App() {
+  const offerToken = new URLSearchParams(window.location.search).get('offer');
+  if (offerToken) {
+    return <PublicOfferView token={offerToken} />;
+  }
+
   const [user, setUser] = useState<any>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [view, setView] = useState<ViewKey>('dashboard');
