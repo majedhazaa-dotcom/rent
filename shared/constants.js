@@ -10,7 +10,7 @@ export const PROPERTY_TYPES = [
   { value: 'gov_house', label: 'بيت حكومي', code: 'H', category: 'standard' },
   { value: 'villa', label: 'قسيمة', code: 'V', category: 'standard' },
   { value: 'investment_building', label: 'عمارة استثمارية', code: 'B', category: 'income_building' },
-  { value: 'commercial_building', label: 'عمارة تجارية', code: 'CB', category: 'income_building' },
+  { value: 'commercial_building', label: 'برج تجاري', code: 'CB', category: 'income_building' },
   { value: 'commercial_complex', label: 'مجمع تجاري', code: 'CC', category: 'income_building' },
   { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'standard' },
   { value: 'industrial_plot', label: 'قسيمة صناعية', code: 'I', category: 'standard' },

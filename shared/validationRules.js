@@ -151,6 +151,11 @@ export function validatePropertyFields(body = {}, options = {}) {
     fieldErrors.block = 'يرجى إدخال رقم القطعة';
   }
 
+  const plotVal = body.plot_number ?? '';
+  if (!String(plotVal).trim()) {
+    fieldErrors.plot_number = 'يرجى إدخال رقم القسيمة';
+  }
+
   const locationTypeVal = body.site_nature ?? body.location_type ?? '';
   if (!String(locationTypeVal).trim() || !VALID_SITE_NATURE_SET.has(String(locationTypeVal).trim())) {
     fieldErrors.site_nature = 'يرجى اختيار الموقع من القائمة المعتمدة';

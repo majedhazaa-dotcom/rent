@@ -122,7 +122,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [frontage, setFrontage] = useState('');
   const [landDepth, setLandDepth] = useState('');
   const [setback, setSetback] = useState('');
-  const [landShape, setLandShape] = useState('غربية');
+  const [landShape, setLandShape] = useState('');
 
   // 6. Site Location
   const [siteNature, setSiteNature] = useState('شارع واحد');
@@ -203,7 +203,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setFrontage(p.frontage || '');
         setLandDepth(p.land_depth || '');
         setSetback(p.setback || '');
-        setLandShape(p.land_shape && LAND_ORIENTATION_OPTIONS.includes(p.land_shape) ? p.land_shape : 'غربية');
+        setLandShape(p.land_shape && LAND_ORIENTATION_OPTIONS.includes(p.land_shape) ? p.land_shape : '');
         setSiteNature(p.site_nature || 'شارع واحد');
         setSiteNatureDetails(p.site_nature_details || '');
         setGeneralSpecs(p.general_specs || {});
@@ -312,6 +312,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         governorate,
         area,
         block,
+        plot_number: plotNumber,
         site_nature: siteNature,
         area_sqm: areaSqm,
         asking_price: askingPrice,
@@ -328,7 +329,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       { isDraft: false, skipOwnerValidation: ownerDetailsHidden }
     );
   }, [
-    operationType, propertyType, governorate, area, block, siteNature,
+    operationType, propertyType, governorate, area, block, plotNumber, siteNature,
     areaSqm, askingPrice, currentOfferPrice, paciNumber, sourceType,
     ownerClientId, ownerNameOverride, ownerPhoneOverride, ownerDetailsHidden,
     cooperatingOfficeId, coopBrokerName, coopBrokerPhone,
@@ -774,14 +775,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">رقم القسيمة / المنزل / العمارة *</label>
+              <label className="block text-xs font-bold text-rose-700 mb-1">
+                رقم القسيمة / المنزل / العمارة <span className="text-rose-600">*</span>
+              </label>
               <input
+                required
                 type="text"
                 value={plotNumber}
-                onChange={(e) => setPlotNumber(e.target.value)}
-                placeholder="مثال: 149"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                onChange={(e) => { markTouched('plot_number'); setPlotNumber(e.target.value); }}
+                onBlur={() => markTouched('plot_number')}
+                placeholder="مثال: 149 (إلزامي)"
+                className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                  !plotNumber.trim()
+                    ? 'border-rose-500 bg-rose-50/50 ring-1 ring-rose-300'
+                    : 'border-slate-200'
+                }`}
               />
+              {(!plotNumber.trim() || getFieldError('plot_number')) && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1">
+                  {getFieldError('plot_number') || 'رقم القسيمة إلزامي ولا يمكن حفظ العقار بدونه'}
+                </p>
+              )}
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-emerald-900 mb-1">الرقم الآلي (8 أرقام)</label>
@@ -1000,13 +1014,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">واجهة الأرض</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                واجهة الأرض <span className="text-[11px] font-normal text-slate-400">(اختياري)</span>
+              </label>
               <div className="grid grid-cols-4 gap-2">
                 {LAND_ORIENTATION_OPTIONS.map((dir) => (
                   <button
                     key={dir}
                     type="button"
-                    onClick={() => setLandShape(dir)}
+                    onClick={() => setLandShape(landShape === dir ? '' : dir)}
                     className={`py-2 px-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
                       landShape === dir
                         ? 'bg-emerald-700 border-emerald-700 text-white'

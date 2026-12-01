@@ -339,13 +339,14 @@ export function initSchema() {
     insType.run('بيت حكومي', 'H', 'GOV');
     insType.run('قسيمة', 'V', 'RES');
     insType.run('عمارة استثمارية', 'B', 'INV');
-    insType.run('عمارة تجارية', 'CB', 'CBL');
+    insType.run('برج تجاري', 'CB', 'CBL');
     insType.run('مجمع تجاري', 'CC', 'CMP');
     insType.run('شقة تمليك', 'A', 'APT');
     insType.run('قسيمة صناعية', 'I', 'IND');
     insType.run('عقار تجاري', 'CP', 'COM');
     insType.run('محل تجاري', 'S', 'SHP');
   }
+  db.exec(`UPDATE property_types SET name = 'برج تجاري' WHERE code = 'CB' AND name = 'عمارة تجارية';`);
 
   // Database-level Mandatory Validation Triggers (CHECK Constraints on INSERT/UPDATE)
   db.exec(`
@@ -388,6 +389,8 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
         WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
+        WHEN NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
       END;
@@ -404,6 +407,8 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
         WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
+        WHEN NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
       END;

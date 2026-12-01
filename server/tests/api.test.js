@@ -143,15 +143,29 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
 
   const validProp = validatePropertyPayload({
     operation_type: 'sale',
-    property_type: 'villa',
+    property_type: 'commercial_building',
     governorate: 'العاصمة',
     area: 'السرة',
     block: '3',
+    plot_number: '149',
     site_nature: 'شارع واحد',
     owner_name_override: 'محمد العتيبي',
     owner_phone_override: '+965 99887766',
   });
   assert.equal(validProp.length, 0);
+
+  const missingPlot = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'commercial_building',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    plot_number: '',
+    site_nature: 'شارع واحد',
+    owner_name_override: 'محمد العتيبي',
+    owner_phone_override: '99887766',
+  });
+  assert.ok(missingPlot.length > 0);
 
   // Client Request validation: requires preferred_areas and budget_max > 0, and supports manual client_name + client_phone
   const seedClient = db.prepare('SELECT id FROM clients LIMIT 1').get();
