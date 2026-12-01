@@ -22,6 +22,7 @@ import {
   isValidPhone,
   normalizePhone,
 } from '../../shared/validationRules.js';
+import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -159,8 +160,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [cooperatingOfficeId, setCooperatingOfficeId] = useState('');
   const [coopBrokerName, setCoopBrokerName] = useState('');
   const [coopBrokerPhone, setCoopBrokerPhone] = useState('');
+  const [brokerTier, setBrokerTier] = useState('مباشر مع المالك');
+  const [brokerRating, setBrokerRating] = useState('متعاون');
+  const [commissionSplitPreset, setCommissionSplitPreset] = useState('50% / 50%');
   const [officeCommissionAgreement, setOfficeCommissionAgreement] = useState('');
   const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
+
+  // WhatsApp Smart Paste & Over-Circulated Alert
+  const [waPasteText, setWaPasteText] = useState('');
+  const [autoFilledFields, setAutoFilledFields] = useState<string[]>([]);
+  const [overCirculated, setOverCirculated] = useState<any | null>(null);
 
   // 10. Notes (Internal + Public sanitized description)
   const [notes, setNotes] = useState('');
@@ -270,6 +279,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         .then((res) => {
           setDuplicates(res.duplicates || []);
           setPhoneMatches(res.phone_matches || []);
+          setOverCirculated(res.over_circulated || null);
           setCoopStatusMsg('');
         })
         .catch(() => {});
@@ -301,7 +311,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             if (res.office) {
               setCoopBrokerName(res.office.office_name);
               setCooperatingOfficeId(String(res.office.id));
-              setPhoneRecognizedName(`تم التعرف تلقائياً على المكتب: ${res.office.office_name}`);
+              if (res.office.broker_tier) setBrokerTier(res.office.broker_tier);
+              if (res.office.credibility_rating) setBrokerRating(res.office.credibility_rating);
+              setPhoneRecognizedName(`تم التعرف تلقائياً على المكتب: ${res.office.office_name} (${res.office.credibility_rating || 'متعاون'})`);
             } else if (res.client) {
               setCoopBrokerName(res.client.full_name);
               setPhoneRecognizedName(`تم التعرف تلقائياً على العميل: ${res.client.full_name}`);
@@ -373,6 +385,36 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     if (!askingPrice || !areaSqm || Number(areaSqm) <= 0) return '';
     return Math.round(Number(askingPrice) / Number(areaSqm)).toLocaleString('en-US');
   }, [askingPrice, areaSqm]);
+
+  const handleParseWhatsapp = (textToParse: string) => {
+    const { parsed, filledFields } = parseWhatsappOfferText(textToParse);
+    if (parsed.operation_type) setOperationType(parsed.operation_type);
+    if (parsed.property_type) setPropertyType(parsed.property_type);
+    if (parsed.governorate) setGovernorate(parsed.governorate);
+    if (parsed.area) setArea(parsed.area);
+    if (parsed.block) setBlock(parsed.block);
+    if (parsed.plot_number) setPlotNumber(parsed.plot_number);
+    if (parsed.paci_number) setPaciNumber(parsed.paci_number);
+    if (parsed.area_sqm) setAreaSqm(parsed.area_sqm);
+    if (parsed.site_nature) setSiteNature(parsed.site_nature);
+    if (parsed.land_shape) setLandShape(parsed.land_shape);
+    if (parsed.sale_method) setSaleMethod(parsed.sale_method);
+    if (parsed.asking_price) setAskingPrice(parsed.asking_price);
+    if (parsed.current_offer_price) setCurrentOfferPrice(parsed.current_offer_price);
+    if (parsed.phone) {
+      if (sourceType === 'cooperating_office') setCoopBrokerPhone(parsed.phone);
+      else setOwnerPhoneOverride(parsed.phone);
+    }
+    if (parsed.floors_count || parsed.has_basement !== undefined) {
+      setGeneralSpecs((prev) => ({
+        ...prev,
+        ...(parsed.floors_count ? { floors: parsed.floors_count } : {}),
+        ...(parsed.has_basement !== undefined ? { has_basement: parsed.has_basement } : {}),
+      }));
+    }
+    if (parsed.public_description) setPublicDescription(parsed.public_description);
+    setAutoFilledFields(filledFields);
+  };
 
   const areasForGov = KUWAIT_LOCATIONS[governorate] || [];
   const typeInfo = PROPERTY_TYPE_MAP[propertyType];
@@ -471,6 +513,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
         coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
         coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
+        broker_tier: sourceType === 'cooperating_office' ? brokerTier : '',
+        broker_rating: sourceType === 'cooperating_office' ? brokerRating : '',
+        commission_split_preset: sourceType === 'cooperating_office' ? commissionSplitPreset : '',
         office_commission_agreement: officeCommissionAgreement,
         notes,
         public_description: publicDescription,
@@ -784,6 +829,66 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           </div>
         </div>
       )}
+
+      {overCirculated && (
+        <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 rounded-2xl p-4 shadow-sm space-y-1.5">
+          <div className="font-extrabold text-sm flex items-center gap-2 text-amber-900">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>
+              تنبيه سوقي: عقار متداول بكثرة (معروض لدى {overCirculated.brokers_count} وسطاء خارجيين)
+            </span>
+          </div>
+          {overCirculated.has_price_conflict && (
+            <div className="text-xs font-bold text-rose-800">
+              تفاوت الأسعار المسجلة: من {Number(overCirculated.min_price).toLocaleString('en-US')} د.ك إلى {Number(overCirculated.max_price).toLocaleString('en-US')} د.ك
+            </div>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {(overCirculated.brokers || []).map((b: any, i: number) => (
+              <span key={i} className="bg-white border border-amber-200 px-2.5 py-1 rounded-lg text-[11px] font-bold">
+                {b.name} {b.asking_price ? `• ${Number(b.asking_price).toLocaleString('en-US')} د.ك` : ''}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Smart Paste Box */}
+      <div className="bg-gradient-to-l from-emerald-50 to-[#FBF9F5] border border-emerald-300 rounded-2xl p-4 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-extrabold text-xs text-emerald-950 flex items-center gap-1.5">
+            <MessageCircle className="w-4 h-4 text-emerald-700" />
+            لصق ذكي من الواتساب (استخراج وتعبئة الحقول تلقائياً)
+          </div>
+          {autoFilledFields.length > 0 && (
+            <span className="bg-amber-100 border border-amber-300 text-amber-950 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+              تم تعبئة {autoFilledFields.length} حقل تلقائياً — يرجى المراجعة وإكمال رقم القسيمة
+            </span>
+          )}
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <textarea
+            rows={2}
+            placeholder="الصق نص رسالة الواتساب هنا (مثال: للبيع بيت في قرطبة ق2 مساحة 400م بطن وظهر 3 أدوار مراجعة 650 ألف...)"
+            value={waPasteText}
+            onChange={(e) => setWaPasteText(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData('text');
+              if (pasted) {
+                setTimeout(() => handleParseWhatsapp(pasted), 50);
+              }
+            }}
+            className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => handleParseWhatsapp(waPasteText)}
+            className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            تحليل وتعبئة الحقول تلقائياً
+          </button>
+        </div>
+      </div>
 
       {error && (
         <div className="bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
@@ -1559,6 +1664,59 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {phoneRecognizedName && sourceType === 'cooperating_office' && (
                     <p className="text-[11px] font-bold text-emerald-700 mt-1">{phoneRecognizedName}</p>
                   )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">صفة الوسيط / القرب من المالك</label>
+                    <select
+                      value={brokerTier}
+                      onChange={(e) => setBrokerTier(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white font-bold"
+                    >
+                      <option value="مباشر مع المالك">مباشر مع المالك</option>
+                      <option value="طرف أول">طرف أول</option>
+                      <option value="طرف ثاني">طرف ثاني</option>
+                      <option value="طرف ثالث">طرف ثالث</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">تقييم المصداقية والتعامل</label>
+                    <select
+                      value={brokerRating}
+                      onChange={(e) => setBrokerRating(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white font-bold"
+                    >
+                      <option value="ممتاز وجاد">ممتاز وجاد</option>
+                      <option value="متعاون">متعاون</option>
+                      <option value="بطيء الاستجابة">بطيء الاستجابة</option>
+                      <option value="غير دقيق">غير دقيق</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <label className="block text-[10px] font-bold text-slate-700">اتفاق تقسيم العمولة المسبق</label>
+                  <div className="flex gap-1.5">
+                    {['50% / 50%', '60% / 40%', 'نسبة مخصصة'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setCommissionSplitPreset(preset)}
+                        className={`flex-1 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          commissionSplitPreset === preset
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    placeholder="ملاحظة اتفاق العمولة (مثال: 50% للمكتب من إجمالي 1%)"
+                    value={officeCommissionAgreement}
+                    onChange={(e) => setOfficeCommissionAgreement(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]"
+                  />
                 </div>
               </div>
             )}

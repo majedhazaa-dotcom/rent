@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
-import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneMatchedProperties } from '../utils/validation.js';
+import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneMatchedProperties, findOverCirculatedProperty } from '../utils/validation.js';
 import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
@@ -42,7 +42,7 @@ const uploadDocs = multer({ storage: docsStorage, limits: { fileSize: 25 * 1024 
 
 const router = express.Router();
 
-function resolveOrCreateCooperatingOffice({ name, phone, governorate, area, userId }) {
+function resolveOrCreateCooperatingOffice({ name, phone, governorate, area, broker_tier, credibility_rating, userId }) {
   const cleanName = String(name || '').trim();
   const cleanPhone = String(phone || '').trim();
   if (!cleanName || !cleanPhone) return null;
@@ -55,16 +55,28 @@ function resolveOrCreateCooperatingOffice({ name, phone, governorate, area, user
     return phoneMatch || (nameMatch && phoneMatch);
   });
 
-  if (matched) return matched.id;
+  if (matched) {
+    if (broker_tier || credibility_rating) {
+      db.prepare(`
+        UPDATE cooperating_offices
+        SET broker_tier = COALESCE(NULLIF(?, ''), broker_tier),
+            credibility_rating = COALESCE(NULLIF(?, ''), credibility_rating)
+        WHERE id = ?
+      `).run(broker_tier || '', credibility_rating || '', matched.id);
+    }
+    return matched.id;
+  }
 
   const info = db.prepare(`
-    INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, default_commission_split, notes, created_by)
-    VALUES (?, ?, ?, ?, 50, ?, ?)
+    INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, default_commission_split, broker_tier, credibility_rating, notes, created_by)
+    VALUES (?, ?, ?, ?, 50, ?, ?, ?, ?)
   `).run(
     cleanName,
     cleanName,
     JSON.stringify([cleanPhone]),
     JSON.stringify([governorate, area].filter(Boolean)),
+    broker_tier || 'مباشر مع المالك',
+    credibility_rating || 'متعاون',
     'تمت الإضافة تلقائياً من شاشة العقار (غير مباشر)',
     userId
   );
@@ -99,7 +111,14 @@ router.get('/check-duplicate', requireAuth, (req, res) => {
     property_type,
     excludeId: exclude_id,
   });
-  res.json({ has_duplicate: duplicates.length > 0, duplicates, phone_matches });
+  const over_circulated = findOverCirculatedProperty({
+    area,
+    block,
+    plot_number,
+    paci_number,
+    excludeId: exclude_id,
+  });
+  res.json({ has_duplicate: duplicates.length > 0, duplicates, phone_matches, over_circulated });
 });
 
 router.get('/', requireAuth, (req, res) => {
@@ -293,6 +312,8 @@ router.post('/', requireAuth, (req, res) => {
         phone: body.coop_broker_phone,
         governorate: body.governorate,
         area: body.area,
+        broker_tier: body.broker_tier,
+        credibility_rating: body.broker_rating,
         userId: req.user.id,
       });
     }
@@ -318,8 +339,9 @@ router.post('/', requireAuth, (req, res) => {
         sale_method, asking_price, current_offer_price, monthly_income, annual_income, roi_percent,
         source_type, owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
+        broker_tier, broker_rating, commission_split_preset,
         notes, public_description, created_by, next_followup_date, followup_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       assignedCode,
       isDraft ? 1 : 0,
@@ -357,6 +379,9 @@ router.post('/', requireAuth, (req, res) => {
       body.hide_owner_from_staff ? 1 : 0,
       resolvedCoopOfficeId,
       body.office_commission_agreement || '',
+      body.broker_tier || '',
+      body.broker_rating || '',
+      body.commission_split_preset || '',
       body.notes || '',
       body.public_description || '',
       req.user.id,
@@ -538,6 +563,8 @@ router.put('/:id', requireAuth, (req, res) => {
         phone: body.coop_broker_phone,
         governorate: body.governorate,
         area: body.area,
+        broker_tier: body.broker_tier,
+        credibility_rating: body.broker_rating,
         userId: req.user.id,
       });
     }
@@ -633,6 +660,9 @@ router.put('/:id', requireAuth, (req, res) => {
       body.hide_owner_from_staff !== undefined ? (body.hide_owner_from_staff ? 1 : 0) : existing.hide_owner_from_staff,
       resolvedCoopOfficeId,
       body.office_commission_agreement || '',
+      body.broker_tier || '',
+      body.broker_rating || '',
+      body.commission_split_preset || '',
       body.notes || '',
       body.public_description || '',
       body.next_followup_date || null,

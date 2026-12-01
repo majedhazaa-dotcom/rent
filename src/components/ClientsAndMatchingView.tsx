@@ -14,6 +14,7 @@ import {
   isValidPhone,
   normalizePhone,
 } from '../../shared/validationRules.js';
+import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 
 export const ClientsAndMatchingView: React.FC<{
   onOpenProperty: (id: number) => void;
@@ -228,6 +229,22 @@ export const ClientsAndMatchingView: React.FC<{
   const [rTouched, setRTouched] = useState<Record<string, boolean>>({});
   const [rShowErrors, setRShowErrors] = useState(false);
   const [rSubmitError, setRSubmitError] = useState('');
+  const [rWaText, setRWaText] = useState('');
+  const [rWaFilledCount, setRWaFilledCount] = useState(0);
+
+  const handleParseRequestWhatsapp = (textToParse: string) => {
+    const { parsed, filledFields } = parseWhatsappOfferText(textToParse);
+    if (parsed.operation_type) setROpType(parsed.operation_type);
+    if (parsed.property_type) setRPropType(parsed.property_type);
+    if (parsed.governorate) setRGov(parsed.governorate);
+    if (parsed.area && !rAreas.includes(parsed.area)) {
+      setRAreas((prev) => [...prev, parsed.area].slice(0, 10));
+    }
+    if (parsed.area_sqm) setRMinArea(parsed.area_sqm);
+    if (parsed.asking_price) setRBudgetMax(parsed.asking_price);
+    if (parsed.phone) setRClientPhone(parsed.phone);
+    setRWaFilledCount(filledFields.length);
+  };
 
   // Auto-recognize client by phone number in Requests form
   useEffect(() => {
@@ -619,6 +636,36 @@ export const ClientsAndMatchingView: React.FC<{
                   {rSubmitError}
                 </div>
               )}
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-emerald-950">لصق ذكي من الواتساب (تعبئة طلب العميل تلقائياً)</span>
+                  {rWaFilledCount > 0 && (
+                    <span className="bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full text-[11px] font-bold">
+                      تم استخراج {rWaFilledCount} حقل تلقائياً
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <textarea
+                    rows={2}
+                    placeholder="الصق رسالة طلب العميل من الواتساب (مثال: مطلوب بيت في قرطبة مساحة 400م ميزانية 600 ألف...)"
+                    value={rWaText}
+                    onChange={(e) => setRWaText(e.target.value)}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted) setTimeout(() => handleParseRequestWhatsapp(pasted), 50);
+                    }}
+                    className="flex-1 px-3 py-1.5 rounded-xl border border-emerald-200 bg-white text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleParseRequestWhatsapp(rWaText)}
+                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    تحليل وتعبئة الحقول تلقائياً
+                  </button>
+                </div>
+              </div>
               {(requestValidation.fieldErrors.client_name || requestValidation.fieldErrors.client_phone || requestValidation.fieldErrors.client_address) && (
                 <div className="bg-rose-50 border border-rose-300 text-rose-800 px-3 py-2 rounded-xl text-xs font-bold space-y-0.5">
                   {requestValidation.fieldErrors.client_name && <div>• {requestValidation.fieldErrors.client_name}</div>}

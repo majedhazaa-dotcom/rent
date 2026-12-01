@@ -150,6 +150,83 @@ export function findPhoneMatchedProperties({ phone, area = '', property_type = '
     }));
 }
 
+/**
+ * Detects "burned / over-circulated" properties offered by 3+ distinct external brokers
+ * or with conflicting asking prices across external brokers.
+ */
+export function findOverCirculatedProperty({ area = '', block = '', plot_number = '', paci_number = '', excludeId = null }) {
+  const cleanArea = String(area || '').trim();
+  const cleanBlock = String(block || '').trim();
+  const cleanPlot = String(plot_number || '').trim();
+  const cleanPaci = normalizePhone(paci_number || '');
+
+  const hasLocationKey = Boolean(cleanArea && cleanPlot);
+  const hasPaciKey = /^\d{8}$/.test(cleanPaci);
+  if (!hasLocationKey && !hasPaciKey) return null;
+
+  const orConditions = [];
+  const params = [];
+  if (hasPaciKey) {
+    orConditions.push(`(TRIM(p.paci_number) = ? AND TRIM(p.paci_number) != '')`);
+    params.push(cleanPaci);
+  }
+  if (hasLocationKey) {
+    orConditions.push(
+      `(TRIM(p.area) = ? AND TRIM(p.plot_number) = ? AND (? = '' OR TRIM(p.block) = '' OR TRIM(p.block) = ?))`
+    );
+    params.push(cleanArea, cleanPlot, cleanBlock, cleanBlock);
+  }
+
+  const rows = db.prepare(`
+    SELECT p.id, p.property_code, p.asking_price, p.source_type, p.cooperating_office_id,
+      co.office_name, co.phones
+    FROM properties p
+    LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
+    WHERE COALESCE(p.is_deleted, 0) = 0
+      AND p.source_type = 'cooperating_office'
+      AND (${orConditions.join(' OR ')})
+      ${excludeId ? 'AND p.id != ?' : ''}
+  `).all(...params, ...(excludeId ? [Number(excludeId)] : []));
+
+  if (rows.length === 0) return null;
+
+  const brokerKeys = new Set();
+  const brokers = [];
+  const prices = [];
+
+  for (const r of rows) {
+    const bKey = r.cooperating_office_id ? `office_${r.cooperating_office_id}` : `prop_${r.id}`;
+    if (!brokerKeys.has(bKey)) {
+      brokerKeys.add(bKey);
+      brokers.push({
+        id: r.cooperating_office_id,
+        name: r.office_name || 'وسيط خارجي',
+        asking_price: r.asking_price,
+        property_code: r.property_code,
+      });
+    }
+    if (r.asking_price && Number(r.asking_price) > 0) {
+      prices.push(Number(r.asking_price));
+    }
+  }
+
+  const minPrice = prices.length ? Math.min(...prices) : null;
+  const maxPrice = prices.length ? Math.max(...prices) : null;
+  const hasPriceConflict = Boolean(minPrice && maxPrice && minPrice !== maxPrice);
+
+  if (brokerKeys.size >= 3 || (brokerKeys.size >= 2 && hasPriceConflict)) {
+    return {
+      is_over_circulated: true,
+      brokers_count: brokerKeys.size,
+      min_price: minPrice,
+      max_price: maxPrice,
+      has_price_conflict: hasPriceConflict,
+      brokers,
+    };
+  }
+  return null;
+}
+
 export function validateClientPayloadWithDetails(body = {}) {
   return validateClientFields(body);
 }

@@ -50,7 +50,7 @@ router.get('/lookup-by-phone', requireAuth, (req, res) => {
     LIMIT 1
   `).get(cleanPhone, cleanPhone);
 
-  const offices = db.prepare(`SELECT id, office_name, contact_person, phones FROM cooperating_offices`).all();
+  const offices = db.prepare(`SELECT id, office_name, contact_person, phones, broker_tier, credibility_rating FROM cooperating_offices`).all();
   const matchedOffice = offices.find((o) => {
     try {
       const list = JSON.parse(o.phones || '[]');

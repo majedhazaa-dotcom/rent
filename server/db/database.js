@@ -373,6 +373,15 @@ export function initSchema() {
     VALUES ('mask_phones_for_staff', '1', 'إخفاء أرقام الملاك والعملاء عن بقية الموظفين', 'privacy')
   `).run();
 
+  // Safe migrations for External Brokers Network (tier, rating, commission split preset)
+  const officeCols = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
+  if (!officeCols.includes('broker_tier')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN broker_tier TEXT DEFAULT 'مباشر مع المالك';`);
+  if (!officeCols.includes('credibility_rating')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN credibility_rating TEXT DEFAULT 'متعاون';`);
+
+  addPropCol('broker_tier', "TEXT DEFAULT ''");
+  addPropCol('broker_rating', "TEXT DEFAULT ''");
+  addPropCol('commission_split_preset', "TEXT DEFAULT ''");
+
   // Seed default locations & property_types if empty
   if (db.prepare('SELECT COUNT(*) AS cnt FROM locations').get().cnt === 0) {
     const insLoc = db.prepare('INSERT OR IGNORE INTO locations (governorate, area, area_code) VALUES (?, ?, ?)');

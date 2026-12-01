@@ -16,6 +16,7 @@ import {
 } from '../utils/validation.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
 import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
+import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 
 initSchema();
 seedDatabase();
@@ -259,4 +260,19 @@ test('Phone privacy masks colleague client phones as 99XX-XXXX and audit log rec
   const latestLog = db.prepare(`SELECT * FROM audit_logs WHERE action = 'price_change' ORDER BY id DESC LIMIT 1`).get();
   assert.equal(latestLog.old_value, '500000');
   assert.equal(latestLog.new_value, '550000');
+});
+
+test('WhatsApp smart parser extracts Kuwaiti real estate fields accurately', () => {
+  const { parsed } = parseWhatsappOfferText(
+    'للبيع بيت في قرطبة ق2 مساحة 400م بطن وظهر 3 أدوار مراجعة 650 ألف للتواصل 99887766'
+  );
+  assert.equal(parsed.operation_type, 'sale');
+  assert.equal(parsed.governorate, 'العاصمة');
+  assert.equal(parsed.area, 'قرطبة');
+  assert.equal(parsed.block, '2');
+  assert.equal(parsed.area_sqm, '400');
+  assert.equal(parsed.site_nature, 'بطن وظهر');
+  assert.equal(parsed.asking_price, '650000');
+  assert.equal(parsed.phone, '99887766');
+  assert.equal(parsed.floors_count, '3');
 });
