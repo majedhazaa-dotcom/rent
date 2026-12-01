@@ -14,6 +14,14 @@ export const ReportsAndSettingsView: React.FC<{
   const [sequences, setSequences] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [locationsList, setLocationsList] = useState<any[]>([]);
+  const [propTypesList, setPropTypesList] = useState<any[]>([]);
+  const [newLocGov, setNewLocGov] = useState('حولي');
+  const [newLocArea, setNewLocArea] = useState('');
+  const [newLocCode, setNewLocCode] = useState('');
+  const [newPtName, setNewPtName] = useState('');
+  const [newPtCode, setNewPtCode] = useState('');
+  const [newPtShort, setNewPtShort] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
 
   // New user form (Admin only)
@@ -34,6 +42,8 @@ export const ReportsAndSettingsView: React.FC<{
       apiFetch('/api/auth/users').then(setUsersList);
       if (user?.role === 'admin') {
         apiFetch('/api/reports/audit-logs').then(setAuditLogs).catch(() => {});
+        apiFetch('/api/reports/locations').then(setLocationsList).catch(() => {});
+        apiFetch('/api/reports/property-types').then(setPropTypesList).catch(() => {});
       }
     }
   };
@@ -363,6 +373,75 @@ export const ReportsAndSettingsView: React.FC<{
               )}
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Admin-only Locations & PropertyTypes Management */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
+          <h2 className="font-extrabold text-sm text-emerald-950">إدارة المناطق ورموزها (للمدير فقط)</h2>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await apiFetch('/api/reports/locations', {
+                method: 'POST',
+                body: JSON.stringify({ governorate: newLocGov, area: newLocArea, area_code: newLocCode }),
+              });
+              setNewLocArea(''); setNewLocCode('');
+              loadData();
+            }}
+            className="grid grid-cols-4 gap-2"
+          >
+            <input required placeholder="المحافظة" value={newLocGov} onChange={(e) => setNewLocGov(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs" />
+            <input required placeholder="المنطقة" value={newLocArea} onChange={(e) => setNewLocArea(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs" />
+            <input required placeholder="الرمز (SLM)" value={newLocCode} onChange={(e) => setNewLocCode(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs uppercase" />
+            <button type="submit" className="bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer">+ إضافة</button>
+          </form>
+          <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 text-xs">
+            {locationsList.map((l) => (
+              <div key={l.id} className="py-1.5 flex justify-between items-center">
+                <span><b>{l.governorate}</b> — {l.area} <code className="bg-emerald-50 text-emerald-800 px-1.5 rounded">{l.area_code}</code></span>
+                <button
+                  type="button"
+                  onClick={async () => { await apiFetch(`/api/reports/locations/${l.id}`, { method: 'DELETE' }); loadData(); }}
+                  className="text-red-500 text-[11px] font-bold cursor-pointer"
+                >حذف</button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
+          <h2 className="font-extrabold text-sm text-emerald-950">إدارة أنواع العقارات ورموزها (للمدير فقط)</h2>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await apiFetch('/api/reports/property-types', {
+                method: 'POST',
+                body: JSON.stringify({ name: newPtName, code: newPtCode, short_code: newPtShort }),
+              });
+              setNewPtName(''); setNewPtCode(''); setNewPtShort('');
+              loadData();
+            }}
+            className="grid grid-cols-4 gap-2"
+          >
+            <input required placeholder="النوع" value={newPtName} onChange={(e) => setNewPtName(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs" />
+            <input required placeholder="الرمز (V)" value={newPtCode} onChange={(e) => setNewPtCode(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs uppercase" />
+            <input required placeholder="المختصر (RES)" value={newPtShort} onChange={(e) => setNewPtShort(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs uppercase" />
+            <button type="submit" className="bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer">+ إضافة</button>
+          </form>
+          <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 text-xs">
+            {propTypesList.map((pt) => (
+              <div key={pt.id} className="py-1.5 flex justify-between items-center">
+                <span><b>{pt.name}</b> ({pt.code}) <code className="bg-emerald-50 text-emerald-800 px-1.5 rounded">{pt.short_code}</code></span>
+                <button
+                  type="button"
+                  onClick={async () => { await apiFetch(`/api/reports/property-types/${pt.id}`, { method: 'DELETE' }); loadData(); }}
+                  className="text-red-500 text-[11px] font-bold cursor-pointer"
+                >حذف</button>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

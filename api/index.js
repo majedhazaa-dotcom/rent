@@ -1215,4 +1215,46 @@ app.post('/api/reports/audit-logs', requireAuth, async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+app.get('/api/reports/locations', requireAuth, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('locations').select('*').eq('is_active', true).order('governorate');
+  res.json(data || []);
+});
+
+app.post('/api/reports/locations', requireAuth, requireAdmin, async (req, res) => {
+  const { governorate, area, area_code } = req.body || {};
+  if (!governorate || !area || !area_code) return res.status(400).json({ error: 'المحافظة والمنطقة والرمز المختصر مطلوبة' });
+  const sb = getSupabase();
+  const { data, error } = await sb.from('locations').insert({ governorate: governorate.trim(), area: area.trim(), area_code: area_code.trim().toUpperCase() }).select('id').single();
+  if (error) return res.status(400).json({ error: error.message });
+  res.status(201).json({ id: data.id, message: 'تمت إضافة المنطقة' });
+});
+
+app.delete('/api/reports/locations/:id', requireAuth, requireAdmin, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('locations').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف المنطقة' });
+});
+
+app.get('/api/reports/property-types', requireAuth, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('property_types').select('*').eq('is_active', true).order('id');
+  res.json(data || []);
+});
+
+app.post('/api/reports/property-types', requireAuth, requireAdmin, async (req, res) => {
+  const { name, code, short_code } = req.body || {};
+  if (!name || !code || !short_code) return res.status(400).json({ error: 'اسم النوع والرمز والرمز المختصر مطلوبة' });
+  const sb = getSupabase();
+  const { data, error } = await sb.from('property_types').insert({ name: name.trim(), code: code.trim().toUpperCase(), short_code: short_code.trim().toUpperCase() }).select('id').single();
+  if (error) return res.status(400).json({ error: error.message });
+  res.status(201).json({ id: data.id, message: 'تمت إضافة نوع العقار' });
+});
+
+app.delete('/api/reports/property-types/:id', requireAuth, requireAdmin, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('property_types').delete().eq('id', Number(req.params.id));
+  res.json({ message: 'تم حذف نوع العقار' });
+});
+
 export default app;

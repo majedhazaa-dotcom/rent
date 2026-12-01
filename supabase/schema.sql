@@ -8,9 +8,27 @@ CREATE TABLE IF NOT EXISTS users (
   full_name TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin', 'employee')),
   phone TEXT DEFAULT '',
+  default_commission_pct NUMERIC NOT NULL DEFAULT 50,
   can_view_owner_details BOOLEAN NOT NULL DEFAULT FALSE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS locations (
+  id BIGSERIAL PRIMARY KEY,
+  governorate TEXT NOT NULL,
+  area TEXT NOT NULL,
+  area_code TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  UNIQUE(governorate, area)
+);
+
+CREATE TABLE IF NOT EXISTS property_types (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  code TEXT UNIQUE NOT NULL,
+  short_code TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS system_settings (

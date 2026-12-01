@@ -285,4 +285,52 @@ export function initSchema() {
   if (!dealCols.includes('approved_at')) {
     db.exec(`ALTER TABLE deals ADD COLUMN approved_at TEXT;`);
   }
+
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
+  if (!userCols.includes('default_commission_pct')) {
+    db.exec(`ALTER TABLE users ADD COLUMN default_commission_pct REAL NOT NULL DEFAULT 50;`);
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS locations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      governorate TEXT NOT NULL,
+      area TEXT NOT NULL,
+      area_code TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      UNIQUE(governorate, area)
+    );
+
+    CREATE TABLE IF NOT EXISTS property_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      code TEXT UNIQUE NOT NULL,
+      short_code TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+  `);
+
+  // Seed default locations & property_types if empty
+  if (db.prepare('SELECT COUNT(*) AS cnt FROM locations').get().cnt === 0) {
+    const insLoc = db.prepare('INSERT OR IGNORE INTO locations (governorate, area, area_code) VALUES (?, ?, ?)');
+    insLoc.run('حولي', 'السالمية', 'SLM');
+    insLoc.run('حولي', 'حولي', 'HAW');
+    insLoc.run('حولي', 'الجابرية', 'JAB');
+    insLoc.run('العاصمة', 'السرة', 'SRH');
+    insLoc.run('العاصمة', 'قرطبة', 'QRT');
+    insLoc.run('مبارك الكبير', 'أبو فطيرة', 'ABF');
+  }
+  if (db.prepare('SELECT COUNT(*) AS cnt FROM property_types').get().cnt === 0) {
+    const insType = db.prepare('INSERT OR IGNORE INTO property_types (name, code, short_code) VALUES (?, ?, ?)');
+    insType.run('أرض', 'L', 'LND');
+    insType.run('بيت حكومي', 'H', 'GOV');
+    insType.run('قسيمة', 'V', 'RES');
+    insType.run('عمارة استثمارية', 'B', 'INV');
+    insType.run('عمارة تجارية', 'CB', 'CBL');
+    insType.run('مجمع تجاري', 'CC', 'CMP');
+    insType.run('شقة تمليك', 'A', 'APT');
+    insType.run('قسيمة صناعية', 'I', 'IND');
+    insType.run('عقار تجاري', 'CP', 'COM');
+    insType.run('محل تجاري', 'S', 'SHP');
+  }
 }

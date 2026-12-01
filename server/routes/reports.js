@@ -194,4 +194,37 @@ router.post('/audit-logs', requireAuth, (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+// Admin-editable Locations & PropertyTypes
+router.get('/locations', requireAuth, (_, res) => {
+  res.json(db.prepare('SELECT * FROM locations WHERE is_active = 1 ORDER BY governorate, area').all());
+});
+
+router.post('/locations', requireAuth, requireAdmin, (req, res) => {
+  const { governorate, area, area_code } = req.body || {};
+  if (!governorate || !area || !area_code) return res.status(400).json({ error: 'المحافظة والمنطقة والرمز المختصر مطلوبة' });
+  const info = db.prepare('INSERT INTO locations (governorate, area, area_code) VALUES (?, ?, ?)').run(governorate.trim(), area.trim(), area_code.trim().toUpperCase());
+  res.status(201).json({ id: info.lastInsertRowid, message: 'تمت إضافة المنطقة بنجاح' });
+});
+
+router.delete('/locations/:id', requireAuth, requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM locations WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم حذف المنطقة' });
+});
+
+router.get('/property-types', requireAuth, (_, res) => {
+  res.json(db.prepare('SELECT * FROM property_types WHERE is_active = 1 ORDER BY id').all());
+});
+
+router.post('/property-types', requireAuth, requireAdmin, (req, res) => {
+  const { name, code, short_code } = req.body || {};
+  if (!name || !code || !short_code) return res.status(400).json({ error: 'اسم النوع والرمز والرمز المختصر مطلوبة' });
+  const info = db.prepare('INSERT INTO property_types (name, code, short_code) VALUES (?, ?, ?)').run(name.trim(), code.trim().toUpperCase(), short_code.trim().toUpperCase());
+  res.status(201).json({ id: info.lastInsertRowid, message: 'تمت إضافة نوع العقار بنجاح' });
+});
+
+router.delete('/property-types/:id', requireAuth, requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM property_types WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم حذف نوع العقار' });
+});
+
 export default router;
