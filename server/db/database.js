@@ -345,4 +345,91 @@ export function initSchema() {
     insType.run('عقار تجاري', 'CP', 'COM');
     insType.run('محل تجاري', 'S', 'SHP');
   }
+
+  // Database-level Mandatory Validation Triggers (CHECK Constraints on INSERT/UPDATE)
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS trg_clients_validate_insert
+    BEFORE INSERT ON clients
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
+        WHEN NEW.phone IS NULL OR length(trim(NEW.phone)) < 8
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم هاتف العميل غير صالح')
+        WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
+          THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_clients_validate_update
+    BEFORE UPDATE ON clients
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
+        WHEN NEW.phone IS NULL OR length(trim(NEW.phone)) < 8
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم هاتف العميل غير صالح')
+        WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
+          THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_properties_validate_insert
+    BEFORE INSERT ON properties
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
+        WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
+        WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
+        WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_properties_validate_update
+    BEFORE UPDATE ON properties
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
+        WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
+        WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
+        WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_requests_validate_insert
+    BEFORE INSERT ON client_requests
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]'
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل')
+        WHEN NEW.budget_max IS NULL OR NEW.budget_max <= 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: الميزانية القصوى مطلوبة')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_requests_validate_update
+    BEFORE UPDATE ON client_requests
+    FOR EACH ROW
+    BEGIN
+      SELECT CASE
+        WHEN NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]'
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل')
+        WHEN NEW.budget_max IS NULL OR NEW.budget_max <= 0
+          THEN RAISE(ABORT, 'DB_VALIDATION: الميزانية القصوى مطلوبة')
+      END;
+    END;
+  `);
 }

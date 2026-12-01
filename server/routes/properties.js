@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
-import { validatePropertyPayload, findDuplicateProperties } from '../utils/validation.js';
+import { validatePropertyPayloadWithDetails, findDuplicateProperties } from '../utils/validation.js';
+import { normalizePhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
   calculateIncomeMetrics,
@@ -223,9 +224,15 @@ router.post('/', requireAuth, (req, res) => {
   // Coordinator entries are always saved as Draft (pending_review)
   const isDraft = jobRole === 'coordinator' ? true : Boolean(body.is_draft);
 
-  const errors = validatePropertyPayload(body, isDraft);
+  const { errors, fieldErrors } = validatePropertyPayloadWithDetails(body, isDraft);
   if (errors.length > 0) {
-    return res.status(400).json({ error: errors[0], errors });
+    return res.status(400).json({ error: errors[0], errors, fieldErrors });
+  }
+  if (body.owner_phone_override) {
+    body.owner_phone_override = normalizePhone(body.owner_phone_override);
+  }
+  if (body.coop_broker_phone) {
+    body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
   }
 
   // Duplicate check
@@ -429,9 +436,15 @@ router.put('/:id', requireAuth, (req, res) => {
     }
   }
 
-  const errors = validatePropertyPayload(body, isDraft);
+  const { errors, fieldErrors } = validatePropertyPayloadWithDetails(body, isDraft);
   if (errors.length > 0) {
-    return res.status(400).json({ error: errors[0], errors });
+    return res.status(400).json({ error: errors[0], errors, fieldErrors });
+  }
+  if (body.owner_phone_override) {
+    body.owner_phone_override = normalizePhone(body.owner_phone_override);
+  }
+  if (body.coop_broker_phone) {
+    body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
   }
 
   const duplicates = findDuplicateProperties({

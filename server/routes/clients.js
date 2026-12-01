@@ -1,7 +1,8 @@
 import express from 'express';
 import { db } from '../db/database.js';
 import { requireAuth, maskPropertyOwner } from '../middleware/auth.js';
-import { validateClientPayload } from '../utils/validation.js';
+import { validateClientPayloadWithDetails, validateClientRequestPayloadWithDetails } from '../utils/validation.js';
+import { normalizePhone } from '../../shared/validationRules.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
 
 const router = express.Router();
@@ -68,8 +69,8 @@ router.get('/:id', requireAuth, (req, res) => {
 
 router.post('/', requireAuth, (req, res) => {
   const body = req.body || {};
-  const errors = validateClientPayload(body);
-  if (errors.length > 0) return res.status(400).json({ error: errors[0], errors });
+  const { errors, fieldErrors } = validateClientPayloadWithDetails(body);
+  if (errors.length > 0) return res.status(400).json({ error: errors[0], errors, fieldErrors });
 
   const info = db.prepare(`
     INSERT INTO clients (full_name, civil_id, phone, secondary_phone, address, client_type, budget_min, budget_max, notes, created_by)
@@ -77,9 +78,9 @@ router.post('/', requireAuth, (req, res) => {
   `).run(
     body.full_name.trim(),
     body.civil_id || '',
-    body.phone.trim(),
-    body.secondary_phone || '',
-    body.address || '',
+    normalizePhone(body.phone),
+    body.secondary_phone ? normalizePhone(body.secondary_phone) : '',
+    body.address.trim(),
     body.client_type || 'both',
     body.budget_min ? Number(body.budget_min) : null,
     body.budget_max ? Number(body.budget_max) : null,
@@ -96,8 +97,8 @@ router.put('/:id', requireAuth, (req, res) => {
   if (!existing) return res.status(404).json({ error: 'العميل غير موجود' });
 
   const body = req.body || {};
-  const errors = validateClientPayload(body);
-  if (errors.length > 0) return res.status(400).json({ error: errors[0], errors });
+  const { errors, fieldErrors } = validateClientPayloadWithDetails(body);
+  if (errors.length > 0) return res.status(400).json({ error: errors[0], errors, fieldErrors });
 
   db.prepare(`
     UPDATE clients SET
@@ -108,9 +109,9 @@ router.put('/:id', requireAuth, (req, res) => {
   `).run(
     body.full_name.trim(),
     body.civil_id || '',
-    body.phone.trim(),
-    body.secondary_phone || '',
-    body.address || '',
+    normalizePhone(body.phone),
+    body.secondary_phone ? normalizePhone(body.secondary_phone) : '',
+    body.address.trim(),
     body.client_type || 'both',
     body.budget_min ? Number(body.budget_min) : null,
     body.budget_max ? Number(body.budget_max) : null,
@@ -177,8 +178,9 @@ router.get('/requests/all', requireAuth, (req, res) => {
 
 router.post('/requests', requireAuth, (req, res) => {
   const body = req.body || {};
-  if (!body.client_id || !body.operation_type || !body.property_type) {
-    return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
+  const { errors, fieldErrors } = validateClientRequestPayloadWithDetails(body);
+  if (errors.length > 0) {
+    return res.status(400).json({ error: errors[0], errors, fieldErrors });
   }
 
   const existingReq = db.prepare('SELECT id FROM client_requests WHERE client_id = ?').get(Number(body.client_id));
@@ -223,8 +225,9 @@ router.put('/requests/:id', requireAuth, (req, res) => {
   if (!existing) return res.status(404).json({ error: 'الطلب غير موجود' });
 
   const body = req.body || {};
-  if (!body.client_id || !body.operation_type || !body.property_type) {
-    return res.status(400).json({ error: 'يرجى تحديد العميل ونوع العملية ونوع العقار' });
+  const { errors, fieldErrors } = validateClientRequestPayloadWithDetails(body);
+  if (errors.length > 0) {
+    return res.status(400).json({ error: errors[0], errors, fieldErrors });
   }
 
   const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];

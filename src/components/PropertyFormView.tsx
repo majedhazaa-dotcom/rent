@@ -15,7 +15,7 @@ import {
 } from '../../shared/constants.js';
 import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
-import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
+import { sanitizePhoneInput, sanitizeWholeAmountInput, validatePropertyFields } from '../../shared/validationRules.js';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -254,6 +254,47 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     return () => clearTimeout(timer);
   }, [governorate, area, block, plotNumber, propertyId]);
 
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
+  const [showValidation, setShowValidation] = useState(false);
+
+  const markTouched = (field: string) => {
+    setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+
+  const validationResult = useMemo(() => {
+    return validatePropertyFields(
+      {
+        operation_type: operationType,
+        property_type: propertyType,
+        governorate,
+        area,
+        block,
+        site_nature: siteNature,
+        area_sqm: areaSqm,
+        asking_price: askingPrice,
+        current_offer_price: currentOfferPrice,
+        paci_number: paciNumber,
+        source_type: sourceType,
+        owner_client_id: ownerClientId,
+        owner_name_override: ownerNameOverride,
+        owner_phone_override: ownerPhoneOverride,
+        cooperating_office_id: cooperatingOfficeId,
+        coop_broker_name: coopBrokerName,
+        coop_broker_phone: coopBrokerPhone,
+      },
+      { isDraft: false, skipOwnerValidation: ownerDetailsHidden }
+    );
+  }, [
+    operationType, propertyType, governorate, area, block, siteNature,
+    areaSqm, askingPrice, currentOfferPrice, paciNumber, sourceType,
+    ownerClientId, ownerNameOverride, ownerPhoneOverride, ownerDetailsHidden,
+    cooperatingOfficeId, coopBrokerName, coopBrokerPhone,
+  ]);
+
+  const isPropertyFormValid = validationResult.errors.length === 0;
+  const getFieldError = (field: string) =>
+    (showValidation || touchedFields[field]) ? validationResult.fieldErrors[field] : '';
+
   const isIncomeBuilding = INCOME_TYPES.includes(propertyType);
   const incomeMetrics = useMemo(() => {
     const monthly = incomeUnits.reduce(
@@ -313,6 +354,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const handleSave = async (saveAsDraft: boolean, addAnother = false) => {
     setError('');
     setSuccessMsg('');
+    setShowValidation(true);
+
+    if (validationResult.errors.length > 0) {
+      setError(validationResult.errors[0]);
+      return;
+    }
+
     if (duplicates.length > 0 && !confirmDuplicate) {
       setError('يوجد عقار مكرر بنفس العنوان الكويتي. يرجى تفعيل خيار تأكيد الإدخال رغم التكرار.');
       return;
@@ -617,34 +665,50 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           {/* Right: Address Fields + PACI Automated Number */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">المحافظة *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">المحافظة <span className="text-rose-600">*</span></label>
               <select
                 value={governorate}
-                onChange={(e) => handleGovernorateChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                onChange={(e) => { markTouched('governorate'); handleGovernorateChange(e.target.value); }}
+                className={`w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white ${
+                  getFieldError('governorate') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                }`}
               >
                 {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
+              {getFieldError('governorate') && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('governorate')}</p>
+              )}
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">المنطقة *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">المنطقة <span className="text-rose-600">*</span></label>
               <select
                 value={area}
-                onChange={(e) => setArea(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                onChange={(e) => { markTouched('area'); setArea(e.target.value); }}
+                className={`w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white ${
+                  getFieldError('area') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                }`}
               >
                 {areasForGov.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
+              {getFieldError('area') && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('area')}</p>
+              )}
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">القطعة *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">القطعة <span className="text-rose-600">*</span></label>
               <input
                 type="text"
                 value={block}
-                onChange={(e) => setBlock(e.target.value)}
+                onChange={(e) => { markTouched('block'); setBlock(e.target.value); }}
+                onBlur={() => markTouched('block')}
                 placeholder="مثال: 3"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                  getFieldError('block') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                }`}
               />
+              {getFieldError('block') && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('block')}</p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">الشارع</label>
@@ -804,8 +868,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       {/* Row: الموقع (Right) + بيانات الأرض (Left) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">الموقع</div>
+        <div className={`bg-white border rounded-2xl overflow-hidden shadow-sm ${
+          getFieldError('site_nature') ? 'border-rose-500 ring-1 ring-rose-300' : 'border-emerald-200'
+        }`}>
+          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center justify-between">
+            <span>الموقع <span className="text-rose-300">*</span></span>
+          </div>
           <div className="p-4 space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {LOCATION_OPTIONS.map((sn) => {
@@ -814,7 +882,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <button
                     key={sn}
                     type="button"
-                    onClick={() => setSiteNature(sn)}
+                    onClick={() => { markTouched('site_nature'); setSiteNature(sn); }}
                     className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition ${
                       active
                         ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
@@ -829,6 +897,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 );
               })}
             </div>
+            {getFieldError('site_nature') && (
+              <p className="text-[11px] font-bold text-rose-600">{getFieldError('site_nature')}</p>
+            )}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">تفاصيل الموقع</label>
               <input
@@ -1207,46 +1278,89 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 بيانات المالك محجوبة للمدير فقط
               </div>
             ) : sourceType === 'direct_owner' ? (
-              <div className="space-y-2">
-                <input
-                  minLength={2}
-                  placeholder="اسم المالك / صاحب العقار (حرفين على الأقل)"
-                  value={ownerNameOverride}
-                  onChange={(e) => setOwnerNameOverride(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
-                />
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="\d{8}"
-                  maxLength={8}
-                  title="رقم الهاتف يجب أن يكون 8 أرقام فقط"
-                  placeholder="رقم الهاتف (8 أرقام)"
-                  value={ownerPhoneOverride}
-                  onChange={(e) => setOwnerPhoneOverride(sanitizePhoneInput(e.target.value))}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
-                />
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    اسم المالك / صاحب العقار <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    required
+                    placeholder="الاسم الثنائي للمالك (مثال: محمد العتيبي)"
+                    value={ownerNameOverride}
+                    onChange={(e) => { markTouched('owner_name'); setOwnerNameOverride(e.target.value); }}
+                    onBlur={() => markTouched('owner_name')}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border ${
+                      getFieldError('owner_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getFieldError('owner_name') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('owner_name')}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    رقم هاتف المالك <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    maxLength={16}
+                    placeholder="8 أرقام كويتية (5/6/9/2...) أو صيغة دولية"
+                    value={ownerPhoneOverride}
+                    onChange={(e) => { markTouched('owner_phone'); setOwnerPhoneOverride(sanitizePhoneInput(e.target.value)); }}
+                    onBlur={() => markTouched('owner_phone')}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-right ${
+                      getFieldError('owner_phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getFieldError('owner_phone') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('owner_phone')}</p>
+                  )}
+                </div>
               </div>
             ) : (
-              <div className="space-y-2">
-                <input
-                  minLength={2}
-                  placeholder="اسم المكتب المتعاون / الوسيط (يُحفظ تلقائياً)"
-                  value={coopBrokerName}
-                  onChange={(e) => setCoopBrokerName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
-                />
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="\d{8}"
-                  maxLength={8}
-                  title="رقم الهاتف يجب أن يكون 8 أرقام فقط"
-                  placeholder="رقم الهاتف (8 أرقام)"
-                  value={coopBrokerPhone}
-                  onChange={(e) => setCoopBrokerPhone(sanitizePhoneInput(e.target.value))}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
-                />
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    اسم المكتب المتعاون / الوسيط <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    minLength={2}
+                    placeholder="اسم المكتب المتعاون / الوسيط (يُحفظ تلقائياً)"
+                    value={coopBrokerName}
+                    onChange={(e) => { markTouched('coop_broker_name'); setCoopBrokerName(e.target.value); }}
+                    onBlur={() => markTouched('coop_broker_name')}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border ${
+                      getFieldError('coop_broker_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getFieldError('coop_broker_name') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('coop_broker_name')}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    رقم هاتف المكتب / الوسيط <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    maxLength={16}
+                    placeholder="8 أرقام كويتية (5/6/9/2...) أو صيغة دولية"
+                    value={coopBrokerPhone}
+                    onChange={(e) => { markTouched('coop_broker_phone'); setCoopBrokerPhone(sanitizePhoneInput(e.target.value)); }}
+                    onBlur={() => markTouched('coop_broker_phone')}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-right ${
+                      getFieldError('coop_broker_phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getFieldError('coop_broker_phone') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('coop_broker_phone')}</p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1263,31 +1377,45 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
+      {!isPropertyFormValid && (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+          <div>
+            <div>لا يمكن حفظ العقار قبل استكمال الحقول الإلزامية (*) بشكل صحيح:</div>
+            <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px]">
+              {validationResult.errors.map((errMsg, idx) => (
+                <li key={idx}>{errMsg}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {/* Bottom 5-Button Action Bar matching Mockup */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || !isPropertyFormValid}
           onClick={() => handleSave(false, true)}
-          className="bg-lime-200 hover:bg-lime-300 text-emerald-950 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-lime-400 cursor-pointer"
+          className="bg-lime-200 hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-950 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-lime-400 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           حفظ وإضافة عقار آخر
         </button>
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || !isPropertyFormValid}
           onClick={() => handleSave(false, false)}
-          className="bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+          className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
         >
           <Save className="w-4 h-4" />
           {saving ? 'جاري الحفظ...' : 'حفظ العقار'}
         </button>
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || !isPropertyFormValid}
           onClick={() => handleSave(true, false)}
-          className="bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+          className="bg-slate-200 hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <FileText className="w-4 h-4" />
           مسودة

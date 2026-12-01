@@ -1,8 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
-import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
+import {
+  sanitizePhoneInput,
+  sanitizeWholeAmountInput,
+  validateClientFields,
+  validateClientRequestFields,
+} from '../../shared/validationRules.js';
 
 export const ClientsAndMatchingView: React.FC<{
   onOpenProperty: (id: number) => void;
@@ -21,6 +26,9 @@ export const ClientsAndMatchingView: React.FC<{
   const [cType, setCType] = useState('buyer');
   const [cBudgetMin, setCBudgetMin] = useState('');
   const [cBudgetMax, setCBudgetMax] = useState('');
+  const [cTouched, setCTouched] = useState<Record<string, boolean>>({});
+  const [cShowErrors, setCShowErrors] = useState(false);
+  const [cSubmitError, setCSubmitError] = useState('');
 
   // New Comm Log
   const [commSummary, setCommSummary] = useState('');
@@ -72,8 +80,27 @@ export const ClientsAndMatchingView: React.FC<{
     setShowNewClient(true);
   };
 
+  const clientValidation = useMemo(() => {
+    return validateClientFields({
+      full_name: cName,
+      phone: cPhone,
+      address: cAddress,
+      budget_min: cBudgetMin,
+      budget_max: cBudgetMax,
+    });
+  }, [cName, cPhone, cAddress, cBudgetMin, cBudgetMax]);
+  const isClientFormValid = clientValidation.errors.length === 0;
+  const getClientFieldError = (field: string) =>
+    (cShowErrors || cTouched[field]) ? clientValidation.fieldErrors[field] : '';
+
   const handleSaveClient = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCShowErrors(true);
+    setCSubmitError('');
+    if (!isClientFormValid) {
+      setCSubmitError(clientValidation.errors[0]);
+      return;
+    }
     const payload = {
       full_name: cName,
       phone: cPhone,
@@ -82,15 +109,21 @@ export const ClientsAndMatchingView: React.FC<{
       budget_min: cBudgetMin ? Number(cBudgetMin) : null,
       budget_max: cBudgetMax ? Number(cBudgetMax) : null,
     };
-    if (editingClientId) {
-      await apiFetch(`/api/clients/${editingClientId}`, { method: 'PUT', body: JSON.stringify(payload) });
-    } else {
-      await apiFetch('/api/clients', { method: 'POST', body: JSON.stringify(payload) });
+    try {
+      if (editingClientId) {
+        await apiFetch(`/api/clients/${editingClientId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      } else {
+        await apiFetch('/api/clients', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      setEditingClientId(null);
+      setCName(''); setCPhone(''); setCAddress(''); setCBudgetMin(''); setCBudgetMax('');
+      setCTouched({});
+      setCShowErrors(false);
+      setShowNewClient(false);
+      loadAll();
+    } catch (err: any) {
+      setCSubmitError(err.message || 'تعذر حفظ بيانات العميل');
     }
-    setEditingClientId(null);
-    setCName(''); setCPhone(''); setCAddress(''); setCBudgetMin(''); setCBudgetMax('');
-    setShowNewClient(false);
-    loadAll();
   };
 
   const handleDeleteClient = async (id: number, name: string, e: React.MouseEvent) => {
@@ -158,8 +191,40 @@ export const ClientsAndMatchingView: React.FC<{
     setShowNewReq(true);
   };
 
+  const [rTouched, setRTouched] = useState<Record<string, boolean>>({});
+  const [rShowErrors, setRShowErrors] = useState(false);
+  const [rSubmitError, setRSubmitError] = useState('');
+
+  const selectedRequestClient = useMemo(
+    () => clients.find((c) => Number(c.id) === Number(rClientId)) || null,
+    [clients, rClientId]
+  );
+
+  const requestValidation = useMemo(() => {
+    return validateClientRequestFields(
+      {
+        client_id: rClientId,
+        operation_type: rOpType,
+        property_type: rPropType,
+        preferred_areas: rAreas,
+        budget_min: rBudgetMin,
+        budget_max: rBudgetMax,
+      },
+      selectedRequestClient
+    );
+  }, [rClientId, rOpType, rPropType, rAreas, rBudgetMin, rBudgetMax, selectedRequestClient]);
+  const isRequestFormValid = requestValidation.errors.length === 0;
+  const getReqFieldError = (field: string) =>
+    (rShowErrors || rTouched[field]) ? requestValidation.fieldErrors[field] : '';
+
   const handleSaveRequest = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRShowErrors(true);
+    setRSubmitError('');
+    if (!isRequestFormValid) {
+      setRSubmitError(requestValidation.errors[0]);
+      return;
+    }
     const govsSet = new Set<string>();
     if (rAreas.length > 0) {
       for (const a of rAreas) {
@@ -182,25 +247,31 @@ export const ClientsAndMatchingView: React.FC<{
       status: rStatus,
     };
 
-    if (editingReqId) {
-      await apiFetch(`/api/clients/requests/${editingReqId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
-    } else {
-      await apiFetch('/api/clients/requests', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-    }
+    try {
+      if (editingReqId) {
+        await apiFetch(`/api/clients/requests/${editingReqId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch('/api/clients/requests', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
 
-    setEditingReqId(null);
-    setRAreas([]);
-    setRBudgetMin('');
-    setRBudgetMax('');
-    setRMinArea('');
-    setShowNewReq(false);
-    loadAll();
+      setEditingReqId(null);
+      setRAreas([]);
+      setRBudgetMin('');
+      setRBudgetMax('');
+      setRMinArea('');
+      setRTouched({});
+      setRShowErrors(false);
+      setShowNewReq(false);
+      loadAll();
+    } catch (err: any) {
+      setRSubmitError(err.message || 'تعذر حفظ الطلب وتشغيل المطابقة');
+    }
   };
 
   return (
@@ -247,7 +318,7 @@ export const ClientsAndMatchingView: React.FC<{
             </div>
 
             {showNewClient && (
-              <form onSubmit={handleSaveClient} className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <form onSubmit={handleSaveClient} noValidate className="bg-white border border-emerald-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-3 flex items-center justify-between border-b border-emerald-100 pb-2">
                   <span className="font-extrabold text-xs text-emerald-950">
                     {editingClientId ? `تعديل بيانات العميل #${editingClientId}` : 'إضافة عميل جديد'}
@@ -256,9 +327,63 @@ export const ClientsAndMatchingView: React.FC<{
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <input required minLength={2} placeholder="الاسم الكامل (حرفين على الأقل) *" value={cName} onChange={(e) => setCName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-                <input required type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} title="رقم الهاتف يجب أن يكون 8 أرقام فقط" placeholder="رقم الهاتف (8 أرقام) *" value={cPhone} onChange={(e) => setCPhone(sanitizePhoneInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-                <input placeholder="العنوان" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                {cSubmitError && (
+                  <div className="sm:col-span-3 bg-rose-50 border border-rose-300 text-rose-700 px-3 py-2 rounded-xl text-xs font-bold">
+                    {cSubmitError}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم العميل كاملاً <span className="text-rose-600">*</span></label>
+                  <input
+                    required
+                    placeholder="الاسم الثنائي كاملاً (مثال: أحمد العلي)"
+                    value={cName}
+                    onChange={(e) => { setCTouched((p) => ({ ...p, full_name: true })); setCName(e.target.value); }}
+                    onBlur={() => setCTouched((p) => ({ ...p, full_name: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                      getClientFieldError('full_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getClientFieldError('full_name') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getClientFieldError('full_name')}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الهاتف <span className="text-rose-600">*</span></label>
+                  <input
+                    required
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    maxLength={16}
+                    placeholder="8 أرقام كويتية (5/6/9/2) أو دولي"
+                    value={cPhone}
+                    onChange={(e) => { setCTouched((p) => ({ ...p, phone: true })); setCPhone(sanitizePhoneInput(e.target.value)); }}
+                    onBlur={() => setCTouched((p) => ({ ...p, phone: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs text-right ${
+                      getClientFieldError('phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getClientFieldError('phone') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getClientFieldError('phone')}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">عنوان العميل كاملاً <span className="text-rose-600">*</span></label>
+                  <input
+                    required
+                    placeholder="المحافظة / المنطقة والتفاصيل السكنية"
+                    value={cAddress}
+                    onChange={(e) => { setCTouched((p) => ({ ...p, address: true })); setCAddress(e.target.value); }}
+                    onBlur={() => setCTouched((p) => ({ ...p, address: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                      getClientFieldError('address') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getClientFieldError('address') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getClientFieldError('address')}</p>
+                  )}
+                </div>
                 <select value={cType} onChange={(e) => setCType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
                   <option value="buyer">مشتري</option>
                   <option value="owner">مالك</option>
@@ -270,8 +395,15 @@ export const ClientsAndMatchingView: React.FC<{
                   <input type="text" inputMode="numeric" placeholder="أقل ميزانية (د.ك بدون أفلاس)" value={cBudgetMin} onChange={(e) => setCBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                   <input type="text" inputMode="numeric" placeholder="الحد الأعلى للميزانية (د.ك بدون أفلاس)" value={cBudgetMax} onChange={(e) => setCBudgetMax(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
+                {getClientFieldError('budget_max') && (
+                  <p className="sm:col-span-3 text-[11px] font-bold text-rose-600">{getClientFieldError('budget_max')}</p>
+                )}
                 <div className="sm:col-span-3 flex gap-2">
-                  <button type="submit" className="flex-1 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
+                  <button
+                    type="submit"
+                    disabled={!isClientFormValid}
+                    className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
                     {editingClientId ? 'حفظ تعديلات العميل' : 'حفظ ملف العميل'}
                   </button>
                   <button type="button" onClick={() => { setShowNewClient(false); setEditingClientId(null); }} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer">
@@ -401,7 +533,7 @@ export const ClientsAndMatchingView: React.FC<{
           </div>
 
           {showNewReq && (
-            <form onSubmit={handleSaveRequest} className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-4">
+            <form onSubmit={handleSaveRequest} noValidate className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-4">
               <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
                 <span className="font-extrabold text-sm text-emerald-950">
                   {editingReqId ? `تعديل الطلب رقم #${editingReqId}` : 'تسجيل طلب عميل جديد'}
@@ -410,15 +542,29 @@ export const ClientsAndMatchingView: React.FC<{
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              {rSubmitError && (
+                <div className="bg-rose-50 border border-rose-300 text-rose-700 px-3 py-2 rounded-xl text-xs font-bold">
+                  {rSubmitError}
+                </div>
+              )}
+              {(requestValidation.fieldErrors.client_name || requestValidation.fieldErrors.client_phone || requestValidation.fieldErrors.client_address) && (
+                <div className="bg-rose-50 border border-rose-300 text-rose-800 px-3 py-2 rounded-xl text-xs font-bold space-y-0.5">
+                  {requestValidation.fieldErrors.client_name && <div>• {requestValidation.fieldErrors.client_name}</div>}
+                  {requestValidation.fieldErrors.client_phone && <div>• {requestValidation.fieldErrors.client_phone}</div>}
+                  {requestValidation.fieldErrors.client_address && <div>• {requestValidation.fieldErrors.client_address}</div>}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) *</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) <span className="text-rose-600">*</span></label>
                   <select
                     required
                     disabled={Boolean(editingReqId)}
                     value={rClientId}
-                    onChange={(e) => setRClientId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white disabled:bg-slate-100"
+                    onChange={(e) => { setRTouched((p) => ({ ...p, client_id: true })); setRClientId(e.target.value); }}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs bg-white disabled:bg-slate-100 ${
+                      getReqFieldError('client_id') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
                   >
                     {editingReqId ? (
                       clients
@@ -468,11 +614,13 @@ export const ClientsAndMatchingView: React.FC<{
               </div>
 
               {/* Up to 10 Preferred Areas */}
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+              <div className={`bg-emerald-50/70 border rounded-xl p-3 space-y-2.5 ${
+                getReqFieldError('preferred_areas') ? 'border-rose-500 ring-1 ring-rose-300' : 'border-emerald-200'
+              }`}>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-emerald-700" />
-                    المناطق المرغوبة للبحث (بحد أقصى 10 مناطق)
+                    المناطق المرغوبة للبحث (بحد أقصى 10 مناطق) <span className="text-rose-600">*</span>
                   </span>
                   <span className="text-[11px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
                     {rAreas.length} / 10 مناطق
@@ -539,21 +687,37 @@ export const ClientsAndMatchingView: React.FC<{
                   <input type="text" inputMode="numeric" placeholder="مثال: 300000" value={rBudgetMin} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس) *</label>
+                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس) <span className="text-rose-600">*</span></label>
                   <input
                     required
                     type="text"
                     inputMode="numeric"
                     placeholder="مثال: 550000"
                     value={rBudgetMax}
-                    onChange={(e) => setRBudgetMax(sanitizeWholeAmountInput(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border-2 border-emerald-400 bg-emerald-50/40 text-xs font-extrabold text-emerald-950"
+                    onChange={(e) => { setRTouched((p) => ({ ...p, budget_max: true })); setRBudgetMax(sanitizeWholeAmountInput(e.target.value)); }}
+                    onBlur={() => setRTouched((p) => ({ ...p, budget_max: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border-2 text-xs font-extrabold text-emerald-950 ${
+                      getReqFieldError('budget_max') ? 'border-rose-500 bg-rose-50/40' : 'border-emerald-400 bg-emerald-50/40'
+                    }`}
                   />
+                  {getReqFieldError('budget_max') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getReqFieldError('budget_max')}</p>
+                  )}
                 </div>
               </div>
 
+              {!isRequestFormValid && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-xl text-[11px] font-bold">
+                  لتفعيل «تشغيل المطابقة الذكية»: {requestValidation.errors[0]}
+                </div>
+              )}
+
               <div className="flex gap-2">
-                <button type="submit" className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer">
+                <button
+                  type="submit"
+                  disabled={!isRequestFormValid}
+                  className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+                >
                   {editingReqId ? 'حفظ تعديلات الطلب وإعادة المطابقة' : 'حفظ الطلب وتشغيل المطابقة الذكية'}
                 </button>
                 {editingReqId && (

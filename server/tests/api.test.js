@@ -7,7 +7,12 @@ import {
   calculateIncomeMetrics,
   generateWhatsappMessage,
 } from '../utils/propertyHelpers.js';
-import { findDuplicateProperties, validatePropertyPayload, validateClientPayload } from '../utils/validation.js';
+import {
+  findDuplicateProperties,
+  validatePropertyPayload,
+  validateClientPayload,
+  validateClientRequestPayload,
+} from '../utils/validation.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
 import { maskPropertyOwner } from '../middleware/auth.js';
 
@@ -21,9 +26,9 @@ if (!fixtureProp) {
   db.prepare(`
     INSERT INTO properties (
       property_code, is_draft, operation_type, property_type,
-      governorate, area, block, street, avenue, plot_number,
+      governorate, area, block, street, avenue, plot_number, site_nature,
       area_sqm, asking_price, hide_owner_from_staff, owner_phone_override, created_by, followup_status
-    ) VALUES ('V-TEST-01', 0, 'sale', 'villa', 'العاصمة', 'السرة', '99', '1', '', '999', 500, 580000, 1, '99554433', ?, 'available')
+    ) VALUES ('V-TEST-01', 0, 'sale', 'villa', 'العاصمة', 'السرة', '99', '1', '', '999', 'بطن وظهر', 500, 580000, 1, '99554433', ?, 'available')
   `).run(admin.id);
   fixtureProp = db.prepare(`SELECT * FROM properties WHERE property_code = 'V-TEST-01'`).get();
 }
@@ -100,13 +105,68 @@ test('WhatsApp message omits confidential owner contact details', () => {
   assert.ok(!msg.includes('99554433'));
 });
 
-test('Phone must be 8 digits, names >= 2 chars, and amounts whole KWD without fils', () => {
-  const badPhone = validateClientPayload({ full_name: 'علي', phone: '1234567' });
-  assert.ok(badPhone.length > 0);
-  const badName = validateClientPayload({ full_name: 'ع', phone: '99887766' });
-  assert.ok(badName.length > 0);
-  const badFils = validateClientPayload({ full_name: 'علي', phone: '99887766', budget_max: 500000.25 });
+test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full address, and property location', () => {
+  // Client validation: rejects single-word name, fake/short phone, missing address, fils
+  const singleWordName = validateClientPayload({ full_name: 'علي', phone: '99887766', address: 'العاصمة - السرة ق3' });
+  assert.ok(singleWordName.length > 0);
+
+  const nameWithDigits = validateClientPayload({ full_name: 'علي 123', phone: '99887766', address: 'العاصمة - السرة ق3' });
+  assert.ok(nameWithDigits.length > 0);
+
+  const shortPhone = validateClientPayload({ full_name: 'علي الأحمد', phone: '1234567', address: 'العاصمة - السرة ق3' });
+  assert.ok(shortPhone.length > 0);
+
+  const fakePhone = validateClientPayload({ full_name: 'علي الأحمد', phone: '12345678', address: 'العاصمة - السرة ق3' });
+  assert.ok(fakePhone.length > 0);
+
+  const missingAddress = validateClientPayload({ full_name: 'علي الأحمد', phone: '99887766', address: 'السرة' });
+  assert.ok(missingAddress.length > 0);
+
+  const badFils = validateClientPayload({ full_name: 'علي الأحمد', phone: '99887766', address: 'العاصمة - السرة ق3', budget_max: 500000.25 });
   assert.ok(badFils.length > 0);
-  const validClient = validateClientPayload({ full_name: 'علي', phone: '99887766', budget_max: 500000 });
+
+  const validClient = validateClientPayload({ full_name: 'علي الأحمد', phone: '99887766', address: 'العاصمة - السرة ق3', budget_max: 500000 });
   assert.equal(validClient.length, 0);
+
+  // Property validation: requires two-word owner name, valid phone, block, and site_nature
+  const invalidProp = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'villa',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    site_nature: 'شارع واحد',
+    owner_name_override: 'محمد',
+    owner_phone_override: '00000000',
+  });
+  assert.ok(invalidProp.length >= 2);
+
+  const validProp = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'villa',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    site_nature: 'شارع واحد',
+    owner_name_override: 'محمد العتيبي',
+    owner_phone_override: '+965 99887766',
+  });
+  assert.equal(validProp.length, 0);
+
+  // Client Request validation: requires preferred_areas and budget_max > 0
+  const seedClient = db.prepare('SELECT id FROM clients LIMIT 1').get();
+  const badReq = validateClientRequestPayload({
+    client_id: seedClient.id,
+    operation_type: 'buy',
+    property_type: 'villa',
+    preferred_areas: [],
+    budget_max: 0,
+  });
+  assert.ok(badReq.length >= 2);
+});
+
+test('Database triggers enforce NOT NULL / CHECK constraints against direct SQL bypass', () => {
+  assert.throws(() => {
+    db.prepare(`INSERT INTO clients (full_name, phone, address) VALUES ('علي', '99887766', 'العاصمة - السرة ق3')`).run();
+  }, /DB_VALIDATION/);
 });
