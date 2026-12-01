@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2,
-  Link2, CheckCircle2, XCircle, Copy, Check, Clock
+  Link2, CheckCircle2, XCircle, Copy, Check, Clock, Image as ImageIcon
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { ShareBundleModal } from './ShareBundleModal';
+import { BrochureGeneratorModal } from './BrochureGeneratorModal';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import {
   sanitizePhoneInput,
@@ -26,6 +27,7 @@ export const ClientsAndMatchingView: React.FC<{
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
   const [selectedMatches, setSelectedMatches] = useState<Record<number, number[]>>({});
   const [shareTarget, setShareTarget] = useState<{ propertyIds: number[]; clientId?: number; clientName?: string; clientPhone?: string } | null>(null);
+  const [brochureMatchProp, setBrochureMatchProp] = useState<any | null>(null);
   const [copiedOfferToken, setCopiedOfferToken] = useState<string | null>(null);
 
   // New / Edit Client Form (without Civil ID)
@@ -966,6 +968,17 @@ export const ClientsAndMatchingView: React.FC<{
                               <button
                                 type="button"
                                 onClick={async () => {
+                                  const full = await apiFetch(`/api/properties/${m.id}`);
+                                  setBrochureMatchProp(full);
+                                }}
+                                className="bg-[#D4B48E]/30 hover:bg-[#D4B48E]/50 text-slate-900 text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-1 cursor-pointer"
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                بروشور
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
                                   await apiFetch('/api/reports/appointments', {
                                     method: 'POST',
                                     body: JSON.stringify({
@@ -1158,6 +1171,14 @@ export const ClientsAndMatchingView: React.FC<{
             setSelectedMatches({});
             loadAll();
           }}
+        />
+      )}
+
+      {brochureMatchProp && (
+        <BrochureGeneratorModal
+          property={brochureMatchProp}
+          user={null}
+          onClose={() => setBrochureMatchProp(null)}
         />
       )}
     </div>
