@@ -16,11 +16,13 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   companySettings = {},
   onClose,
 }) => {
-  const isAdmin = user?.role === 'admin';
+  const jobRole = user?.job_role || (user?.role === 'admin' ? 'super_admin' : 'agent');
+  const canInternalPrint = jobRole === 'super_admin' || jobRole === 'sales_manager';
   const [showExactLocation, setShowExactLocation] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
 
-  const revealExact = isAdmin && showExactLocation;
+  const revealExact = canInternalPrint && showExactLocation;
+  const watermarkText = `[${user?.full_name || 'مستخدم'} - ${new Date().toLocaleDateString('ar-KW')} - ${new Date().toLocaleTimeString('ar-KW', { hour: '2-digit', minute: '2-digit' })}]`;
 
   const opLabel = OPERATION_TYPES.find((o) => o.value === property.operation_type)?.label || 'بيع';
   const opHeaderMap: Record<string, string> = {
@@ -139,7 +141,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               <ExternalLink className="w-3.5 h-3.5" />
               فتح واتساب مباشرة
             </button>
-            {isAdmin && (
+            {canInternalPrint && (
               <button
                 onClick={() => setShowExactLocation(!showExactLocation)}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
@@ -258,7 +260,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               <div className="border-t border-slate-200 pt-2.5 flex flex-col items-center justify-center gap-1">
                 <div className="text-xs font-extrabold text-[#6b708f] tracking-wider">VILLA</div>
                 <div className="text-[10px] text-slate-400">Real Estate Co.</div>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D4B48E]" />
+                <div className="text-[9px] text-slate-300 font-mono">{watermarkText}</div>
               </div>
             </div>
           </div>
@@ -318,7 +320,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               <div className="border-t border-slate-200 pt-2.5 flex flex-col items-center justify-center gap-1">
                 <div className="text-xs font-extrabold text-[#6b708f] tracking-wider">VILLA</div>
                 <div className="text-[10px] text-slate-400">Real Estate Co.</div>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D4B48E]" />
+                <div className="text-[9px] text-slate-300 font-mono">{watermarkText}</div>
               </div>
             </div>
           </div>

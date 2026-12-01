@@ -40,19 +40,28 @@ export function seedDatabase() {
 
   // Check if users already exist
   const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
-  if (userCount > 0) return;
+  if (userCount > 0) {
+    // Ensure demo manager & coordinator exist for quick role switching
+    const empHash = bcrypt.hashSync('123456', 10);
+    db.prepare(`UPDATE users SET job_role = 'super_admin' WHERE username = 'admin'`).run();
+    db.prepare(`INSERT OR IGNORE INTO users (username, password_hash, full_name, role, job_role, phone, can_view_owner_details, is_active) VALUES ('manager', ?, 'فهد السالم (مدير المبيعات)', 'employee', 'sales_manager', '99223344', 1, 1)`).run(empHash);
+    db.prepare(`INSERT OR IGNORE INTO users (username, password_hash, full_name, role, job_role, phone, can_view_owner_details, is_active) VALUES ('coord', ?, 'نورة العجمي (سكرتارية)', 'employee', 'coordinator', '99334455', 0, 1)`).run(empHash);
+    return;
+  }
 
   const adminHash = bcrypt.hashSync('admin123', 10);
   const empHash = bcrypt.hashSync('123456', 10);
 
   const insertUser = db.prepare(`
-    INSERT INTO users (username, password_hash, full_name, role, phone, can_view_owner_details, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
+    INSERT INTO users (username, password_hash, full_name, role, job_role, phone, can_view_owner_details, is_active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
-  const adminId = insertUser.run('admin', adminHash, 'علي (المدير العام)', 'admin', '99001122', 1).lastInsertRowid;
-  const emp1Id = insertUser.run('khaled', empHash, 'خالد العتيبي', 'employee', '99112233', 0).lastInsertRowid;
-  const emp2Id = insertUser.run('sara', empHash, 'سارة المطيري', 'employee', '99445566', 0).lastInsertRowid;
+  const adminId = insertUser.run('admin', adminHash, 'علي (المدير العام)', 'admin', 'super_admin', '99001122', 1).lastInsertRowid;
+  const emp1Id = insertUser.run('khaled', empHash, 'خالد العتيبي', 'employee', 'agent', '99112233', 0).lastInsertRowid;
+  const emp2Id = insertUser.run('sara', empHash, 'سارة المطيري', 'employee', 'agent', '99445566', 0).lastInsertRowid;
+  insertUser.run('manager', empHash, 'فهد السالم (مدير المبيعات)', 'employee', 'sales_manager', '99223344', 1);
+  insertUser.run('coord', empHash, 'نورة العجمي (سكرتارية)', 'employee', 'coordinator', '99334455', 0);
 
   // Cooperating offices
   const insertOffice = db.prepare(`

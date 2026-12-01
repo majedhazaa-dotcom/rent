@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireManagerOrAdmin } from '../middleware/auth.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 
 const router = express.Router();
@@ -150,6 +150,14 @@ router.patch('/appointments/:id', requireAuth, (req, res) => {
   }
   db.prepare('UPDATE appointments SET status = ? WHERE id = ?').run(status, Number(req.params.id));
   res.json({ message: 'تم تحديث حالة الموعد' });
+});
+
+router.patch('/appointments/:id/approve', requireAuth, requireManagerOrAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare(`
+    UPDATE appointments SET approval_status = 'approved', approved_until = datetime('now', '+24 hours') WHERE id = ?
+  `).run(id);
+  res.json({ message: 'تمت الموافقة على المعاينة ومنح المسوق صلاحية الموقع الدقيق لمدة 24 ساعة' });
 });
 
 // System Settings (Admin editable, separated from hardcoded rules)

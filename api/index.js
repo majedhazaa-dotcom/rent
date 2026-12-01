@@ -62,25 +62,37 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function normalizeJobRole(user) {
+  if (!user) return 'agent';
+  const jr = user.job_role || user.role;
+  if (jr === 'admin' || jr === 'super_admin') return 'super_admin';
+  if (jr === 'sales_manager') return 'sales_manager';
+  if (jr === 'coordinator') return 'coordinator';
+  return 'agent';
+}
+
 function maskPropertyOwner(property, user) {
+  const jobRole = normalizeJobRole(user);
   const allowed =
-    user?.role === 'admin' ||
-    (property.created_by && property.created_by === user?.id && !property.hide_owner_from_staff) ||
+    jobRole === 'super_admin' ||
+    jobRole === 'sales_manager' ||
+    (jobRole === 'agent' && property.created_by && property.created_by === user?.id && !property.hide_owner_from_staff) ||
     Boolean(user?.can_view_owner_details);
-  if (allowed) return { ...property, owner_details_hidden: false };
+  if (allowed) return { ...property, owner_details_hidden: false, exact_location_hidden: false };
   return {
     ...property,
     owner_details_hidden: true,
-    owner_name: 'بيانات المالك محجوبة (للمدير فقط)',
-    owner_phone: 'محجوب',
-    owner_name_override: 'محجوب',
-    owner_phone_override: 'محجوب',
-    owner_client_phone: 'محجوب',
-    owner_client_name: 'بيانات المالك محجوبة',
-    block: 'محجوب',
-    street: 'محجوب',
-    avenue: 'محجوب',
-    plot_number: 'محجوب',
+    exact_location_hidden: true,
+    owner_name: null,
+    owner_phone: null,
+    owner_name_override: null,
+    owner_phone_override: null,
+    owner_client_phone: null,
+    owner_client_name: null,
+    block: null,
+    street: null,
+    avenue: null,
+    plot_number: null,
   };
 }
 

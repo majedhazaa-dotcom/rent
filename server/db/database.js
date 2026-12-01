@@ -290,6 +290,18 @@ export function initSchema() {
   if (!userCols.includes('default_commission_pct')) {
     db.exec(`ALTER TABLE users ADD COLUMN default_commission_pct REAL NOT NULL DEFAULT 50;`);
   }
+  if (!userCols.includes('job_role')) {
+    db.exec(`ALTER TABLE users ADD COLUMN job_role TEXT NOT NULL DEFAULT 'agent';`);
+    db.exec(`UPDATE users SET job_role = CASE WHEN role = 'admin' THEN 'super_admin' ELSE 'agent' END;`);
+  }
+
+  const apptCols = db.prepare(`PRAGMA table_info(appointments)`).all().map((c) => c.name);
+  if (!apptCols.includes('approval_status')) {
+    db.exec(`ALTER TABLE appointments ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'pending';`);
+  }
+  if (!apptCols.includes('approved_until')) {
+    db.exec(`ALTER TABLE appointments ADD COLUMN approved_until TEXT;`);
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS locations (

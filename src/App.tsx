@@ -149,24 +149,44 @@ export function App() {
             <div>
               <div className="text-xs font-extrabold text-white">{user.full_name}</div>
               <div className="text-[11px] text-emerald-300 mt-0.5">
-                {user.role === 'admin' ? 'صلاحية: المدير العام' : 'صلاحية: مسوق عقاري'}
+                {user.job_role === 'super_admin' || user.role === 'admin'
+                  ? 'الدور: المدير العام'
+                  : user.job_role === 'sales_manager'
+                  ? 'الدور: مدير المبيعات'
+                  : user.job_role === 'coordinator'
+                  ? 'الدور: سكرتارية / مدخل بيانات'
+                  : 'الدور: مسوق عقاري'}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                const target = user.role === 'admin'
-                  ? { username: 'khaled', password: '123456' }
-                  : { username: 'admin', password: 'admin123' };
-                const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify(target) });
-                setToken(res.token);
-                setUser(res.user);
-                setView('dashboard');
-              }}
-              className="w-full py-1.5 px-2 rounded-lg bg-amber-300/20 hover:bg-amber-300/30 border border-amber-300/40 text-amber-200 text-[10px] font-bold cursor-pointer"
-            >
-              تبديل سريع إلى: {user.role === 'admin' ? 'حساب مسوق (خالد)' : 'حساب المدير'}
-            </button>
+            <div className="grid grid-cols-2 gap-1">
+              {[
+                { label: 'مدير عام', username: 'admin', pass: 'admin123' },
+                { label: 'مدير مبيعات', username: 'manager', pass: '123456' },
+                { label: 'مسوق', username: 'khaled', pass: '123456' },
+                { label: 'سكرتارية', username: 'coord', pass: '123456' },
+              ].map((acc) => (
+                <button
+                  key={acc.username}
+                  type="button"
+                  onClick={async () => {
+                    const res = await apiFetch('/api/auth/login', {
+                      method: 'POST',
+                      body: JSON.stringify({ username: acc.username, password: acc.pass }),
+                    });
+                    setToken(res.token);
+                    setUser(res.user);
+                    setView('dashboard');
+                  }}
+                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold cursor-pointer border ${
+                    user.username === acc.username
+                      ? 'bg-amber-300 text-emerald-950 border-amber-300'
+                      : 'bg-emerald-950/60 hover:bg-emerald-800 text-emerald-100 border-emerald-700/60'
+                  }`}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
           </div>
           <button
             onClick={handleLogout}

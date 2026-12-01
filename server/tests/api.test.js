@@ -66,13 +66,14 @@ test('Validation rejects invalid operation or missing block on finalized propert
   assert.ok(errs.length > 0);
 });
 
-test('Owner details are masked for unauthorized employees and visible to Admin', () => {
-  const emp = { id: 2, role: 'employee', can_view_owner_details: 0 };
-  const admin = { id: 1, role: 'admin', can_view_owner_details: 1 };
+test('Owner details are masked (null) for unauthorized employees and visible to Admin', () => {
+  const emp = { id: 2, role: 'employee', job_role: 'agent', can_view_owner_details: 0 };
+  const admin = { id: 1, role: 'admin', job_role: 'super_admin', can_view_owner_details: 1 };
 
   const masked = maskPropertyOwner(fixtureProp, emp);
   assert.equal(masked.owner_details_hidden, true);
-  assert.equal(masked.owner_phone, 'محجوب');
+  assert.equal(masked.owner_phone, null);
+  assert.equal(masked.plot_number, null);
 
   const unmasked = maskPropertyOwner(fixtureProp, admin);
   assert.equal(unmasked.owner_details_hidden, false);

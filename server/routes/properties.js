@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
-import { requireAuth, maskPropertyOwner } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { validatePropertyPayload, findDuplicateProperties } from '../utils/validation.js';
 import {
   generateNextPropertyCode,
@@ -219,7 +219,9 @@ router.get('/:id', requireAuth, (req, res) => {
 
 router.post('/', requireAuth, (req, res) => {
   const body = req.body || {};
-  const isDraft = Boolean(body.is_draft);
+  const jobRole = normalizeJobRole(req.user);
+  // Coordinator entries are always saved as Draft (pending_review)
+  const isDraft = jobRole === 'coordinator' ? true : Boolean(body.is_draft);
 
   const errors = validatePropertyPayload(body, isDraft);
   if (errors.length > 0) {
@@ -368,6 +370,13 @@ router.post('/', requireAuth, (req, res) => {
     }
 
     db.exec('COMMIT');
+
+    if (body.asking_price !== undefined && Number(body.asking_price) !== Number(existing.asking_price)) {
+      logAudit(req.user.id, 'price_change', 'property', id, `تعديل السعر من ${existing.asking_price || 0} إلى ${body.asking_price || 0}`);
+    }
+    if (body.followup_status && body.followup_status !== existing.followup_status) {
+      logAudit(req.user.id, 'status_change', 'property', id, `تغيير الحالة من ${existing.followup_status} إلى ${body.followup_status}`);
+    }
   } catch (err) {
     db.exec('ROLLBACK');
     return res.status(400).json({ error: err.message || 'تعذر حفظ العقار' });
@@ -386,17 +395,36 @@ router.put('/:id', requireAuth, (req, res) => {
   const existing = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'العقار غير موجود' });
 
-  // Employees can only edit within their scope (their own properties or if admin)
-  if (req.user.role !== 'admin' && existing.created_by !== req.user.id) {
+  const jobRole = normalizeJobRole(req.user);
+  if (jobRole === 'coordinator') {
+    if (existing.created_by !== req.user.id || !existing.is_draft) {
+      return res.status(403).json({ error: 'صلاحية مدخل البيانات تقتصر على تعديل مسوداته فقط قبل الاعتماد' });
+    }
+  } else if (jobRole === 'agent' && existing.created_by !== req.user.id) {
     return res.status(403).json({ error: 'يمكنك تعديل العقارات التي قمت بإدخالها فقط' });
   }
 
   const body = req.body || {};
-  const isDraft = body.is_draft !== undefined ? Boolean(body.is_draft) : Boolean(existing.is_draft);
+  const isDraft = jobRole === 'coordinator'
+    ? true
+    : (body.is_draft !== undefined ? Boolean(body.is_draft) : Boolean(existing.is_draft));
 
-  // Code modification check: ONLY Admin can edit property_code
+  // Agent price cap (±10%) and status change guard
+  if (jobRole === 'agent') {
+    if (body.asking_price && existing.asking_price && Number(existing.asking_price) > 0) {
+      const diffPct = Math.abs(Number(body.asking_price) - Number(existing.asking_price)) / Number(existing.asking_price);
+      if (diffPct > 0.1001) {
+        return res.status(403).json({ error: 'يُسمح للمسوق بتعديل السعر بحد أقصى ±10% فقط؛ التعديل الأكبر يتطلب موافقة المدير' });
+      }
+    }
+    if (body.followup_status && ['sold', 'reserved', 'archived'].includes(body.followup_status) && body.followup_status !== existing.followup_status) {
+      return res.status(403).json({ error: 'تغيير حالة العقار إلى محجوز/مباع/مجمد متاح للمدير أو مشرف المبيعات فقط' });
+    }
+  }
+
+  // Code modification check: ONLY Super Admin can edit property_code
   if (body.property_code !== undefined && body.property_code !== existing.property_code && existing.property_code !== null) {
-    if (req.user.role !== 'admin') {
+    if (jobRole !== 'super_admin') {
       return res.status(403).json({ error: 'تعديل رمز العقار متاح للمدير العام فقط' });
     }
   }
@@ -562,6 +590,13 @@ router.put('/:id', requireAuth, (req, res) => {
     }
 
     db.exec('COMMIT');
+
+    if (body.asking_price !== undefined && Number(body.asking_price) !== Number(existing.asking_price)) {
+      logAudit(req.user.id, 'price_change', 'property', id, `تعديل السعر من ${existing.asking_price || 0} إلى ${body.asking_price || 0}`);
+    }
+    if (body.followup_status && body.followup_status !== existing.followup_status) {
+      logAudit(req.user.id, 'status_change', 'property', id, `تغيير الحالة من ${existing.followup_status} إلى ${body.followup_status}`);
+    }
   } catch (err) {
     db.exec('ROLLBACK');
     return res.status(400).json({ error: err.message || 'تعذر تحديث العقار' });
@@ -653,14 +688,12 @@ router.post('/:id/documents', requireAuth, uploadDocs.single('file'), (req, res)
   res.status(201).json({ id: info.lastInsertRowid, file_path: filePath, title });
 });
 
-router.delete('/:id', requireAuth, (req, res) => {
+router.delete('/:id', requireAuth, requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'العقار غير موجود' });
-  if (req.user.role !== 'admin' && existing.created_by !== req.user.id) {
-    return res.status(403).json({ error: 'لا تملك صلاحية حذف هذا العقار' });
-  }
   db.prepare('DELETE FROM properties WHERE id = ?').run(id);
+  logAudit(req.user.id, 'delete_property', 'property', id, `حذف العقار ${existing.property_code || id}`);
   res.json({ message: 'تم حذف العقار بنجاح' });
 });
 

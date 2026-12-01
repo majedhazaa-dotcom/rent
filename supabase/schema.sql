@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin', 'employee')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'employee', 'super_admin', 'sales_manager', 'agent', 'coordinator')),
+  job_role TEXT NOT NULL DEFAULT 'agent',
   phone TEXT DEFAULT '',
   default_commission_pct NUMERIC NOT NULL DEFAULT 50,
   can_view_owner_details BOOLEAN NOT NULL DEFAULT FALSE,
@@ -256,6 +257,8 @@ CREATE TABLE IF NOT EXISTS appointments (
   appointment_type TEXT NOT NULL CHECK (appointment_type IN ('viewing', 'followup', 'signing')),
   scheduled_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'cancelled')),
+  approval_status TEXT NOT NULL DEFAULT 'pending',
+  approved_until TIMESTAMPTZ,
   notes TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

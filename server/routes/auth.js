@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { db } from '../db/database.js';
-import { signToken, requireAuth, requireAdmin } from '../middleware/auth.js';
+import { signToken, requireAuth, requireAdmin, normalizeJobRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -27,6 +27,7 @@ router.post('/login', (req, res) => {
       username: user.username,
       full_name: user.full_name,
       role: user.role,
+      job_role: normalizeJobRole(user),
       phone: user.phone,
       can_view_owner_details: Boolean(user.can_view_owner_details),
     },
@@ -37,6 +38,7 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({
     user: {
       ...req.user,
+      job_role: normalizeJobRole(req.user),
       can_view_owner_details: Boolean(req.user.can_view_owner_details),
     },
   });
@@ -44,10 +46,11 @@ router.get('/me', requireAuth, (req, res) => {
 
 router.get('/users', requireAuth, (req, res) => {
   const users = db.prepare(
-    'SELECT id, username, full_name, role, phone, can_view_owner_details, is_active, created_at FROM users ORDER BY id ASC'
+    'SELECT id, username, full_name, role, job_role, phone, can_view_owner_details, is_active, created_at FROM users ORDER BY id ASC'
   ).all();
   res.json(users.map((u) => ({
     ...u,
+    job_role: normalizeJobRole(u),
     can_view_owner_details: Boolean(u.can_view_owner_details),
     is_active: Boolean(u.is_active),
   })));

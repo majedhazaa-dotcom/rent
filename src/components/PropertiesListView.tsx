@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
@@ -66,6 +66,31 @@ export const PropertiesListView: React.FC<{
     load();
   };
 
+  const jobRole = user?.job_role || (user?.role === 'admin' ? 'super_admin' : 'agent');
+  const isSuperAdmin = jobRole === 'super_admin';
+
+  const handleExportCsv = () => {
+    const headers = ['الكود', 'العملية', 'النوع', 'المحافظة', 'المنطقة', 'المساحة', 'السعر', 'الحالة'];
+    const rows = items.map((p) => [
+      p.property_code || 'مسودة',
+      p.operation_type,
+      p.property_type,
+      p.governorate,
+      p.area,
+      p.area_sqm || '',
+      p.asking_price || '',
+      p.followup_status,
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `villa-properties-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -73,13 +98,24 @@ export const PropertiesListView: React.FC<{
           <h1 className="text-xl font-extrabold text-emerald-950">سجل العقارات والمسودات</h1>
           <p className="text-xs text-slate-500">المسودات محفوظة بشكل منفصل ولا تصدر رمزاً أو تظهر في البحث والمطابقة</p>
         </div>
-        <button
-          onClick={onNewProperty}
-          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          إدخال عقار جديد
-        </button>
+        <div className="flex items-center gap-2">
+          {isSuperAdmin && (
+            <button
+              onClick={handleExportCsv}
+              className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              تصدير Excel
+            </button>
+          )}
+          <button
+            onClick={onNewProperty}
+            className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            إدخال عقار جديد
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -216,14 +252,16 @@ export const PropertiesListView: React.FC<{
                       <Edit3 className="w-3.5 h-3.5" />
                       تعديل
                     </button>
-                    <button
-                      onClick={() => handleDeleteProperty(p.id, p.property_code || 'مسودة')}
-                      className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      title="حذف العقار"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      حذف
-                    </button>
+                    {isSuperAdmin && (
+                      <button
+                        onClick={() => handleDeleteProperty(p.id, p.property_code || 'مسودة')}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        title="حذف العقار"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        حذف
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

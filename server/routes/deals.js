@@ -1,13 +1,17 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth, requireAdmin, logAudit } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireManagerOrAdmin, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { validateDealPayload } from '../utils/validation.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 
 const router = express.Router();
 
 router.get('/', requireAuth, (req, res) => {
-  const isAdmin = req.user.role === 'admin';
+  const jobRole = normalizeJobRole(req.user);
+  if (jobRole === 'coordinator') {
+    return res.status(403).json({ error: 'لا تملك صلاحية الاطلاع على الصفقات والعمولات' });
+  }
+  const canSeeAll = jobRole === 'super_admin' || jobRole === 'sales_manager';
   const rows = db.prepare(`
     SELECT d.*,
       p.property_code, p.governorate, p.area, p.property_type,
@@ -19,13 +23,14 @@ router.get('/', requireAuth, (req, res) => {
     JOIN clients c ON c.id = d.client_id
     LEFT JOIN cooperating_offices co ON co.id = d.cooperating_office_id
     JOIN users u ON u.id = d.employee_id
-    ${isAdmin ? '' : 'WHERE d.employee_id = ?'}
+    ${canSeeAll ? '' : 'WHERE d.employee_id = ?'}
     ORDER BY d.deal_date DESC, d.id DESC
-  `).all(...(isAdmin ? [] : [req.user.id]));
+  `).all(...(canSeeAll ? [] : [req.user.id]));
 
-  if (!isAdmin) {
+  if (!canSeeAll) {
     return res.json(rows.map((r) => ({
       ...r,
+      total_commission: null,
       office_share: null,
       cooperating_office_share: null,
     })));
