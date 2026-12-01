@@ -2,6 +2,7 @@ import { db } from '../db/database.js';
 import { FOLLOW_UP_STATUSES } from '../../shared/constants.js';
 import {
   isWholeKwdAmount,
+  normalizePhone,
   validatePropertyFields,
   validateClientFields,
   validateClientRequestFields,
@@ -34,33 +35,119 @@ export function validatePropertyPayload(body, isDraft = false, options = {}) {
 }
 
 /**
- * Detects duplicate properties matching (Governorate + Area + Block + Plot Number).
+ * Detects duplicate properties matching PACI Number OR (Area + Plot Number [+ Block]).
  */
-export function findDuplicateProperties({ governorate, area, block, plot_number, excludeId = null }) {
-  const cleanGov = String(governorate || '').trim();
+export function findDuplicateProperties({ governorate, area, block, plot_number, paci_number, excludeId = null }) {
   const cleanArea = String(area || '').trim();
   const cleanBlock = String(block || '').trim();
   const cleanPlot = String(plot_number || '').trim();
+  const cleanPaci = normalizePhone(paci_number || '');
 
-  if (!cleanGov || !cleanArea || !cleanBlock || !cleanPlot) {
+  const hasLocationKey = Boolean(cleanArea && cleanPlot);
+  const hasPaciKey = /^\d{8}$/.test(cleanPaci);
+
+  if (!hasLocationKey && !hasPaciKey) {
     return [];
   }
 
+  const orConditions = [];
+  const params = [];
+
+  if (hasPaciKey) {
+    orConditions.push(`(TRIM(p.paci_number) = ? AND TRIM(p.paci_number) != '')`);
+    params.push(cleanPaci);
+  }
+
+  if (hasLocationKey) {
+    orConditions.push(
+      `(TRIM(p.area) = ? AND TRIM(p.plot_number) = ? AND (? = '' OR TRIM(p.block) = '' OR TRIM(p.block) = ?))`
+    );
+    params.push(cleanArea, cleanPlot, cleanBlock, cleanBlock);
+  }
+
   const sql = `
-    SELECT id, property_code, is_draft, operation_type, property_type, governorate, area, block, plot_number, asking_price, followup_status
-    FROM properties
-    WHERE TRIM(governorate) = ?
-      AND TRIM(area) = ?
-      AND TRIM(block) = ?
-      AND TRIM(plot_number) = ?
-      ${excludeId ? 'AND id != ?' : ''}
+    SELECT p.id, p.property_code, p.is_draft, p.operation_type, p.property_type,
+      p.governorate, p.area, p.block, p.plot_number, p.paci_number,
+      p.asking_price, p.followup_status, p.source_type,
+      p.created_by, u.full_name AS created_by_name, p.created_at
+    FROM properties p
+    LEFT JOIN users u ON u.id = p.created_by
+    WHERE (${orConditions.join(' OR ')})
+      ${excludeId ? 'AND p.id != ?' : ''}
+    ORDER BY p.is_draft ASC, p.id DESC
   `;
 
-  const params = excludeId
-    ? [cleanGov, cleanArea, cleanBlock, cleanPlot, Number(excludeId)]
-    : [cleanGov, cleanArea, cleanBlock, cleanPlot];
+  if (excludeId) params.push(Number(excludeId));
 
-  return db.prepare(sql).all(...params);
+  const rows = db.prepare(sql).all(...params);
+  return rows.map((r) => {
+    const matchReasons = [];
+    if (hasPaciKey && String(r.paci_number || '').trim() === cleanPaci) {
+      matchReasons.push('تطابق الرقم الآلي للقسيمة (PACI)');
+    }
+    if (hasLocationKey && String(r.area || '').trim() === cleanArea && String(r.plot_number || '').trim() === cleanPlot) {
+      matchReasons.push('تطابق المنطقة ورقم القسيمة');
+    }
+    return {
+      ...r,
+      match_reasons: matchReasons,
+    };
+  });
+}
+
+/**
+ * Advisory check: detects active properties sharing the same 8-digit owner/party phone
+ * in the same area or property type.
+ */
+export function findPhoneMatchedProperties({ phone, area = '', property_type = '', excludeId = null }) {
+  const cleanPhone = normalizePhone(phone || '');
+  if (!/^\d{8}$/.test(cleanPhone)) return [];
+
+  const cleanArea = String(area || '').trim();
+  const cleanType = String(property_type || '').trim();
+
+  const rows = db.prepare(`
+    SELECT p.id, p.property_code, p.operation_type, p.property_type,
+      p.governorate, p.area, p.followup_status, p.source_type,
+      p.created_by, u.full_name AS created_by_name, p.created_at,
+      c.phone AS owner_client_phone, p.owner_phone_override, co.phones AS coop_phones
+    FROM properties p
+    LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN clients c ON c.id = p.owner_client_id
+    LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
+    WHERE p.is_draft = 0
+      ${excludeId ? 'AND p.id != ?' : ''}
+    ORDER BY p.id DESC
+  `).all(...(excludeId ? [Number(excludeId)] : []));
+
+  return rows
+    .filter((r) => {
+      const directMatch = normalizePhone(r.owner_phone_override || '') === cleanPhone;
+      const clientMatch = normalizePhone(r.owner_client_phone || '') === cleanPhone;
+      let coopMatch = false;
+      try {
+        const list = JSON.parse(r.coop_phones || '[]');
+        coopMatch = Array.isArray(list) && list.some((p) => normalizePhone(p) === cleanPhone);
+      } catch {
+        coopMatch = false;
+      }
+      if (!directMatch && !clientMatch && !coopMatch) return false;
+      if (cleanArea && String(r.area || '').trim() === cleanArea) return true;
+      if (cleanType && String(r.property_type || '').trim() === cleanType) return true;
+      return !cleanArea && !cleanType;
+    })
+    .map((r) => ({
+      id: r.id,
+      property_code: r.property_code,
+      operation_type: r.operation_type,
+      property_type: r.property_type,
+      governorate: r.governorate,
+      area: r.area,
+      followup_status: r.followup_status,
+      source_type: r.source_type,
+      created_by_name: r.created_by_name,
+      created_at: r.created_at,
+    }));
 }
 
 export function validateClientPayloadWithDetails(body = {}) {

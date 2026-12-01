@@ -98,7 +98,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [clients, setClients] = useState<any[]>([]);
   const [offices, setOffices] = useState<any[]>([]);
   const [duplicates, setDuplicates] = useState<any[]>([]);
+  const [phoneMatches, setPhoneMatches] = useState<any[]>([]);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [inspectDupProperty, setInspectDupProperty] = useState<any | null>(null);
+  const [coopStatusMsg, setCoopStatusMsg] = useState('');
 
   // 1-3 Core
   const [operationType, setOperationType] = useState('sale');
@@ -241,24 +244,38 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   }, [propertyId]);
 
   useEffect(() => {
-    if (!governorate || !area || !block.trim() || !plotNumber.trim()) {
+    const activePhone = sourceType === 'cooperating_office' ? coopBrokerPhone : ownerPhoneOverride;
+    const hasLocation = Boolean(area && plotNumber.trim());
+    const hasPaci = /^\d{8}$/.test(paciNumber.trim());
+    const hasPhone = /^\d{8}$/.test(activePhone.trim());
+
+    if (!hasLocation && !hasPaci && !hasPhone) {
       setDuplicates([]);
+      setPhoneMatches([]);
       return;
     }
+
     const timer = setTimeout(() => {
       const qs = new URLSearchParams({
-        governorate,
-        area,
-        block: block.trim(),
-        plot_number: plotNumber.trim(),
+        ...(governorate ? { governorate } : {}),
+        ...(area ? { area } : {}),
+        ...(block.trim() ? { block: block.trim() } : {}),
+        ...(plotNumber.trim() ? { plot_number: plotNumber.trim() } : {}),
+        ...(hasPaci ? { paci_number: paciNumber.trim() } : {}),
+        ...(hasPhone ? { phone: activePhone.trim() } : {}),
+        ...(propertyType ? { property_type: propertyType } : {}),
         ...(propertyId ? { exclude_id: String(propertyId) } : {}),
       });
       apiFetch(`/api/properties/check-duplicate?${qs.toString()}`)
-        .then((res) => setDuplicates(res.duplicates || []))
+        .then((res) => {
+          setDuplicates(res.duplicates || []);
+          setPhoneMatches(res.phone_matches || []);
+          setCoopStatusMsg('');
+        })
         .catch(() => {});
-    }, 350);
+    }, 300);
     return () => clearTimeout(timer);
-  }, [governorate, area, block, plotNumber, propertyId]);
+  }, [governorate, area, block, plotNumber, paciNumber, ownerPhoneOverride, coopBrokerPhone, sourceType, propertyType, propertyId]);
 
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [showValidation, setShowValidation] = useState(false);
@@ -336,6 +353,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   ]);
 
   const isPropertyFormValid = validationResult.errors.length === 0;
+  const hasBlockingDuplicate = duplicates.length > 0 && (!isAdmin || !confirmDuplicate);
   const getFieldError = (field: string) =>
     (showValidation || touchedFields[field]) ? validationResult.fieldErrors[field] : '';
 
@@ -405,8 +423,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       return;
     }
 
-    if (duplicates.length > 0 && !confirmDuplicate) {
-      setError('يوجد عقار مكرر بنفس العنوان الكويتي. يرجى تفعيل خيار تأكيد الإدخال رغم التكرار.');
+    if (duplicates.length > 0 && (!isAdmin || !confirmDuplicate)) {
+      setError(
+        isAdmin
+          ? 'تنبيه: هذا العقار مسجل مسبقاً في النظام. يرجى تفعيل خيار تجاوز المدير أو مراجعة السجل القائم.'
+          : 'تنبيه: هذا العقار مسجل مسبقاً في النظام ولا يمكن حفظه مكرراً. يمكنك طلب تعاون داخلي مع الموظف المسؤول.'
+      );
       return;
     }
 
@@ -647,6 +669,122 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
+      {duplicates.length > 0 && (
+        <div className="bg-gradient-to-l from-rose-50 to-amber-50 border-2 border-rose-400 rounded-2xl p-4 shadow-md space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-rose-900 font-extrabold text-sm">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+              <span>تنبيه: هذا العقار مسجل مسبقاً في النظام ({duplicates.length})</span>
+            </div>
+            <span className="text-[11px] font-bold bg-rose-600 text-white px-2.5 py-0.5 rounded-full">
+              منع تضارب العقارات
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {duplicates.map((d) => {
+              const dType = PROPERTY_TYPE_MAP[d.property_type]?.label || d.property_type;
+              const dStatus = FOLLOW_UP_STATUSES.find((s) => s.value === d.followup_status)?.label || d.followup_status;
+              const dSource = d.source_type === 'cooperating_office' ? 'غير مباشر (مكتب/وسيط)' : 'مباشر من المالك';
+              return (
+                <div key={d.id} className="bg-white border border-rose-200 rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-xs text-slate-900">
+                      {d.property_code || 'مسودة'} — {dType} في {d.area} (قطعة {d.block || '-'} • قسيمة {d.plot_number || '-'})
+                      {d.paci_number ? ` • الآلي: ${d.paci_number}` : ''}
+                    </div>
+                    <span className="bg-amber-100 text-amber-900 text-[11px] font-extrabold px-2 py-0.5 rounded-full">
+                      الحالة: {dStatus}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
+                    <span>الموظف المسؤول: <strong className="text-slate-900">{d.created_by_name || 'غير محدد'}</strong></span>
+                    <span>تاريخ الإضافة: <strong dir="ltr">{d.created_at ? d.created_at.slice(0, 10) : '-'}</strong></span>
+                    <span>نوع الإدخال: <strong>{dSource}</strong></span>
+                  </div>
+                  {d.match_reasons?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {d.match_reasons.map((r: string) => (
+                        <span key={r} className="bg-rose-50 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-md text-[10px] font-bold">
+                          {r}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const detail = await apiFetch(`/api/properties/${d.id}`);
+                        setInspectDupProperty(detail);
+                      }}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      عرض تفاصيل العقار المسجل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await apiFetch(`/api/properties/${d.id}/request-cooperation`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            message: `طلب تعاون داخلي على العقار ${d.property_code || `#${d.id}`} (${d.area} - قسيمة ${d.plot_number || '-'})`,
+                          }),
+                        });
+                        setCoopStatusMsg(res.message);
+                      }}
+                      className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      طلب تعاون داخلي / إشعار الموظف المسؤول
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {coopStatusMsg && (
+            <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-2 rounded-xl text-xs font-bold">
+              {coopStatusMsg}
+            </div>
+          )}
+
+          {isAdmin ? (
+            <label className="inline-flex items-center gap-2 bg-white border border-amber-300 px-3 py-2 rounded-xl text-xs font-extrabold text-amber-950 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmDuplicate}
+                onChange={(e) => setConfirmDuplicate(e.target.checked)}
+                className="rounded text-amber-700"
+              />
+              تجاوز تحذير التكرار وحفظ العقار (استثناء المدير)
+            </label>
+          ) : (
+            <div className="text-[11px] font-bold text-rose-800">
+              تم تعطيل الحفظ لمنع تكرار العقار. تواصل مع الموظف المسؤول أو اطلب تعاوناً داخلياً، أو راجع المدير للاعتماد.
+            </div>
+          )}
+        </div>
+      )}
+
+      {phoneMatches.length > 0 && duplicates.length === 0 && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl text-xs space-y-1.5">
+          <div className="font-extrabold flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>تنبيه مساعد: رقم الهاتف المدخل مرتبط بعقارات نشطة مسجلة مسبقاً ({phoneMatches.length}):</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {phoneMatches.map((pm) => (
+              <span key={pm.id} className="bg-white border border-amber-200 px-2.5 py-1 rounded-lg text-[11px] font-bold">
+                {pm.property_code} — {PROPERTY_TYPE_MAP[pm.property_type]?.label} ({pm.area}) • المسؤول: {pm.created_by_name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -813,15 +951,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </div>
 
             {duplicates.length > 0 && (
-              <div className="sm:col-span-2 bg-red-50 border border-red-300 rounded-xl p-2.5 text-xs text-red-900">
-                <div className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
-                  كاشف التكرار: يوجد {duplicates.length} عقار مطابق بنفس العنوان!
-                </div>
-                <label className="inline-flex items-center gap-2 mt-1.5 font-bold cursor-pointer">
-                  <input type="checkbox" checked={confirmDuplicate} onChange={(e) => setConfirmDuplicate(e.target.checked)} />
-                  أؤكد المتابعة رغم التكرار
-                </label>
+              <div className="sm:col-span-2 bg-rose-50 border border-rose-300 rounded-xl p-2.5 text-xs text-rose-900 font-bold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>تطابق مؤكد مع عقار مسجل مسبقاً ({duplicates[0].property_code || `#${duplicates[0].id}`}) — راجع بطاقة التنبيه أعلى الصفحة.</span>
               </div>
             )}
           </div>
@@ -1462,7 +1594,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
         <button
           type="button"
-          disabled={saving || !isPropertyFormValid}
+          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
           onClick={() => handleSave(false, true)}
           className="bg-lime-200 hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-950 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-lime-400 cursor-pointer"
         >
@@ -1471,7 +1603,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </button>
         <button
           type="button"
-          disabled={saving || !isPropertyFormValid}
+          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
           onClick={() => handleSave(false, false)}
           className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
         >
@@ -1480,7 +1612,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </button>
         <button
           type="button"
-          disabled={saving || !isPropertyFormValid}
+          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
           onClick={() => handleSave(true, false)}
           className="bg-slate-200 hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
@@ -1533,6 +1665,73 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           companySettings={companySettings}
           onClose={() => setShowPreview(false)}
         />
+      )}
+
+      {inspectDupProperty && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-emerald-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="bg-emerald-900 text-white px-5 py-3 flex items-center justify-between">
+              <span className="font-extrabold text-sm">
+                تفاصيل العقار المسجل ({inspectDupProperty.property_code || `#${inspectDupProperty.id}`})
+              </span>
+              <button type="button" onClick={() => setInspectDupProperty(null)} className="text-emerald-200 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">نوع العقار</div>
+                  <div className="font-extrabold text-slate-900">{PROPERTY_TYPE_MAP[inspectDupProperty.property_type]?.label || inspectDupProperty.property_type}</div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">الحالة الحالية</div>
+                  <div className="font-extrabold text-slate-900">{FOLLOW_UP_STATUSES.find((s) => s.value === inspectDupProperty.followup_status)?.label || inspectDupProperty.followup_status}</div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">المحافظة / المنطقة</div>
+                  <div className="font-extrabold text-slate-900">{inspectDupProperty.governorate} — {inspectDupProperty.area}</div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">المساحة / الموقع</div>
+                  <div className="font-extrabold text-slate-900">
+                    {inspectDupProperty.area_sqm ? `${inspectDupProperty.area_sqm} م²` : '-'} {inspectDupProperty.site_nature ? `• ${inspectDupProperty.site_nature}` : ''}
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">السعر المطلوب</div>
+                  <div className="font-extrabold text-emerald-900">
+                    {inspectDupProperty.asking_price ? `${Number(inspectDupProperty.asking_price).toLocaleString('en-US')} د.ك` : 'على السوم'}
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl">
+                  <div className="text-[10px] text-slate-500">الموظف المسؤول</div>
+                  <div className="font-extrabold text-slate-900">{inspectDupProperty.created_by_name || 'غير محدد'}</div>
+                </div>
+              </div>
+              {inspectDupProperty.owner_details_hidden ? (
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 p-2.5 rounded-xl font-bold flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>بيانات المالك ورقم القسيمة الدقيق محجوبة وفق صلاحيات الخصوصية.</span>
+                </div>
+              ) : (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 p-2.5 rounded-xl font-bold">
+                  قطعة {inspectDupProperty.block || '-'} • قسيمة {inspectDupProperty.plot_number || '-'} • آلي {inspectDupProperty.paci_number || '-'}
+                </div>
+              )}
+              {inspectDupProperty.public_description && (
+                <div className="bg-slate-50 p-2.5 rounded-xl text-slate-700">{inspectDupProperty.public_description}</div>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspectDupProperty(null)}
+                className="w-full bg-emerald-700 text-white py-2 rounded-xl font-bold cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

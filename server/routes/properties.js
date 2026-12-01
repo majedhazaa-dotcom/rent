@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
-import { validatePropertyPayloadWithDetails, findDuplicateProperties } from '../utils/validation.js';
+import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneMatchedProperties } from '../utils/validation.js';
 import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
@@ -84,15 +84,22 @@ function enrichProperty(row, user) {
 }
 
 router.get('/check-duplicate', requireAuth, (req, res) => {
-  const { governorate, area, block, plot_number, exclude_id } = req.query;
+  const { governorate, area, block, plot_number, paci_number, phone, property_type, exclude_id } = req.query;
   const duplicates = findDuplicateProperties({
     governorate,
     area,
     block,
     plot_number,
+    paci_number,
     excludeId: exclude_id,
   });
-  res.json({ has_duplicate: duplicates.length > 0, duplicates });
+  const phone_matches = findPhoneMatchedProperties({
+    phone,
+    area,
+    property_type,
+    excludeId: exclude_id,
+  });
+  res.json({ has_duplicate: duplicates.length > 0, duplicates, phone_matches });
 });
 
 router.get('/', requireAuth, (req, res) => {
@@ -235,19 +242,37 @@ router.post('/', requireAuth, (req, res) => {
     body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
   }
 
-  // Duplicate check
+  // Duplicate & conflict check (PACI or Area + Plot Number)
+  const isAdminRole = jobRole === 'super_admin' || jobRole === 'sales_manager';
   const duplicates = findDuplicateProperties({
     governorate: body.governorate,
     area: body.area,
     block: body.block,
     plot_number: body.plot_number,
+    paci_number: body.paci_number,
   });
-  if (duplicates.length > 0 && !body.confirm_duplicate) {
-    return res.status(409).json({
-      error: 'تنبيه: يوجد عقار مسجل مسبقاً بنفس العنوان (المحافظة + المنطقة + القطعة + رقم القسيمة)',
-      duplicates,
-      requires_confirmation: true,
-    });
+  if (duplicates.length > 0) {
+    const firstDup = duplicates[0];
+    if (!isAdminRole) {
+      return res.status(409).json({
+        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+        duplicates,
+        existing_property_id: firstDup.id,
+        responsible_agent: firstDup.created_by_name,
+        admin_override_allowed: false,
+      });
+    }
+    if (!body.confirm_duplicate) {
+      return res.status(409).json({
+        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+        duplicates,
+        existing_property_id: firstDup.id,
+        responsible_agent: firstDup.created_by_name,
+        requires_confirmation: true,
+        admin_override_allowed: true,
+      });
+    }
+    logAudit(req.user.id, 'admin_duplicate_override', 'property', firstDup.id, `تجاوز المدير تحذير التكرار عند إضافة عقار مطابق للعقار #${firstDup.id}`);
   }
 
   const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
@@ -447,19 +472,37 @@ router.put('/:id', requireAuth, (req, res) => {
     body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
   }
 
+  const isAdminRole = jobRole === 'super_admin' || jobRole === 'sales_manager';
   const duplicates = findDuplicateProperties({
     governorate: body.governorate,
     area: body.area,
     block: body.block,
     plot_number: body.plot_number,
+    paci_number: body.paci_number,
     excludeId: id,
   });
-  if (duplicates.length > 0 && !body.confirm_duplicate) {
-    return res.status(409).json({
-      error: 'تنبيه: يوجد عقار آخر مسجل بنفس العنوان (المحافظة + المنطقة + القطعة + رقم القسيمة)',
-      duplicates,
-      requires_confirmation: true,
-    });
+  if (duplicates.length > 0) {
+    const firstDup = duplicates[0];
+    if (!isAdminRole) {
+      return res.status(409).json({
+        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+        duplicates,
+        existing_property_id: firstDup.id,
+        responsible_agent: firstDup.created_by_name,
+        admin_override_allowed: false,
+      });
+    }
+    if (!body.confirm_duplicate) {
+      return res.status(409).json({
+        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+        duplicates,
+        existing_property_id: firstDup.id,
+        responsible_agent: firstDup.created_by_name,
+        requires_confirmation: true,
+        admin_override_allowed: true,
+      });
+    }
+    logAudit(req.user.id, 'admin_duplicate_override', 'property', id, `تجاوز المدير تحذير التكرار عند تعديل العقار #${id}`);
   }
 
   const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
@@ -644,6 +687,30 @@ router.post('/:id/offers', requireAuth, (req, res) => {
   `).run(Number(offer_amount), id);
 
   res.status(201).json({ message: 'تم تسجيل السوم في السجل الزمني وتحديث السوم الحالي' });
+});
+
+// Internal cooperation request / notify responsible agent on duplicate property
+router.post('/:id/request-cooperation', requireAuth, (req, res) => {
+  const propertyId = Number(req.params.id);
+  const prop = db.prepare(`
+    SELECT p.id, p.property_code, p.created_by, u.full_name AS owner_agent_name
+    FROM properties p
+    LEFT JOIN users u ON u.id = p.created_by
+    WHERE p.id = ?
+  `).get(propertyId);
+  if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
+
+  const message = String(req.body?.message || `طلب تعاون داخلي على العقار ${prop.property_code || `#${prop.id}`}`).trim();
+  db.prepare(`
+    INSERT INTO cooperation_requests (property_id, requester_id, owner_agent_id, message)
+    VALUES (?, ?, ?, ?)
+  `).run(prop.id, req.user.id, prop.created_by, message);
+
+  logAudit(req.user.id, 'cooperation_request', 'property', prop.id, `طلب تعاون داخلي مع الموظف ${prop.owner_agent_name}: ${message}`);
+
+  res.status(201).json({
+    message: `تم إرسال طلب التعاون الداخلي وإشعار الموظف المسؤول (${prop.owner_agent_name || 'المسؤول'}) بنجاح`,
+  });
 });
 
 router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res) => {

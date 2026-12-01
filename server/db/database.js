@@ -344,6 +344,16 @@ export function initSchema() {
       responded_at TEXT,
       UNIQUE(offer_id, property_id)
     );
+
+    CREATE TABLE IF NOT EXISTS cooperation_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      requester_id INTEGER NOT NULL REFERENCES users(id),
+      owner_agent_id INTEGER NOT NULL REFERENCES users(id),
+      message TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'closed')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Seed default locations & property_types if empty

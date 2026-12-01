@@ -9,6 +9,7 @@ import {
 } from '../utils/propertyHelpers.js';
 import {
   findDuplicateProperties,
+  findPhoneMatchedProperties,
   validatePropertyPayload,
   validateClientPayload,
   validateClientRequestPayload,
@@ -228,4 +229,13 @@ test('Shared offers bundle creation and client interested / rejection reasons tr
   assert.deepEqual(JSON.parse(savedItem.rejection_reasons), ['السعر غير مناسب / أعلى من الميزانية']);
 
   db.prepare(`DELETE FROM shared_offers WHERE id = ?`).run(offerInfo.lastInsertRowid);
+});
+
+test('Duplicate detection catches area+plot_number, PACI number, and phone matches with responsible agent', () => {
+  const locDups = findDuplicateProperties({ area: 'السرة', plot_number: '999' });
+  assert.ok(locDups.length >= 1);
+  assert.ok(locDups[0].created_by_name);
+
+  const phoneMatches = findPhoneMatchedProperties({ phone: '99554433', area: 'السرة' });
+  assert.ok(phoneMatches.length >= 1);
 });
