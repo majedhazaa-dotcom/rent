@@ -357,8 +357,8 @@ export function initSchema() {
       SELECT CASE
         WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
-        WHEN NEW.phone IS NULL OR length(trim(NEW.phone)) < 8
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم هاتف العميل غير صالح')
+        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NEW.phone GLOB '*[^0-9]*'
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط')
         WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
           THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
       END;
@@ -371,8 +371,8 @@ export function initSchema() {
       SELECT CASE
         WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
-        WHEN NEW.phone IS NULL OR length(trim(NEW.phone)) < 8
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم هاتف العميل غير صالح')
+        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NEW.phone GLOB '*[^0-9]*'
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط')
         WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
           THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
       END;
@@ -393,6 +393,9 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
+        WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
+             AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
       END;
     END;
 
@@ -411,6 +414,9 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
+        WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
+             AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
       END;
     END;
 

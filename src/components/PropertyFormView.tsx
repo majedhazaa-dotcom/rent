@@ -1364,9 +1364,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                     required
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{8}"
                     dir="ltr"
-                    maxLength={16}
-                    placeholder="8 أرقام كويتية (5/6/9/2...) أو صيغة دولية"
+                    maxLength={8}
+                    placeholder="8 أرقام فقط (مثال: 99887766)"
                     value={ownerPhoneOverride}
                     onChange={(e) => { markTouched('owner_phone'); setOwnerPhoneOverride(sanitizePhoneInput(e.target.value)); }}
                     onBlur={() => markTouched('owner_phone')}
@@ -1409,9 +1410,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <input
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{8}"
                     dir="ltr"
-                    maxLength={16}
-                    placeholder="8 أرقام كويتية (5/6/9/2...) أو صيغة دولية"
+                    maxLength={8}
+                    placeholder="8 أرقام فقط (مثال: 99887766)"
                     value={coopBrokerPhone}
                     onChange={(e) => { markTouched('coop_broker_phone'); setCoopBrokerPhone(sanitizePhoneInput(e.target.value)); }}
                     onBlur={() => markTouched('coop_broker_phone')}

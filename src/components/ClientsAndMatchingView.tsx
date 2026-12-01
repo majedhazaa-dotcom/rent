@@ -399,9 +399,10 @@ export const ClientsAndMatchingView: React.FC<{
                     required
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{8}"
                     dir="ltr"
-                    maxLength={16}
-                    placeholder="8 أرقام كويتية (5/6/9/2) أو دولي"
+                    maxLength={8}
+                    placeholder="8 أرقام فقط (مثال: 99887766)"
                     value={cPhone}
                     onChange={(e) => { setCTouched((p) => ({ ...p, phone: true })); setCPhone(sanitizePhoneInput(e.target.value)); }}
                     onBlur={() => setCTouched((p) => ({ ...p, phone: true }))}
@@ -606,9 +607,10 @@ export const ClientsAndMatchingView: React.FC<{
                     required
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{8}"
                     dir="ltr"
-                    maxLength={16}
-                    placeholder="8 أرقام كويتية أو دولي"
+                    maxLength={8}
+                    placeholder="8 أرقام فقط (مثال: 99887766)"
                     value={rClientPhone}
                     onChange={(e) => { setRTouched((p) => ({ ...p, client_phone: true })); setRClientPhone(sanitizePhoneInput(e.target.value)); }}
                     onBlur={() => setRTouched((p) => ({ ...p, client_phone: true }))}

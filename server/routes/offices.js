@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db/database.js';
 import { requireAuth } from '../middleware/auth.js';
-import { isValidKuwaitPhone, isValidName } from '../../shared/validationRules.js';
+import { isValidPhone, isValidName, normalizePhone } from '../../shared/validationRules.js';
 
 const router = express.Router();
 
@@ -30,15 +30,16 @@ router.post('/', requireAuth, (req, res) => {
   const phonesArr = Array.isArray(phones)
     ? phones.map((s) => String(s).trim()).filter(Boolean)
     : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (phonesArr.length === 0 || phonesArr.some((p) => !isValidKuwaitPhone(p))) {
-    return res.status(400).json({ error: 'أرقام هواتف المكتب المتعاون يجب أن تتكون من 8 أرقام فقط بدون أحرف' });
+  if (phonesArr.length === 0 || phonesArr.some((p) => !isValidPhone(p))) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
   }
+  const normalizedPhones = phonesArr.map((p) => normalizePhone(p));
 
   // Prevent duplicate office by matching phone or name+phone
   const existingOffices = db.prepare('SELECT id, office_name, phones FROM cooperating_offices').all();
   const duplicate = existingOffices.find((o) => {
     const list = JSON.parse(o.phones || '[]');
-    return phonesArr.some((p) => list.includes(p));
+    return normalizedPhones.some((p) => list.includes(p));
   });
   if (duplicate) {
     return res.status(409).json({
@@ -55,7 +56,7 @@ router.post('/', requireAuth, (req, res) => {
   `).run(
     office_name.trim(),
     contact_person.trim(),
-    JSON.stringify(phonesArr),
+    JSON.stringify(normalizedPhones),
     JSON.stringify(areasArr),
     Number(default_commission_split) || 50,
     notes,
@@ -75,6 +76,10 @@ router.put('/:id', requireAuth, (req, res) => {
   const phonesArr = Array.isArray(phones)
     ? phones.filter(Boolean)
     : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (phonesArr.length === 0 || phonesArr.some((p) => !isValidPhone(p))) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  }
+  const normalizedPhones = phonesArr.map((p) => normalizePhone(p));
   const areasArr = Array.isArray(covered_areas)
     ? covered_areas.filter(Boolean)
     : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -86,7 +91,7 @@ router.put('/:id', requireAuth, (req, res) => {
   `).run(
     office_name.trim(),
     contact_person.trim(),
-    JSON.stringify(phonesArr),
+    JSON.stringify(normalizedPhones),
     JSON.stringify(areasArr),
     Number(default_commission_split) || 50,
     notes,

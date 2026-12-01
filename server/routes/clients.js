@@ -36,10 +36,10 @@ router.get('/', requireAuth, (req, res) => {
   res.json(rows);
 });
 
-// Lookup client or cooperating office by normalized phone number
+// Lookup client or cooperating office by normalized 8-digit phone number
 router.get('/lookup-by-phone', requireAuth, (req, res) => {
   const cleanPhone = normalizePhone(req.query.phone || '');
-  if (!cleanPhone || cleanPhone.length < 8) {
+  if (!/^\d{8}$/.test(cleanPhone)) {
     return res.json({ found: false });
   }
 

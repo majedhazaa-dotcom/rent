@@ -24,17 +24,11 @@ export function toWesternDigits(val = '') {
 }
 
 export function normalizePhone(val = '') {
-  const western = toWesternDigits(val).trim();
-  const hasPlus = western.startsWith('+');
-  const digits = western.replace(/\D/g, '');
-  return hasPlus ? `+${digits}` : digits;
+  return toWesternDigits(val).replace(/\D/g, '');
 }
 
 export function sanitizePhoneInput(val = '') {
-  const western = toWesternDigits(val);
-  const hasPlus = western.trimStart().startsWith('+');
-  const digits = western.replace(/\D/g, '').slice(0, hasPlus ? 15 : 15);
-  return hasPlus ? `+${digits}` : digits.slice(0, digits.startsWith('00') ? 16 : 8);
+  return toWesternDigits(val).replace(/\D/g, '').slice(0, 8);
 }
 
 export function sanitizeWholeAmountInput(val = '') {
@@ -42,37 +36,10 @@ export function sanitizeWholeAmountInput(val = '') {
 }
 
 export function isValidPhone(val) {
-  const cleaned = normalizePhone(val);
-  if (!cleaned) return false;
-
-  // Local Kuwaiti 8-digit number starting with 2, 5, 6, or 9
-  if (/^\d{8}$/.test(cleaned)) {
-    if (!/^[2569]\d{7}$/.test(cleaned)) return false;
-    if (FAKE_PHONE_PATTERNS.has(cleaned)) return false;
-    if (/^(\d)\1{7}$/.test(cleaned)) return false;
-    return true;
-  }
-
-  // International format (+XXX... or 00XXX...)
-  let intlDigits = '';
-  if (cleaned.startsWith('+')) {
-    intlDigits = cleaned.slice(1);
-  } else if (cleaned.startsWith('00')) {
-    intlDigits = cleaned.slice(2);
-  } else {
-    return false;
-  }
-
-  if (!/^[1-9]\d{7,14}$/.test(intlDigits)) return false;
-  if (/^(\d)\1{6,}$/.test(intlDigits)) return false;
-
-  // If Kuwait international code (+965 / 00965), enforce Kuwaiti 8-digit rule
-  if (intlDigits.startsWith('965')) {
-    const local = intlDigits.slice(3);
-    if (!/^[2569]\d{7}$/.test(local)) return false;
-    if (FAKE_PHONE_PATTERNS.has(local)) return false;
-  }
-
+  const cleaned = toWesternDigits(val).trim();
+  if (!/^\d{8}$/.test(cleaned)) return false;
+  if (FAKE_PHONE_PATTERNS.has(cleaned)) return false;
+  if (/^(\d)\1{7}$/.test(cleaned)) return false;
   return true;
 }
 
@@ -185,7 +152,7 @@ export function validatePropertyFields(body = {}, options = {}) {
         fieldErrors.owner_name = 'يرجى إدخال الاسم الثنائي للمالك بشكل صحيح (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
       }
       if (!isValidPhone(ownerPhone)) {
-        fieldErrors.owner_phone = 'رقم هاتف المالك غير صالح (يجب أن يكون 8 أرقام كويتية تبدأ بـ 5 أو 6 أو 9 أو 2، أو صيغة دولية صحيحة دون أرقام وهمية)';
+        fieldErrors.owner_phone = 'يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط';
       }
     } else {
       // Cooperating office: validate owner override if provided, and require valid broker details if no office selected
@@ -193,21 +160,21 @@ export function validatePropertyFields(body = {}, options = {}) {
         fieldErrors.owner_name = 'يرجى إدخال الاسم الثنائي للمالك بشكل صحيح بدون أرقام أو رموز';
       }
       if (ownerPhone && !isValidPhone(ownerPhone)) {
-        fieldErrors.owner_phone = 'رقم هاتف المالك غير صالح';
+        fieldErrors.owner_phone = 'يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط';
       }
       if (!body.cooperating_office_id) {
         if (!isValidName(body.coop_broker_name)) {
           fieldErrors.coop_broker_name = 'يرجى إدخال اسم المكتب/الوسيط المتعاون (حرفين على الأقل)';
         }
         if (!isValidPhone(body.coop_broker_phone)) {
-          fieldErrors.coop_broker_phone = 'رقم هاتف المكتب/الوسيط غير صالح (8 أرقام كويتية تبدأ بـ 5/6/9/2 أو دولي صحيح)';
+          fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
         }
       } else {
         if (body.coop_broker_name && !isValidName(body.coop_broker_name)) {
           fieldErrors.coop_broker_name = 'اسم المكتب/الوسيط يجب ألا يقل عن حرفين';
         }
         if (body.coop_broker_phone && !isValidPhone(body.coop_broker_phone)) {
-          fieldErrors.coop_broker_phone = 'رقم هاتف المكتب/الوسيط غير صالح';
+          fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
         }
       }
     }
@@ -233,10 +200,10 @@ export function validateClientFields(body = {}) {
     fieldErrors.full_name = 'يرجى إدخال اسم العميل كاملاً (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
   }
   if (!isValidPhone(phone)) {
-    fieldErrors.phone = 'رقم هاتف العميل غير صالح (يجب أن يكون 8 أرقام كويتية تبدأ بـ 5 أو 6 أو 9 أو 2، أو صيغة دولية صحيحة دون أرقام وهمية)';
+    fieldErrors.phone = 'يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط';
   }
   if (body.secondary_phone && !isValidPhone(body.secondary_phone)) {
-    fieldErrors.secondary_phone = 'رقم الهاتف الإضافي غير صالح';
+    fieldErrors.secondary_phone = 'يجب أن يتكون رقم الهاتف الإضافي من 8 أرقام فقط';
   }
   if (!isValidAddress(address)) {
     fieldErrors.address = 'يرجى إدخال عنوان العميل كاملاً بوضوح (المحافظة/المنطقة والتفاصيل بحد أدنى 6 أحرف مفهومة)';
@@ -271,7 +238,7 @@ export function validateClientRequestFields(body = {}, client = null) {
       fieldErrors.client_name = 'يرجى إدخال اسم العميل كاملاً (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
     }
     if (!isValidPhone(body.client_phone)) {
-      fieldErrors.client_phone = 'رقم هاتف العميل غير صالح (8 أرقام كويتية تبدأ بـ 5 أو 6 أو 9 أو 2، أو صيغة دولية صحيحة دون أرقام وهمية)';
+      fieldErrors.client_phone = 'يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط';
     }
     if (body.client_address && !isValidAddress(body.client_address)) {
       fieldErrors.client_address = 'يرجى إدخال عنوان واضح بحد أدنى 6 أحرف مفهومة';

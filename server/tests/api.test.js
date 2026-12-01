@@ -150,9 +150,22 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
     plot_number: '149',
     site_nature: 'شارع واحد',
     owner_name_override: 'محمد العتيبي',
-    owner_phone_override: '+965 99887766',
+    owner_phone_override: '99887766',
   });
   assert.equal(validProp.length, 0);
+
+  const intlPhoneProp = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'commercial_building',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    plot_number: '149',
+    site_nature: 'شارع واحد',
+    owner_name_override: 'محمد العتيبي',
+    owner_phone_override: '+96599887766',
+  });
+  assert.ok(intlPhoneProp.length > 0);
 
   const missingPlot = validatePropertyPayload({
     operation_type: 'sale',

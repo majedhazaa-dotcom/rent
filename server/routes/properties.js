@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { validatePropertyPayloadWithDetails, findDuplicateProperties } from '../utils/validation.js';
-import { normalizePhone } from '../../shared/validationRules.js';
+import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
   calculateIncomeMetrics,
@@ -627,6 +627,9 @@ router.post('/:id/offers', requireAuth, (req, res) => {
   const { offer_amount, offer_date, bidder_name, bidder_phone, notes } = req.body || {};
   if (!offer_amount || Number(offer_amount) <= 0) {
     return res.status(400).json({ error: 'يرجى إدخال قيمة سوم صحيحة' });
+  }
+  if (bidder_phone && !isValidPhone(bidder_phone)) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم هاتف السائم من 8 أرقام فقط' });
   }
   const prop = db.prepare('SELECT id FROM properties WHERE id = ?').get(id);
   if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
