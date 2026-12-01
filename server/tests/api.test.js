@@ -14,7 +14,7 @@ import {
   validateClientPayload,
   validateClientRequestPayload,
 } from '../utils/validation.js';
-import { findMatchesForRequest } from '../utils/matchingEngine.js';
+import { findMatchesForRequest, findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 
@@ -311,4 +311,27 @@ test('External brokers custom commission split must sum to 100%', () => {
     broker_split_pct: 30,
   });
   assert.equal(validSplit.length, 0);
+});
+
+test('Price drop matching unlocks clients and Property Pulse classifies engagement status', () => {
+  const client = db.prepare(`SELECT id FROM clients WHERE COALESCE(is_deleted, 0) = 0 LIMIT 1`).get();
+  const reqInfo = db.prepare(`
+    INSERT INTO client_requests (client_id, operation_type, property_type, preferred_governorates, preferred_areas, budget_min, budget_max, min_area_sqm, status)
+    VALUES (?, 'buy', 'villa', '["العاصمة"]', '["السرة"]', 400000, 600000, 400, 'active')
+  `).run(client.id);
+
+  const unlocked = findClientsMatchingPriceDrop(
+    { operation_type: 'sale', property_type: 'villa', area: 'السرة', area_sqm: 500 },
+    700000,
+    580000
+  );
+  assert.ok(unlocked.some((u) => u.newly_unlocked === true));
+
+  db.prepare(`DELETE FROM client_requests WHERE id = ?`).run(reqInfo.lastInsertRowid);
+
+  const pulseHot = computePropertyPulse({ id: fixtureProp.id, created_at: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+  assert.equal(pulseHot.status, 'hot');
+
+  const pulseStagnant = computePropertyPulse({ id: fixtureProp.id, created_at: '2025-01-01 00:00:00' });
+  assert.equal(pulseStagnant.status, 'stagnant');
 });

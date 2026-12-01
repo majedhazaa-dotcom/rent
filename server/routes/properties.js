@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneMatchedProperties, findOverCirculatedProperty } from '../utils/validation.js';
+import { findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
@@ -189,6 +190,7 @@ router.get('/', requireAuth, (req, res) => {
 
   res.json(rows.map((r) => ({
     ...enrichProperty(r, req.user),
+    pulse: computePropertyPulse(r),
     over_circulated: findOverCirculatedProperty({
       area: r.area,
       block: r.block,
@@ -734,9 +736,16 @@ router.put('/:id', requireAuth, (req, res) => {
     return res.status(400).json({ error: err.message || 'تعذر تحديث العقار' });
   }
 
+  let priceDropMatches = [];
+  if (!isDraft && body.asking_price !== undefined && Number(body.asking_price) > 0 && Number(existing.asking_price) > 0 && Number(body.asking_price) < Number(existing.asking_price)) {
+    const updatedProp = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
+    priceDropMatches = findClientsMatchingPriceDrop(updatedProp, Number(existing.asking_price), Number(body.asking_price));
+  }
+
   res.json({
     id,
     property_code: isDraft ? null : nextCode,
+    price_drop_matches: priceDropMatches,
     message: isDraft ? 'تم تحديث المسودة' : `تم حفظ التعديلات بنجاح (${nextCode})`,
   });
 });

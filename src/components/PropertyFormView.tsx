@@ -3,7 +3,7 @@ import {
   Save, FileText, Eye, Plus, Trash2, AlertTriangle, Lock, Unlock,
   Upload, CheckCircle2, Building2, Calculator, ShieldAlert, MapPin,
   ExternalLink, MessageCircle, ArrowRight, Home, Landmark, Store,
-  Factory, Building, Layers, X
+  Factory, Building, Layers, X, Image as ImageIcon
 } from 'lucide-react';
 import {
   OPERATION_TYPES,
@@ -15,6 +15,7 @@ import {
 } from '../../shared/constants.js';
 import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
+import { BrochureGeneratorModal } from './BrochureGeneratorModal';
 import {
   sanitizePhoneInput,
   sanitizeWholeAmountInput,
@@ -172,6 +173,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [waPasteText, setWaPasteText] = useState('');
   const [autoFilledFields, setAutoFilledFields] = useState<string[]>([]);
   const [overCirculated, setOverCirculated] = useState<any | null>(null);
+  const [showBrochure, setShowBrochure] = useState(false);
+  const [priceDropMatches, setPriceDropMatches] = useState<any[]>([]);
 
   // 10. Notes (Internal + Public sanitized description)
   const [notes, setNotes] = useState('');
@@ -552,7 +555,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       }
 
       setSuccessMsg(res.message);
-      if (addAnother) {
+      if (Array.isArray(res.price_drop_matches) && res.price_drop_matches.length > 0) {
+        setPriceDropMatches(res.price_drop_matches);
+      } else if (addAnother) {
         resetFormForNext();
       } else {
         setTimeout(() => onSaved(), 700);
@@ -1831,7 +1836,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           className="bg-white hover:bg-emerald-50 text-emerald-900 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-emerald-300 cursor-pointer"
         >
           <Eye className="w-4 h-4" />
-          معاينة المدخلات (A4)
+          معاينة (A4)
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowBrochure(true)}
+          className="bg-[#D4B48E]/25 hover:bg-[#D4B48E]/45 text-slate-900 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-[#D4B48E] cursor-pointer"
+        >
+          <ImageIcon className="w-4 h-4" />
+          توليد بروشور مصوّر (PNG/JPG)
         </button>
         <button
           type="button"
@@ -1871,6 +1884,84 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           companySettings={companySettings}
           onClose={() => setShowPreview(false)}
         />
+      )}
+
+      {showBrochure && (
+        <BrochureGeneratorModal
+          property={previewPropertyObj}
+          user={user}
+          companySettings={companySettings}
+          onClose={() => setShowBrochure(false)}
+        />
+      )}
+
+      {priceDropMatches.length > 0 && (
+        <div className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-emerald-400 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+            <div className="bg-emerald-800 text-white px-5 py-3 flex items-center justify-between">
+              <span className="font-extrabold text-sm">فرص مطابقة جديدة بعد تخفيض السعر ({priceDropMatches.length})</span>
+              <button type="button" onClick={() => { setPriceDropMatches([]); onSaved(); }} className="text-emerald-200 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+              <p className="text-xs text-slate-600 font-bold">
+                أصبح سعر العقار الجديد ({Number(askingPrice).toLocaleString('en-US')} د.ك) ضمن ميزانية العملاء التاليين:
+              </p>
+              {priceDropMatches.map((m) => (
+                <div key={m.request_id} className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-extrabold text-emerald-950">
+                      {m.client_name}
+                      {m.newly_unlocked && (
+                        <span className="mr-2 bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full text-[10px]">
+                          دخل ضمن الميزانية الآن
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      أقصى ميزانية: {Number(m.budget_max).toLocaleString('en-US')} د.ك
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      let shareLink = window.location.origin;
+                      if (propertyId) {
+                        try {
+                          const offer = await apiFetch('/api/shared-offers', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              client_id: m.client_id,
+                              property_ids: [propertyId],
+                              title: `تخفيض سعر: ${PROPERTY_TYPE_MAP[propertyType]?.label || ''} - ${area}`,
+                            }),
+                          });
+                          shareLink = `${window.location.origin}/?offer=${offer.token}`;
+                        } catch {
+                          // fallback
+                        }
+                      }
+                      const msg = `مرحباً ${m.client_name}، تم تخفيض سعر العقار [${PROPERTY_TYPE_MAP[propertyType]?.label || ''} - ${area}] ليصبح ضمن ميزانيتك (${Number(askingPrice).toLocaleString('en-US')} د.ك)، للاطلاع على التفاصيل: ${shareLink}`;
+                      window.open(`https://wa.me/965${m.client_phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    إرسال تنبيه واتساب / رابط
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => { setPriceDropMatches([]); onSaved(); }}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                إغلاق والعودة للقائمة
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {inspectDupProperty && (

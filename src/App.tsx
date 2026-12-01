@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X
+  BarChart3, Settings, LogOut, Menu, X, Bell
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -13,6 +13,7 @@ import { ClientsAndMatchingView } from './components/ClientsAndMatchingView';
 import { OfficesAndDealsView } from './components/OfficesAndDealsView';
 import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
 import { PublicOfferView } from './components/PublicOfferView';
+import { MorningBriefModal } from './components/MorningBriefModal';
 
 type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'reports' | 'settings';
 
@@ -28,6 +29,16 @@ export function App() {
   const [editingPropertyId, setEditingPropertyId] = useState<number | null>(null);
   const [companySettings, setCompanySettings] = useState<Record<string, string>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showMorningBrief, setShowMorningBrief] = useState(false);
+
+  const maybeOpenDailyBrief = (u: any) => {
+    if (!u?.id) return;
+    const todayKey = `villa_brief_${u.id}_${new Date().toISOString().slice(0, 10)}`;
+    if (!localStorage.getItem(todayKey)) {
+      localStorage.setItem(todayKey, '1');
+      setShowMorningBrief(true);
+    }
+  };
 
   const loadSettings = () => {
     apiFetch('/api/reports/settings')
@@ -52,6 +63,7 @@ export function App() {
       .then((res) => {
         setUser(res.user);
         loadSettings();
+        maybeOpenDailyBrief(res.user);
       })
       .catch(() => setToken(null))
       .finally(() => setCheckingAuth(false));
@@ -60,6 +72,7 @@ export function App() {
   const handleLoginSuccess = (u: any) => {
     setUser(u);
     loadSettings();
+    maybeOpenDailyBrief(u);
   };
 
   const handleLogout = () => {
@@ -117,6 +130,14 @@ export function App() {
           </div>
 
           <nav className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setShowMorningBrief(true)}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 transition cursor-pointer mb-2"
+            >
+              <Bell className="w-4 h-4 text-amber-300" />
+              أولويات اليوم
+            </button>
             {navItems
               .filter((item) => !item.adminOnly || user.role === 'admin')
               .map((item) => {
@@ -292,6 +313,13 @@ export function App() {
           )}
         </main>
       </div>
+
+      {showMorningBrief && (
+        <MorningBriefModal
+          onClose={() => setShowMorningBrief(false)}
+          onOpenProperty={openEditProperty}
+        />
+      )}
     </div>
   );
 }

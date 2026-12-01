@@ -1,7 +1,8 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth, requireAdmin, requireManagerOrAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireManagerOrAdmin, normalizeJobRole } from '../middleware/auth.js';
 import { getSetting } from '../utils/propertyHelpers.js';
+import { findMatchesForRequest, computePropertyPulse } from '../utils/matchingEngine.js';
 
 const router = express.Router();
 
@@ -48,6 +49,94 @@ router.get('/dashboard', requireAuth, (req, res) => {
     stale_days_threshold: staleDays,
     stale_properties: staleProperties,
     upcoming_appointments: upcomingAppointments,
+  });
+});
+
+// Daily Morning Brief (Smart Task Reminders)
+router.get('/morning-brief', requireAuth, (req, res) => {
+  const jobRole = normalizeJobRole(req.user);
+  const isManager = jobRole === 'super_admin' || jobRole === 'sales_manager';
+
+  // 1. Clients who opened interactive link in last 48h without responding
+  const pendingOpenedOffers = db.prepare(`
+    SELECT so.id, so.token, so.opened_at, c.full_name AS client_name, c.phone AS client_phone,
+      (SELECT COUNT(*) FROM shared_offer_items soi WHERE soi.offer_id = so.id AND soi.response_status = 'pending') AS pending_items
+    FROM shared_offers so
+    JOIN clients c ON c.id = so.client_id
+    WHERE so.status = 'opened'
+      AND COALESCE(c.is_deleted, 0) = 0
+      AND (so.opened_at IS NULL OR julianday('now') - julianday(so.opened_at) <= 2)
+      ${isManager ? '' : 'AND so.employee_id = ?'}
+    ORDER BY so.opened_at DESC
+    LIMIT 10
+  `).all(...(isManager ? [] : [req.user.id])).filter((o) => o.pending_items > 0);
+
+  // 2. Today's appointments
+  const todayAppointments = db.prepare(`
+    SELECT a.id, a.title, a.appointment_type, a.scheduled_at, a.status,
+      p.id AS property_id, p.property_code, p.area, p.map_url,
+      c.full_name AS client_name, u.full_name AS employee_name
+    FROM appointments a
+    LEFT JOIN properties p ON p.id = a.property_id
+    LEFT JOIN clients c ON c.id = a.client_id
+    LEFT JOIN users u ON u.id = a.employee_id
+    WHERE a.status = 'pending'
+      AND date(a.scheduled_at) = date('now')
+      ${isManager ? '' : 'AND a.employee_id = ?'}
+    ORDER BY a.scheduled_at ASC
+  `).all(...(isManager ? [] : [req.user.id]));
+
+  // 3. New matches today (properties added in last 48h matching active requests)
+  const activeRequests = db.prepare(`
+    SELECT cr.*, c.full_name AS client_name, c.phone AS client_phone
+    FROM client_requests cr
+    JOIN clients c ON c.id = cr.client_id
+    WHERE cr.status = 'active' AND COALESCE(cr.is_deleted, 0) = 0 AND COALESCE(c.is_deleted, 0) = 0
+      ${isManager ? '' : 'AND cr.created_by = ?'}
+  `).all(...(isManager ? [] : [req.user.id]));
+
+  const newMatchesToday = [];
+  for (const reqRow of activeRequests) {
+    const matches = findMatchesForRequest(reqRow).filter((m) => {
+      const createdMs = m.created_at ? new Date(String(m.created_at).replace(' ', 'T') + 'Z').getTime() : 0;
+      return (Date.now() - createdMs) / 86400000 <= 2;
+    });
+    if (matches.length > 0) {
+      newMatchesToday.push({
+        request_id: reqRow.id,
+        client_name: reqRow.client_name,
+        client_phone: reqRow.client_phone,
+        matches: matches.slice(0, 3).map((m) => ({
+          id: m.id,
+          property_code: m.property_code,
+          area: m.area,
+          asking_price: m.asking_price,
+        })),
+      });
+    }
+  }
+
+  // 4. Stagnant properties (Red Zone > 30 days)
+  const candidateProps = db.prepare(`
+    SELECT p.id, p.property_code, p.property_type, p.governorate, p.area, p.asking_price, p.created_at
+    FROM properties p
+    WHERE p.is_draft = 0 AND COALESCE(p.is_deleted, 0) = 0
+      AND p.followup_status IN ('available', 'negotiating')
+      ${isManager ? '' : 'AND p.created_by = ?'}
+    ORDER BY p.created_at ASC
+  `).all(...(isManager ? [] : [req.user.id]));
+
+  const stagnantProperties = candidateProps
+    .map((p) => ({ ...p, pulse: computePropertyPulse(p) }))
+    .filter((p) => p.pulse.status === 'stagnant')
+    .slice(0, 10);
+
+  res.json({
+    pending_opened_offers: pendingOpenedOffers,
+    today_appointments: todayAppointments,
+    new_matches_today: newMatchesToday,
+    stagnant_properties: stagnantProperties,
+    generated_at: new Date().toISOString(),
   });
 });
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2, Image as ImageIcon
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../shared/constants.js';
 import { A4PreviewModal } from './A4PreviewModal';
 import { ShareBundleModal } from './ShareBundleModal';
+import { BrochureGeneratorModal } from './BrochureGeneratorModal';
 
 export const PropertiesListView: React.FC<{
   user: any;
@@ -28,6 +29,7 @@ export const PropertiesListView: React.FC<{
   const [govFilter, setGovFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [previewItem, setPreviewItem] = useState<any | null>(null);
+  const [brochureItem, setBrochureItem] = useState<any | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -238,9 +240,24 @@ export const PropertiesListView: React.FC<{
                         {opLabel} • {typeInfo?.label}
                       </span>
                     </div>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                      {statusLabel}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {p.pulse && !p.is_draft && (
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                            p.pulse.status === 'hot'
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                              : p.pulse.status === 'medium'
+                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                : 'bg-rose-100 text-rose-800 border border-rose-300'
+                          }`}
+                        >
+                          {p.pulse.label}
+                        </span>
+                      )}
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        {statusLabel}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="font-bold text-sm text-slate-800 mb-1">
@@ -279,6 +296,13 @@ export const PropertiesListView: React.FC<{
                           </span>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {p.pulse?.status === 'stagnant' && p.pulse.rejection_reasons?.length > 0 && (
+                    <div className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg mb-2">
+                      <span className="font-bold">أسباب رفض متكررة: </span>
+                      {p.pulse.rejection_reasons.join(' • ')}
                     </div>
                   )}
 
@@ -325,6 +349,17 @@ export const PropertiesListView: React.FC<{
                       A4
                     </button>
                     <button
+                      onClick={async () => {
+                        const full = await apiFetch(`/api/properties/${p.id}`);
+                        setBrochureItem(full);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#D4B48E]/25 hover:bg-[#D4B48E]/40 text-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      title="توليد بروشور مصوّر (PNG/JPG)"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      بروشور
+                    </button>
+                    <button
                       onClick={() => onEditProperty(p.id)}
                       className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                     >
@@ -355,6 +390,15 @@ export const PropertiesListView: React.FC<{
           user={user}
           companySettings={companySettings}
           onClose={() => setPreviewItem(null)}
+        />
+      )}
+
+      {brochureItem && (
+        <BrochureGeneratorModal
+          property={brochureItem}
+          user={user}
+          companySettings={companySettings}
+          onClose={() => setBrochureItem(null)}
         />
       )}
 
