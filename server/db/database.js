@@ -126,6 +126,7 @@ export function initSchema() {
 
     CREATE INDEX IF NOT EXISTS idx_properties_dup ON properties(governorate, area, block, plot_number);
     CREATE INDEX IF NOT EXISTS idx_properties_type ON properties(property_type, is_draft, followup_status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_phone_unique ON clients(phone);
 
     CREATE TABLE IF NOT EXISTS property_offers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

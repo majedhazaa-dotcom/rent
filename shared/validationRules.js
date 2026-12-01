@@ -259,8 +259,20 @@ export function validateClientFields(body = {}) {
 export function validateClientRequestFields(body = {}, client = null) {
   const fieldErrors = {};
 
-  if (!body.client_id) {
-    fieldErrors.client_id = 'يرجى اختيار العميل أولاً';
+  const hasManualClient = body.client_name !== undefined || body.client_phone !== undefined;
+
+  if (hasManualClient && !body.client_id) {
+    if (!isValidFullName(body.client_name)) {
+      fieldErrors.client_name = 'يرجى إدخال اسم العميل كاملاً (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
+    }
+    if (!isValidPhone(body.client_phone)) {
+      fieldErrors.client_phone = 'رقم هاتف العميل غير صالح (8 أرقام كويتية تبدأ بـ 5 أو 6 أو 9 أو 2، أو صيغة دولية صحيحة دون أرقام وهمية)';
+    }
+    if (body.client_address && !isValidAddress(body.client_address)) {
+      fieldErrors.client_address = 'يرجى إدخال عنوان واضح بحد أدنى 6 أحرف مفهومة';
+    }
+  } else if (!body.client_id) {
+    fieldErrors.client_name = 'يرجى إدخال اسم العميل ورقم هاتفه';
   } else if (client) {
     const clientValidation = validateClientFields(client);
     if (clientValidation.fieldErrors.full_name) {

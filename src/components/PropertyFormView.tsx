@@ -15,7 +15,13 @@ import {
 } from '../../shared/constants.js';
 import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
-import { sanitizePhoneInput, sanitizeWholeAmountInput, validatePropertyFields } from '../../shared/validationRules.js';
+import {
+  sanitizePhoneInput,
+  sanitizeWholeAmountInput,
+  validatePropertyFields,
+  isValidPhone,
+  normalizePhone,
+} from '../../shared/validationRules.js';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -256,6 +262,43 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [showValidation, setShowValidation] = useState(false);
+  const [phoneRecognizedName, setPhoneRecognizedName] = useState('');
+
+  // Auto-recognize client / cooperating office by phone number
+  useEffect(() => {
+    const activePhone = sourceType === 'cooperating_office' ? coopBrokerPhone : ownerPhoneOverride;
+    if (ownerDetailsHidden || !isValidPhone(activePhone)) {
+      setPhoneRecognizedName('');
+      return;
+    }
+    const clean = normalizePhone(activePhone);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      apiFetch(`/api/clients/lookup-by-phone?phone=${encodeURIComponent(clean)}`)
+        .then((res) => {
+          if (cancelled || !res.found) {
+            if (!cancelled) setPhoneRecognizedName('');
+            return;
+          }
+          if (sourceType === 'cooperating_office') {
+            if (res.office) {
+              setCoopBrokerName(res.office.office_name);
+              setCooperatingOfficeId(String(res.office.id));
+              setPhoneRecognizedName(`تم التعرف تلقائياً على المكتب: ${res.office.office_name}`);
+            } else if (res.client) {
+              setCoopBrokerName(res.client.full_name);
+              setPhoneRecognizedName(`تم التعرف تلقائياً على العميل: ${res.client.full_name}`);
+            }
+          } else if (res.client) {
+            setOwnerNameOverride(res.client.full_name);
+            setOwnerClientId(String(res.client.id));
+            setPhoneRecognizedName(`تم التعرف تلقائياً على المالك: ${res.client.full_name}`);
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [sourceType, coopBrokerPhone, ownerPhoneOverride, ownerDetailsHidden]);
 
   const markTouched = (field: string) => {
     setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
@@ -1318,6 +1361,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {getFieldError('owner_phone') && (
                     <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('owner_phone')}</p>
                   )}
+                  {phoneRecognizedName && sourceType === 'direct_owner' && (
+                    <p className="text-[11px] font-bold text-emerald-700 mt-1">{phoneRecognizedName}</p>
+                  )}
                 </div>
               </div>
             ) : (
@@ -1359,6 +1405,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   />
                   {getFieldError('coop_broker_phone') && (
                     <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('coop_broker_phone')}</p>
+                  )}
+                  {phoneRecognizedName && sourceType === 'cooperating_office' && (
+                    <p className="text-[11px] font-bold text-emerald-700 mt-1">{phoneRecognizedName}</p>
                   )}
                 </div>
               </div>

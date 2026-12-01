@@ -73,7 +73,7 @@ export function validateClientPayload(body) {
 
 export function validateClientRequestPayloadWithDetails(body = {}) {
   let client = null;
-  if (body.client_id) {
+  if (body.client_id && !(body.client_name !== undefined || body.client_phone !== undefined)) {
     client = db.prepare('SELECT id, full_name, phone, address FROM clients WHERE id = ?').get(Number(body.client_id)) || null;
     if (!client) {
       return {

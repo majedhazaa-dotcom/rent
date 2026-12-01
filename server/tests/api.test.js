@@ -153,7 +153,7 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
   });
   assert.equal(validProp.length, 0);
 
-  // Client Request validation: requires preferred_areas and budget_max > 0
+  // Client Request validation: requires preferred_areas and budget_max > 0, and supports manual client_name + client_phone
   const seedClient = db.prepare('SELECT id FROM clients LIMIT 1').get();
   const badReq = validateClientRequestPayload({
     client_id: seedClient.id,
@@ -163,6 +163,16 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
     budget_max: 0,
   });
   assert.ok(badReq.length >= 2);
+
+  const manualValidReq = validateClientRequestPayload({
+    client_name: 'خالد العتيبي',
+    client_phone: '99112233',
+    operation_type: 'buy',
+    property_type: 'villa',
+    preferred_areas: ['السرة'],
+    budget_max: 550000,
+  });
+  assert.equal(manualValidReq.length, 0);
 });
 
 test('Database triggers enforce NOT NULL / CHECK constraints against direct SQL bypass', () => {

@@ -36,6 +36,41 @@ router.get('/', requireAuth, (req, res) => {
   res.json(rows);
 });
 
+// Lookup client or cooperating office by normalized phone number
+router.get('/lookup-by-phone', requireAuth, (req, res) => {
+  const cleanPhone = normalizePhone(req.query.phone || '');
+  if (!cleanPhone || cleanPhone.length < 8) {
+    return res.json({ found: false });
+  }
+
+  const client = db.prepare(`
+    SELECT id, full_name, phone, secondary_phone, address, client_type
+    FROM clients
+    WHERE phone = ? OR secondary_phone = ?
+    LIMIT 1
+  `).get(cleanPhone, cleanPhone);
+
+  const offices = db.prepare(`SELECT id, office_name, contact_person, phones FROM cooperating_offices`).all();
+  const matchedOffice = offices.find((o) => {
+    try {
+      const list = JSON.parse(o.phones || '[]');
+      return Array.isArray(list) && list.some((p) => normalizePhone(p) === cleanPhone);
+    } catch {
+      return false;
+    }
+  });
+
+  if (client || matchedOffice) {
+    return res.json({
+      found: true,
+      client: client || null,
+      office: matchedOffice || null,
+    });
+  }
+
+  return res.json({ found: false });
+});
+
 router.get('/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
   const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(id);
@@ -72,13 +107,19 @@ router.post('/', requireAuth, (req, res) => {
   const { errors, fieldErrors } = validateClientPayloadWithDetails(body);
   if (errors.length > 0) return res.status(400).json({ error: errors[0], errors, fieldErrors });
 
+  const cleanPhone = normalizePhone(body.phone);
+  const dupPhone = db.prepare('SELECT id, full_name FROM clients WHERE phone = ?').get(cleanPhone);
+  if (dupPhone) {
+    return res.status(409).json({ error: `رقم الهاتف مسجل مسبقاً للعميل: ${dupPhone.full_name}` });
+  }
+
   const info = db.prepare(`
     INSERT INTO clients (full_name, civil_id, phone, secondary_phone, address, client_type, budget_min, budget_max, notes, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     body.full_name.trim(),
     body.civil_id || '',
-    normalizePhone(body.phone),
+    cleanPhone,
     body.secondary_phone ? normalizePhone(body.secondary_phone) : '',
     body.address.trim(),
     body.client_type || 'both',
@@ -100,6 +141,12 @@ router.put('/:id', requireAuth, (req, res) => {
   const { errors, fieldErrors } = validateClientPayloadWithDetails(body);
   if (errors.length > 0) return res.status(400).json({ error: errors[0], errors, fieldErrors });
 
+  const cleanPhone = normalizePhone(body.phone);
+  const dupPhone = db.prepare('SELECT id, full_name FROM clients WHERE phone = ? AND id != ?').get(cleanPhone, id);
+  if (dupPhone) {
+    return res.status(409).json({ error: `رقم الهاتف مسجل مسبقاً للعميل: ${dupPhone.full_name}` });
+  }
+
   db.prepare(`
     UPDATE clients SET
       full_name = ?, civil_id = ?, phone = ?, secondary_phone = ?,
@@ -109,7 +156,7 @@ router.put('/:id', requireAuth, (req, res) => {
   `).run(
     body.full_name.trim(),
     body.civil_id || '',
-    normalizePhone(body.phone),
+    cleanPhone,
     body.secondary_phone ? normalizePhone(body.secondary_phone) : '',
     body.address.trim(),
     body.client_type || 'both',
@@ -183,12 +230,47 @@ router.post('/requests', requireAuth, (req, res) => {
     return res.status(400).json({ error: errors[0], errors, fieldErrors });
   }
 
-  const existingReq = db.prepare('SELECT id FROM client_requests WHERE client_id = ?').get(Number(body.client_id));
-  if (existingReq) {
-    return res.status(409).json({ error: 'هذا العميل لديه طلب مسجل مسبقاً. يرجى تعديل طلبه الحالي بدلاً من إضافة طلب جديد.' });
-  }
-
+  const preferredGovs = Array.isArray(body.preferred_governorates) ? body.preferred_governorates : [];
   const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
+
+  let resolvedClientId = body.client_id ? Number(body.client_id) : null;
+  let clientCreated = false;
+
+  if (body.client_phone && body.client_name) {
+    const cleanPhone = normalizePhone(body.client_phone);
+    const cleanName = String(body.client_name).trim();
+    const existingClient = db.prepare('SELECT id, full_name, address FROM clients WHERE phone = ?').get(cleanPhone);
+
+    if (existingClient) {
+      resolvedClientId = existingClient.id;
+      db.prepare(`
+        UPDATE clients SET full_name = ?, updated_at = datetime('now') WHERE id = ?
+      `).run(cleanName, existingClient.id);
+    } else {
+      const autoAddress = body.client_address && String(body.client_address).trim().length >= 6
+        ? String(body.client_address).trim()
+        : (preferredGovs.length && preferredAreas.length
+          ? `${preferredGovs[0]} - ${preferredAreas.slice(0, 2).join('، ')}`
+          : preferredAreas.length
+            ? `مناطق البحث: ${preferredAreas.slice(0, 2).join('، ')}`
+            : 'الكويت - مسجل عبر الطلبات');
+
+      const clientInfo = db.prepare(`
+        INSERT INTO clients (full_name, civil_id, phone, secondary_phone, address, client_type, budget_min, budget_max, notes, created_by)
+        VALUES (?, '', ?, '', ?, ?, ?, ?, 'تم الحفظ تلقائياً من نموذج الطلبات', ?)
+      `).run(
+        cleanName,
+        cleanPhone,
+        autoAddress,
+        body.operation_type === 'rent' ? 'tenant' : 'buyer',
+        body.budget_min ? Number(body.budget_min) : null,
+        body.budget_max ? Number(body.budget_max) : null,
+        req.user.id
+      );
+      resolvedClientId = Number(clientInfo.lastInsertRowid);
+      clientCreated = true;
+    }
+  }
 
   const info = db.prepare(`
     INSERT INTO client_requests (
@@ -197,10 +279,10 @@ router.post('/requests', requireAuth, (req, res) => {
       budget_min, budget_max, min_area_sqm, notes, status, created_by
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
   `).run(
-    Number(body.client_id),
+    resolvedClientId,
     body.operation_type,
     body.property_type,
-    JSON.stringify(body.preferred_governorates || []),
+    JSON.stringify(preferredGovs),
     JSON.stringify(preferredAreas),
     body.budget_min ? Number(body.budget_min) : null,
     body.budget_max ? Number(body.budget_max) : null,
@@ -214,8 +296,10 @@ router.post('/requests', requireAuth, (req, res) => {
 
   res.status(201).json({
     id: info.lastInsertRowid,
+    client_id: resolvedClientId,
+    client_created: clientCreated,
     matches,
-    message: `تم حفظ الطلب والعثور على ${matches.length} عقار مطابق`,
+    message: `تم حفظ الطلب ${clientCreated ? 'وترحيل العميل تلقائياً ' : ''}والعثور على ${matches.length} عقار مطابق`,
   });
 });
 
@@ -225,9 +309,24 @@ router.put('/requests/:id', requireAuth, (req, res) => {
   if (!existing) return res.status(404).json({ error: 'الطلب غير موجود' });
 
   const body = req.body || {};
-  const { errors, fieldErrors } = validateClientRequestPayloadWithDetails(body);
+  const payloadToValidate = {
+    ...body,
+    client_id: body.client_id || existing.client_id,
+  };
+  const { errors, fieldErrors } = validateClientRequestPayloadWithDetails(payloadToValidate);
   if (errors.length > 0) {
     return res.status(400).json({ error: errors[0], errors, fieldErrors });
+  }
+
+  let resolvedClientId = body.client_id ? Number(body.client_id) : existing.client_id;
+  if (body.client_phone && body.client_name) {
+    const cleanPhone = normalizePhone(body.client_phone);
+    const cleanName = String(body.client_name).trim();
+    const existingClient = db.prepare('SELECT id FROM clients WHERE phone = ?').get(cleanPhone);
+    if (existingClient) {
+      resolvedClientId = existingClient.id;
+      db.prepare(`UPDATE clients SET full_name = ?, updated_at = datetime('now') WHERE id = ?`).run(cleanName, existingClient.id);
+    }
   }
 
   const preferredAreas = Array.isArray(body.preferred_areas) ? body.preferred_areas.slice(0, 10) : [];
@@ -247,7 +346,7 @@ router.put('/requests/:id', requireAuth, (req, res) => {
       status = ?
     WHERE id = ?
   `).run(
-    Number(body.client_id),
+    resolvedClientId,
     body.operation_type,
     body.property_type,
     JSON.stringify(body.preferred_governorates || []),

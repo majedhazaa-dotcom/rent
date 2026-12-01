@@ -7,6 +7,8 @@ import {
   sanitizeWholeAmountInput,
   validateClientFields,
   validateClientRequestFields,
+  isValidPhone,
+  normalizePhone,
 } from '../../shared/validationRules.js';
 
 export const ClientsAndMatchingView: React.FC<{
@@ -38,6 +40,9 @@ export const ClientsAndMatchingView: React.FC<{
   const [showNewReq, setShowNewReq] = useState(false);
   const [editingReqId, setEditingReqId] = useState<number | null>(null);
   const [rClientId, setRClientId] = useState('');
+  const [rClientName, setRClientName] = useState('');
+  const [rClientPhone, setRClientPhone] = useState('');
+  const [rMatchedClient, setRMatchedClient] = useState<any | null>(null);
   const [rOpType, setROpType] = useState('buy');
   const [rPropType, setRPropType] = useState('villa');
   const [rGov, setRGov] = useState('العاصمة');
@@ -164,6 +169,12 @@ export const ClientsAndMatchingView: React.FC<{
   const openNewRequestForm = () => {
     setEditingReqId(null);
     setRClientId('');
+    setRClientName('');
+    setRClientPhone('');
+    setRMatchedClient(null);
+    setRTouched({});
+    setRShowErrors(false);
+    setRSubmitError('');
     setROpType('buy');
     setRPropType('villa');
     setRGov('العاصمة');
@@ -178,7 +189,13 @@ export const ClientsAndMatchingView: React.FC<{
 
   const openEditRequestForm = (req: any) => {
     setEditingReqId(req.id);
-    setRClientId(String(req.client_id));
+    setRClientId(String(req.client_id || ''));
+    setRClientName(req.client_name || '');
+    setRClientPhone(req.client_phone || '');
+    setRMatchedClient(null);
+    setRTouched({});
+    setRShowErrors(false);
+    setRSubmitError('');
     setROpType(req.operation_type);
     setRPropType(req.property_type);
     setRGov((req.preferred_governorates && req.preferred_governorates[0]) || 'العاصمة');
@@ -195,24 +212,50 @@ export const ClientsAndMatchingView: React.FC<{
   const [rShowErrors, setRShowErrors] = useState(false);
   const [rSubmitError, setRSubmitError] = useState('');
 
-  const selectedRequestClient = useMemo(
-    () => clients.find((c) => Number(c.id) === Number(rClientId)) || null,
-    [clients, rClientId]
-  );
+  // Auto-recognize client by phone number in Requests form
+  useEffect(() => {
+    if (!showNewReq || !isValidPhone(rClientPhone)) {
+      setRMatchedClient(null);
+      return;
+    }
+    const clean = normalizePhone(rClientPhone);
+    const localMatch = clients.find((c) => normalizePhone(c.phone) === clean || normalizePhone(c.secondary_phone) === clean);
+    if (localMatch) {
+      setRMatchedClient(localMatch);
+      setRClientName(localMatch.full_name);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      apiFetch(`/api/clients/lookup-by-phone?phone=${encodeURIComponent(clean)}`)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.found && res.client) {
+            setRMatchedClient(res.client);
+            setRClientName(res.client.full_name);
+          } else {
+            setRMatchedClient(null);
+          }
+        })
+        .catch(() => {});
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [rClientPhone, showNewReq, clients]);
 
   const requestValidation = useMemo(() => {
     return validateClientRequestFields(
       {
-        client_id: rClientId,
+        client_name: rClientName,
+        client_phone: rClientPhone,
         operation_type: rOpType,
         property_type: rPropType,
         preferred_areas: rAreas,
         budget_min: rBudgetMin,
         budget_max: rBudgetMax,
       },
-      selectedRequestClient
+      null
     );
-  }, [rClientId, rOpType, rPropType, rAreas, rBudgetMin, rBudgetMax, selectedRequestClient]);
+  }, [rClientName, rClientPhone, rOpType, rPropType, rAreas, rBudgetMin, rBudgetMax]);
   const isRequestFormValid = requestValidation.errors.length === 0;
   const getReqFieldError = (field: string) =>
     (rShowErrors || rTouched[field]) ? requestValidation.fieldErrors[field] : '';
@@ -236,7 +279,9 @@ export const ClientsAndMatchingView: React.FC<{
     }
 
     const payload = {
-      client_id: Number(rClientId),
+      client_id: rMatchedClient?.id || (rClientId ? Number(rClientId) : undefined),
+      client_name: rClientName.trim(),
+      client_phone: normalizePhone(rClientPhone),
       operation_type: rOpType,
       property_type: rPropType,
       preferred_governorates: Array.from(govsSet),
@@ -554,46 +599,45 @@ export const ClientsAndMatchingView: React.FC<{
                   {requestValidation.fieldErrors.client_address && <div>• {requestValidation.fieldErrors.client_address}</div>}
                 </div>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">العميل (المشتري / المستأجر) <span className="text-rose-600">*</span></label>
-                  <select
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">رقم الهاتف <span className="text-rose-600">*</span></label>
+                  <input
                     required
-                    disabled={Boolean(editingReqId)}
-                    value={rClientId}
-                    onChange={(e) => { setRTouched((p) => ({ ...p, client_id: true })); setRClientId(e.target.value); }}
-                    className={`w-full px-3 py-2 rounded-xl border text-xs bg-white disabled:bg-slate-100 ${
-                      getReqFieldError('client_id') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    maxLength={16}
+                    placeholder="8 أرقام كويتية أو دولي"
+                    value={rClientPhone}
+                    onChange={(e) => { setRTouched((p) => ({ ...p, client_phone: true })); setRClientPhone(sanitizePhoneInput(e.target.value)); }}
+                    onBlur={() => setRTouched((p) => ({ ...p, client_phone: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs text-right bg-white ${
+                      getReqFieldError('client_phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
                     }`}
-                  >
-                    {editingReqId ? (
-                      clients
-                        .filter((c) => String(c.id) === rClientId)
-                        .map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)
-                    ) : (
-                      <>
-                        {(() => {
-                          const availableClients = clients.filter(
-                            (c) => !requests.some(
-                              (r) => Number(r.client_id) === Number(c.id) && Array.isArray(r.preferred_areas) && r.preferred_areas.length > 0
-                            ) && !requests.some((r) => Number(r.client_id) === Number(c.id))
-                          );
-                          return (
-                            <>
-                              <option value="">
-                                {availableClients.length === 0
-                                  ? '-- جميع العملاء لديهم طلبات مسجلة (عدّل الطلب أدناه) --'
-                                  : '-- اختر العميل * --'}
-                              </option>
-                              {availableClients.map((c) => (
-                                <option key={c.id} value={c.id}>{c.full_name}</option>
-                              ))}
-                            </>
-                          );
-                        })()}
-                      </>
-                    )}
-                  </select>
+                  />
+                  {getReqFieldError('client_phone') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getReqFieldError('client_phone')}</p>
+                  )}
+                  {rMatchedClient && (
+                    <p className="text-[11px] font-bold text-emerald-700 mt-1">تم التعرف على العميل مسجل مسبقاً</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">اسم العميل <span className="text-rose-600">*</span></label>
+                  <input
+                    required
+                    placeholder="الاسم الثنائي كاملاً (مثال: خالد العتيبي)"
+                    value={rClientName}
+                    onChange={(e) => { setRTouched((p) => ({ ...p, client_name: true })); setRClientName(e.target.value); }}
+                    onBlur={() => setRTouched((p) => ({ ...p, client_name: true }))}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs bg-white ${
+                      getReqFieldError('client_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
+                    }`}
+                  />
+                  {getReqFieldError('client_name') && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getReqFieldError('client_name')}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">نوع الطلب</label>
