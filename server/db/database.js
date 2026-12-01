@@ -446,9 +446,9 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
         WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
-        WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.block IS NULL OR length(trim(NEW.block)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
-        WHEN NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
@@ -467,9 +467,9 @@ export function initSchema() {
           THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
         WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
-        WHEN NEW.block IS NULL OR length(trim(NEW.block)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.block IS NULL OR length(trim(NEW.block)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
-        WHEN NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
         WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')

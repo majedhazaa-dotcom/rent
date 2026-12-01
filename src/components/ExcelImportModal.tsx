@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { X, Upload, Download, CheckCircle2, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { downloadRtlPropertiesTemplate } from '../utils/excelExport';
 
 interface ExcelImportModalProps {
+  initialTarget?: 'active' | 'draft';
   onClose: () => void;
   onImported: () => void;
 }
@@ -38,8 +40,13 @@ const AUTO_HEADER_MAP: Record<string, string[]> = {
   asking_price: ['السعر', 'السعر (د.ك)', 'asking_price', 'price'],
 };
 
-export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onImported }) => {
+export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
+  initialTarget = 'active',
+  onClose,
+  onImported,
+}) => {
   const [step, setStep] = useState<1 | 2>(1);
+  const [target, setTarget] = useState<'active' | 'draft'>(initialTarget);
   const [headers, setHeaders] = useState<string[]>([]);
   const [rawRows, setRawRows] = useState<Record<string, any>[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -48,26 +55,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onI
   const [error, setError] = useState('');
 
   const handleDownloadTemplate = () => {
-    const sample = [
-      {
-        'اسم المالك': 'محمد العتيبي',
-        'رقم الهاتف': '99887766',
-        'نوع العقار': 'قسيمة',
-        'نوع العملية': 'بيع',
-        'المحافظة': 'العاصمة',
-        'المنطقة': 'السرة',
-        'القطعة': '3',
-        'رقم القسيمة': '149',
-        'الرقم الآلي': '12345678',
-        'الموقع': 'بطن وظهر',
-        'المساحة (م²)': 500,
-        'السعر (د.ك)': 650000,
-      },
-    ];
-    const ws = XLSX.utils.json_to_sheet(sample);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'قالب_العقارات');
-    XLSX.writeFile(wb, 'villa-properties-template.xlsx');
+    downloadRtlPropertiesTemplate();
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,7 +106,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onI
       });
       const res = await apiFetch('/api/properties/import-preview', {
         method: 'POST',
-        body: JSON.stringify({ rows: mappedRows }),
+        body: JSON.stringify({ rows: mappedRows, target }),
       });
       setPreviewResult(res);
       setStep(2);
@@ -136,7 +124,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onI
     try {
       const res = await apiFetch('/api/properties/import-commit', {
         method: 'POST',
-        body: JSON.stringify({ rows: previewResult.valid_rows }),
+        body: JSON.stringify({ rows: previewResult.valid_rows, target }),
       });
       window.alert(res.message);
       onImported();
@@ -170,6 +158,30 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onI
 
           {step === 1 && (
             <div className="space-y-4">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-700">وجهة الاستيراد:</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTarget('active')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      target === 'active' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    سجل العقارات الرسمي (شروط كاملة)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTarget('draft')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      target === 'draft' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    المسودات (للسجلات غير المكتملة)
+                  </button>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
                 <label className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 cursor-pointer">
                   <Upload className="w-4 h-4" />
@@ -182,7 +194,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({ onClose, onI
                   className="bg-white hover:bg-slate-50 border border-emerald-300 text-emerald-900 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  تحميل قالب Excel جاهز
+                  تحميل قالب Excel جاهز (RTL)
                 </button>
               </div>
 
