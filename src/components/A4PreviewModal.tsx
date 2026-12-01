@@ -116,7 +116,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm overflow-y-auto p-4 md:p-8 flex justify-center items-start">
+    <div className="a4-print-wrapper fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm overflow-y-auto p-3 sm:p-6 flex justify-center items-start">
       <div className="w-full max-w-[210mm] space-y-5">
         {/* Toolbar */}
         <div className="no-print bg-[#FBF9F5] rounded-2xl shadow-lg p-3 flex flex-wrap items-center justify-between gap-2.5 border-2 border-[#D4B48E]">
@@ -165,163 +165,164 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
           </button>
         </div>
 
-        {/* PAGE 1: Property Offer Sheet */}
-        <div className="print-only-sheet bg-[#FBF9F5] w-full min-h-[297mm] mx-auto shadow-2xl overflow-hidden border border-[#D4B48E]/50 flex flex-col justify-between">
-          {/* Flush Top Dual-Color Bar */}
-          <div className="flex h-2 w-full">
-            <div className="w-[65%] bg-[#8D91AC]" />
-            <div className="w-[35%] bg-[#D4B48E]" />
-          </div>
-
-          <div className="px-9 py-6 flex-1 flex flex-col justify-between">
-            <div>
-              {/* Top Row: Code & Agent Pill + VILLA Logo */}
-              <div className="flex items-center justify-between gap-4 mb-6">
-                <div className="bg-white border border-[#D4B48E]/60 rounded-xl px-4 py-2 text-xs text-slate-700 flex items-center gap-4 shadow-xs">
-                  <span>
-                    الكود: <strong className="text-slate-900">{property.property_code || 'مسودة'}</strong>
-                  </span>
-                  <span className="text-[#D4B48E]">|</span>
-                  <span>
-                    الوسيط: <strong className="text-slate-900">{property.created_by_name || user?.full_name || 'فريق فيلا'}</strong>
-                  </span>
-                </div>
-                <img src={companyLogo} alt={companyName} className="h-14 w-auto object-contain" />
-              </div>
-
-              {/* Rounded Cream Title Header */}
-              <div className="max-w-md mx-auto bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-3 px-8 text-center mb-7 shadow-xs">
-                <h1 className="text-2xl font-extrabold text-slate-800">{sheetTitle}</h1>
-              </div>
-
-              {/* Property Data 3x3 Grid */}
-              <div className="mb-6">
-                <div className="inline-block border-b-2 border-[#D4B48E] pb-1 mb-3">
-                  <h2 className="text-sm font-extrabold text-[#6b708f]">بيانات العقار</h2>
-                </div>
-                <div className="bg-white/60 border border-slate-200/70 rounded-2xl p-3 grid grid-cols-3 gap-2.5">
-                  <GridCell label="المحافظة" value={property.governorate || '-'} />
-                  <GridCell label="المنطقة" value={property.area || '-'} />
-                  <GridCell label="القطعة" value={revealExact ? (property.block || '-') : '-'} />
-                  <GridCell label="الشارع" value={revealExact ? (property.street || '-') : '-'} />
-                  <GridCell label="القسيمة" value={revealExact ? (property.plot_number || '-') : '-'} />
-                  <GridCell label="المنزل" value={revealExact ? (property.plot_number || '-') : '-'} />
-                  <GridCell label="المساحة" value={property.area_sqm ? `${Number(property.area_sqm).toLocaleString('en-US')} م²` : '-'} />
-                  <GridCell label="السعر" value={property.asking_price ? `${Number(property.asking_price).toLocaleString('en-US')} د.ك` : '-'} />
-                  <GridCell label="الكود" value={property.property_code || 'مسودة'} />
-                </div>
-              </div>
-
-              {/* Features Bullet List */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 mb-6 shadow-xs">
-                <h2 className="text-sm font-extrabold text-[#6b708f] border-b border-[#D4B48E]/50 pb-2 mb-3">
-                  مميزات العقار
-                </h2>
-                {features.length === 0 ? (
-                  <p className="text-xs text-slate-400">عقار مميز بمواصفات عالية.</p>
-                ) : (
-                  <ul className="space-y-1.5 text-xs text-slate-700">
-                    {features.map((f, i) => (
-                      <li key={i} className="flex items-start gap-2.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#D4B48E] mt-1.5 shrink-0" />
-                        <span className="font-semibold">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Prominent Asking Price Box */}
-              <div className="bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-4 px-6 text-center mb-6 shadow-xs">
-                <div className="text-xs font-bold text-slate-500 mb-1">السعر المطلوب</div>
-                <div className="text-3xl font-extrabold text-[#6b708f]">
-                  {property.asking_price
-                    ? `${Number(property.asking_price).toLocaleString('en-US')} د.ك`
-                    : 'على السوم'}
-                </div>
-              </div>
+        {/* Fixed A4 Viewport-Isolated Container */}
+        <div className="a4-print-scroll overflow-x-auto pb-4 space-y-5">
+          {/* PAGE 1: Property Offer Sheet */}
+          <div className="a4-sheet print-only-sheet bg-[#FBF9F5] mx-auto shadow-2xl overflow-hidden border border-[#D4B48E]/50 flex flex-col justify-between">
+            {/* Flush Top Dual-Color Bar */}
+            <div className="flex h-2 w-full shrink-0">
+              <div className="w-[65%] bg-[#8D91AC]" />
+              <div className="w-[35%] bg-[#D4B48E]" />
             </div>
 
-            {/* Contact Card & Centered Mini Footer */}
-            <div className="space-y-3">
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-4 text-center space-y-1 shadow-xs">
-                <div className="text-xs font-extrabold text-[#6b708f] text-right">للاستفسار والتواصل</div>
-                <div className="text-sm font-extrabold text-slate-900" dir="ltr">{companyPhone}</div>
-                <div className="text-[11px] text-slate-500">{companyAddress}</div>
-                {(companyEmail || companyTwitter || companyInstagram || companyTiktok) && (
-                  <div className="flex flex-wrap justify-center gap-3 text-[10px] text-[#6b708f] font-bold pt-1" dir="ltr">
-                    {companyEmail && <span>✉ {companyEmail}</span>}
-                    {companyTwitter && <span>X: @{companyTwitter}</span>}
-                    {companyInstagram && <span>IG: @{companyInstagram}</span>}
-                    {companyTiktok && <span>TikTok: @{companyTiktok}</span>}
+            <div className="px-[14mm] py-[10mm] flex-1 flex flex-col justify-between">
+              <div>
+                {/* Top Row: PACI Number & Agent Pill + Enlarged VILLA Logo */}
+                <div className="avoid-break flex items-center justify-between gap-4 mb-5">
+                  <div className="bg-white border border-[#D4B48E]/60 rounded-xl px-4 py-2.5 text-xs text-slate-700 flex items-center gap-3 shadow-xs">
+                    <span>
+                      الرقم الآلي للقسيمة: <strong className="text-slate-900" dir="ltr">{property.paci_number || '-'}</strong>
+                    </span>
+                    <span className="text-[#D4B48E]">|</span>
+                    <span>
+                      الوسيط: <strong className="text-slate-900">{property.created_by_name || user?.full_name || 'فريق فيلا'}</strong>
+                    </span>
                   </div>
-                )}
+                  <img src={companyLogo} alt={companyName} className="h-24 max-w-[200px] w-auto object-contain shrink-0" />
+                </div>
+
+                {/* Rounded Cream Title Header */}
+                <div className="avoid-break max-w-md mx-auto bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-2.5 px-8 text-center mb-5 shadow-xs">
+                  <h1 className="text-2xl font-extrabold text-slate-800">{sheetTitle}</h1>
+                </div>
+
+                {/* Property Data 3x3 Grid */}
+                <div className="avoid-break mb-5">
+                  <div className="inline-block border-b-2 border-[#D4B48E] pb-1 mb-2.5">
+                    <h2 className="text-sm font-extrabold text-[#6b708f]">بيانات العقار</h2>
+                  </div>
+                  <div className="bg-white/60 border border-slate-200/70 rounded-2xl p-3 grid grid-cols-3 gap-2.5">
+                    <GridCell label="المحافظة" value={property.governorate || '-'} />
+                    <GridCell label="المنطقة" value={property.area || '-'} />
+                    <GridCell label="القطعة" value={revealExact ? (property.block || '-') : '-'} />
+                    <GridCell label="الشارع" value={revealExact ? (property.street || '-') : '-'} />
+                    <GridCell label="القسيمة" value={revealExact ? (property.plot_number || '-') : '-'} />
+                    <GridCell label="المنزل" value={revealExact ? (property.plot_number || '-') : '-'} />
+                    <GridCell label="المساحة" value={property.area_sqm ? `${Number(property.area_sqm).toLocaleString('en-US')} م²` : '-'} />
+                    <GridCell
+                      label="الموقع والمواصفات"
+                      value={
+                        [
+                          property.site_nature || null,
+                          property.land_shape ? `واجهة ${property.land_shape}` : null,
+                          property.site_nature_details || null,
+                        ].filter(Boolean).join(' • ') || `${property.governorate || '-'} - ${property.area || '-'}`
+                      }
+                    />
+                    <GridCell label="الرقم الآلي للقسيمة" value={property.paci_number || '-'} />
+                  </div>
+                </div>
+
+                {/* Features Bullet List */}
+                <div className="avoid-break bg-white border border-slate-200/80 rounded-2xl p-4 mb-4 shadow-xs">
+                  <h2 className="text-sm font-extrabold text-[#6b708f] border-b border-[#D4B48E]/50 pb-1.5 mb-2.5">
+                    مميزات العقار والمواصفات التفصيلية
+                  </h2>
+                  {features.length === 0 ? (
+                    <p className="text-xs text-slate-400">عقار مميز بمواصفات عالية.</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs text-slate-700">
+                      {features.map((f, i) => (
+                        <li key={i} className="flex items-start gap-2.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#D4B48E] mt-1.5 shrink-0" />
+                          <span className="font-semibold">{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Prominent Asking Price Box */}
+                <div className="avoid-break bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-3 px-6 text-center mb-4 shadow-xs">
+                  <div className="text-xs font-bold text-slate-500 mb-0.5">السعر المطلوب</div>
+                  <div className="text-2xl font-extrabold text-[#6b708f]">
+                    {property.asking_price
+                      ? `${Number(property.asking_price).toLocaleString('en-US')} د.ك`
+                      : 'على السوم'}
+                  </div>
+                </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-2.5 flex flex-col items-center justify-center gap-1">
-                <div className="text-xs font-extrabold text-[#6b708f] tracking-wider">VILLA</div>
-                <div className="text-[10px] text-slate-400">Real Estate Co.</div>
-                <div className="text-[9px] text-slate-300 font-mono">{watermarkText}</div>
+              {/* Compact Contact Card & Slim Footer (No Email / Social) */}
+              <div className="avoid-break space-y-1.5 pt-2">
+                <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                  <span className="text-[11px] font-extrabold text-[#6b708f]">للاستفسار والتواصل</span>
+                  <span className="text-xs font-extrabold text-slate-900" dir="ltr">{companyPhone}</span>
+                  <span className="text-[11px] text-slate-500">{companyAddress}</span>
+                </div>
+
+                <div className="border-t border-slate-200 pt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+                  <span className="font-extrabold text-[#6b708f] tracking-wider">VILLA Real Estate Co.</span>
+                  <span className="text-[9px] text-slate-300 font-mono">{watermarkText}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* PAGE 2: Visual Attachments (Main Photo + Floorplan) */}
-        <div
-          className="print-only-sheet bg-[#FBF9F5] w-full min-h-[297mm] mx-auto shadow-2xl overflow-hidden border border-[#D4B48E]/50 flex flex-col justify-between"
-          style={{ pageBreakBefore: 'always' }}
-        >
-          {/* Flush Top Dual-Color Bar */}
-          <div className="flex h-2 w-full">
-            <div className="w-[65%] bg-[#8D91AC]" />
-            <div className="w-[35%] bg-[#D4B48E]" />
-          </div>
-
-          <div className="px-9 py-6 flex-1 flex flex-col justify-between">
-            <div className="space-y-4">
-              {/* Top Logo */}
-              <div className="flex items-center justify-between">
-                <div className="text-xs font-extrabold text-[#6b708f]">
-                  {property.property_code || 'عرض عقار'}
-                </div>
-                <img src={companyLogo} alt={companyName} className="h-14 w-auto object-contain" />
-              </div>
-
-              {/* Main Property Photo Frame */}
-              <div>
-                <div className="text-xs font-extrabold text-slate-800 mb-1.5">صورة العقار</div>
-                <div className="h-[100mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
-                  {mainPhoto ? (
-                    <img src={mainPhoto.file_path} alt="صورة العقار" className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="text-xs text-slate-400">لا توجد صورة مرفقة</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Floorplan Frame */}
-              <div>
-                <div className="text-xs font-extrabold text-slate-800 mb-1.5">مخطط العقار</div>
-                <div className="h-[100mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
-                  {floorplanPhoto ? (
-                    <img src={floorplanPhoto.file_path} alt="مخطط العقار" className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="text-xs text-slate-400">لا يوجد مخطط مرفق</span>
-                  )}
-                </div>
-              </div>
+          {/* PAGE 2: Visual Attachments (Main Photo + Floorplan) */}
+          <div className="a4-sheet print-only-sheet bg-[#FBF9F5] mx-auto shadow-2xl overflow-hidden border border-[#D4B48E]/50 flex flex-col justify-between">
+            {/* Flush Top Dual-Color Bar */}
+            <div className="flex h-2 w-full shrink-0">
+              <div className="w-[65%] bg-[#8D91AC]" />
+              <div className="w-[35%] bg-[#D4B48E]" />
             </div>
 
-            {/* Bottom Contact Pill & Centered Footer */}
-            <div className="space-y-3 mt-4">
-              <div className="bg-white border border-slate-200 rounded-xl py-2 px-4 text-center text-xs font-extrabold text-slate-800" dir="ltr">
-                {companyPhone}
+            <div className="px-[14mm] py-[10mm] flex-1 flex flex-col justify-between">
+              <div className="space-y-4">
+                {/* Top Header with Enlarged Logo & PACI Number */}
+                <div className="avoid-break flex items-center justify-between">
+                  <div className="bg-white border border-[#D4B48E]/60 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#6b708f]">
+                    الرقم الآلي للقسيمة: <span className="text-slate-900" dir="ltr">{property.paci_number || '-'}</span>
+                  </div>
+                  <img src={companyLogo} alt={companyName} className="h-24 max-w-[200px] w-auto object-contain shrink-0" />
+                </div>
+
+                {/* Main Property Photo Frame */}
+                <div className="avoid-break">
+                  <div className="text-xs font-extrabold text-slate-800 mb-1.5">صورة العقار</div>
+                  <div className="h-[92mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
+                    {mainPhoto ? (
+                      <img src={mainPhoto.file_path} alt="صورة العقار" className="w-full h-full object-contain" />
+                    ) : (
+                      <span className="text-xs text-slate-400">لا توجد صورة مرفقة</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Floorplan Frame */}
+                <div className="avoid-break">
+                  <div className="text-xs font-extrabold text-slate-800 mb-1.5">مخطط العقار</div>
+                  <div className="h-[92mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
+                    {floorplanPhoto ? (
+                      <img src={floorplanPhoto.file_path} alt="مخطط العقار" className="w-full h-full object-contain" />
+                    ) : (
+                      <span className="text-xs text-slate-400">لا يوجد مخطط مرفق</span>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="border-t border-slate-200 pt-2.5 flex flex-col items-center justify-center gap-1">
-                <div className="text-xs font-extrabold text-[#6b708f] tracking-wider">VILLA</div>
-                <div className="text-[10px] text-slate-400">Real Estate Co.</div>
-                <div className="text-[9px] text-slate-300 font-mono">{watermarkText}</div>
+
+              {/* Compact Bottom Contact & Slim Footer */}
+              <div className="avoid-break space-y-1.5 pt-2">
+                <div className="bg-white border border-slate-200/80 rounded-xl py-2 px-4 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
+                  <span className="text-[11px] text-[#6b708f]">للاستفسار والتواصل</span>
+                  <span dir="ltr">{companyPhone}</span>
+                  <span className="text-[11px] font-normal text-slate-500">{companyAddress}</span>
+                </div>
+                <div className="border-t border-slate-200 pt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+                  <span className="font-extrabold text-[#6b708f] tracking-wider">VILLA Real Estate Co.</span>
+                  <span className="text-[9px] text-slate-300 font-mono">{watermarkText}</span>
+                </div>
               </div>
             </div>
           </div>
