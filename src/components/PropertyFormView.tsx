@@ -27,14 +27,19 @@ interface PropertyFormViewProps {
 
 const INCOME_TYPES = ['investment_building', 'commercial_building', 'commercial_complex'];
 
-const MOCKUP_SITE_NATURES = [
+const LOCATION_OPTIONS = [
   'شارع واحد',
-  'شارعين',
-  'زاوية',
-  'رأس (3 شوارع)',
+  'زاوية شارعين',
+  'شارع وسكة جانبية',
+  'شارع وسكة خلفية',
+  'زاوية محول',
+  'شارع وساحة',
+  'ثلاث واجهات',
+  'ثلاث شوارع',
   'بطن وظهر',
-  'أخرى',
 ];
+
+const LAND_ORIENTATION_OPTIONS = ['غربية', 'جنوبية', 'شمالية', 'شرقية'];
 
 const PROPERTY_ICONS: Record<string, React.ReactNode> = {
   land: <MapPin className="w-6 h-6" />,
@@ -111,23 +116,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [frontage, setFrontage] = useState('');
   const [landDepth, setLandDepth] = useState('');
   const [setback, setSetback] = useState('');
-  const [landShape, setLandShape] = useState('مستطيلة');
+  const [landShape, setLandShape] = useState('غربية');
 
-  // 6. Site Nature
-  const [siteNature, setSiteNature] = useState('بطن وظهر');
+  // 6. Site Location
+  const [siteNature, setSiteNature] = useState('شارع واحد');
   const [siteNatureDetails, setSiteNatureDetails] = useState('');
 
   // 7. General & Technical Specs + Income Units
   const [generalSpecs, setGeneralSpecs] = useState<Record<string, any>>({
     floors: '',
-    rooms: '',
-    bathrooms: '',
-    parking: '',
-    elevator: false,
-    central_ac: false,
-    maid_room: false,
-    pool: false,
-    garden: false,
+    has_basement: false,
   });
   const [technicalSpecs, setTechnicalSpecs] = useState<Record<string, any>>({});
   const [incomeUnits, setIncomeUnits] = useState<any[]>([]);
@@ -199,7 +197,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setFrontage(p.frontage || '');
         setLandDepth(p.land_depth || '');
         setSetback(p.setback || '');
-        setLandShape(p.land_shape || 'مستطيلة');
+        setLandShape(p.land_shape && LAND_ORIENTATION_OPTIONS.includes(p.land_shape) ? p.land_shape : 'غربية');
         setSiteNature(p.site_nature || 'شارع واحد');
         setSiteNatureDetails(p.site_nature_details || '');
         setGeneralSpecs(p.general_specs || {});
@@ -804,27 +802,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* Row: طبيعة الموقع (Right) + بيانات الأرض (Left) */}
+      {/* Row: الموقع (Right) + بيانات الأرض (Left) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">طبيعة الموقع</div>
+          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">الموقع</div>
           <div className="p-4 space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              {MOCKUP_SITE_NATURES.map((sn) => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {LOCATION_OPTIONS.map((sn) => {
                 const active = siteNature === sn;
                 return (
                   <button
                     key={sn}
                     type="button"
                     onClick={() => setSiteNature(sn)}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition ${
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition ${
                       active
                         ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-300'
                     }`}
                   >
                     <span>{sn}</span>
-                    <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${active ? 'border-emerald-700 bg-emerald-700' : 'border-slate-300 bg-white'}`}>
+                    <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${active ? 'border-emerald-700 bg-emerald-700' : 'border-slate-300 bg-white'}`}>
                       {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                     </span>
                   </button>
@@ -832,12 +830,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               })}
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">تفاصيل طبيعة الموقع</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">تفاصيل الموقع</label>
               <input
                 type="text"
                 value={siteNatureDetails}
                 onChange={(e) => setSiteNatureDetails(e.target.value)}
-                placeholder="مثال: بطن وظهر - مدخل ومخرج سهل - موقع هادئ..."
+                placeholder="أضف وصفاً تفصيلياً للموقع عند الحاجة..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50"
               />
             </div>
@@ -888,26 +886,33 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">شكل الأرض</label>
-              <select
-                value={landShape}
-                onChange={(e) => setLandShape(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
-              >
-                <option value="مستطيلة">مستطيلة</option>
-                <option value="مربعة">مربعة</option>
-                <option value="غير منتظمة">غير منتظمة</option>
-              </select>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">واجهة الأرض</label>
+              <div className="grid grid-cols-4 gap-2">
+                {LAND_ORIENTATION_OPTIONS.map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    onClick={() => setLandShape(dir)}
+                    className={`py-2 px-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                      landShape === dir
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    {dir}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Row: سجل السومات والمواصفات (Right) + بيانات السعر (Left) */}
+      {/* Row: سجل السومات (مستقل) + بيانات السعر */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
           <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center justify-between">
-            <span>سجل السومات {propertyType !== 'land' ? `والمواصفات (${typeInfo?.label})` : ''}</span>
+            <span>سجل السومات</span>
             <button
               type="button"
               onClick={() => setShowOfferModal(true)}
@@ -917,29 +922,28 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               إضافة سومة جديدة
             </button>
           </div>
-          <div className="p-4 space-y-4">
-            {/* Offers Table */}
+          <div className="p-4">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right border border-slate-200 rounded-lg overflow-hidden">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
                     <th className="p-2">م</th>
-                    <th className="p-2">مبلغ السوم</th>
-                    <th className="p-2">اسم السائم</th>
+                    <th className="p-2">مبلغ السومة</th>
+                    <th className="p-2">اسم صاحب السومة</th>
                     <th className="p-2">رقم الهاتف</th>
-                    <th className="p-2">ملاحظات</th>
+                    <th className="p-2">الملاحظات</th>
                   </tr>
                 </thead>
                 <tbody>
                   {offersTimeline.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-3 text-center text-slate-400">لا توجد سومات مسجلة بعد</td>
+                      <td colSpan={5} className="p-4 text-center text-slate-400">لا توجد سومات مسجلة بعد</td>
                     </tr>
                   ) : (
                     offersTimeline.map((o, idx) => (
                       <tr key={o.id || idx} className="border-t border-slate-100">
                         <td className="p-2 font-bold">{idx + 1}</td>
-                        <td className="p-2 font-extrabold text-emerald-900">{Number(o.offer_amount).toLocaleString('en-US')}</td>
+                        <td className="p-2 font-extrabold text-emerald-900">{Number(o.offer_amount).toLocaleString('en-US')} د.ك</td>
                         <td className="p-2">{o.bidder_name || '-'}</td>
                         <td className="p-2" dir="ltr">{o.bidder_phone || '-'}</td>
                         <td className="p-2 text-slate-500">{o.notes || '-'}</td>
@@ -949,62 +953,6 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 </tbody>
               </table>
             </div>
-
-            {/* Type-specific fields (ONLY for non-land, or land regulatory fields) */}
-            {propertyType === 'land' ? (
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-emerald-50">
-                <TechInput label="الاستخدام التنظيمي" value={technicalSpecs.land_use} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, land_use: v })} placeholder="سكن خاص" />
-                <TechInput label="فحص التربة" value={technicalSpecs.soil_test} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, soil_test: v })} placeholder="منجز" />
-                <TechInput label="حالة الأرض" value={technicalSpecs.build_status} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, build_status: v })} placeholder="أرض فضاء" />
-              </div>
-            ) : (
-              <div className="space-y-3 pt-2 border-t border-emerald-100">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <TechInput label="الأدوار" value={generalSpecs.floors} onChange={(v) => setGeneralSpecs({ ...generalSpecs, floors: v })} placeholder="3 أدوار" />
-                  <TechInput label="الغرف" value={generalSpecs.rooms} onChange={(v) => setGeneralSpecs({ ...generalSpecs, rooms: v })} />
-                  <TechInput label="الحمامات" value={generalSpecs.bathrooms} onChange={(v) => setGeneralSpecs({ ...generalSpecs, bathrooms: v })} />
-                  <TechInput label="عمر البناء" value={technicalSpecs.building_age} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, building_age: v })} placeholder="5 سنوات" />
-                </div>
-
-                {isIncomeBuilding && (
-                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1">
-                        <Calculator className="w-4 h-4 text-emerald-700" />
-                        الوحدات وحساب الدخل والعائد تلقائياً
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {(UNIT_CATEGORY_OPTIONS[propertyType] || []).map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => addIncomeUnit(opt.value)}
-                            className="bg-emerald-700 text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
-                          >
-                            + {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {incomeUnits.map((u, idx) => (
-                      <div key={idx} className="grid grid-cols-4 gap-2 items-center bg-white p-2 rounded-lg border border-emerald-100 text-xs">
-                        <input value={u.model_name} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, model_name: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="النموذج" />
-                        <input type="number" value={u.unit_count} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, unit_count: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="العدد" />
-                        <input type="number" value={u.monthly_rent} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, monthly_rent: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="الإيجار" />
-                        <button type="button" onClick={() => setIncomeUnits(incomeUnits.filter((_, i) => i !== idx))} className="text-red-500 justify-self-end cursor-pointer">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                    <div className="grid grid-cols-3 gap-2 bg-emerald-800 text-white p-2 rounded-lg text-center text-[11px]">
-                      <div>الشهري: <b>{incomeMetrics.monthly.toLocaleString('en-US')} د.ك</b></div>
-                      <div>السنوي: <b>{incomeMetrics.annual.toLocaleString('en-US')} د.ك</b></div>
-                      <div>العائد: <b>{incomeMetrics.roi}%</b></div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1055,11 +1003,89 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* Bottom 3 Cards: الوصف والملاحظات + الصور والمخطط + مصدر العرض وبيانات الإدخال */}
+      {/* القسم المستقل الثاني: وصف القسيمة */}
+      <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">
+          {propertyType === 'land' ? 'وصف القسيمة / البيانات التنظيمية' : `وصف القسيمة (${typeInfo?.label})`}
+        </div>
+        <div className="p-4 space-y-3">
+          {propertyType === 'land' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <TechInput label="الاستخدام التنظيمي" value={technicalSpecs.land_use} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, land_use: v })} placeholder="سكن خاص" />
+              <TechInput label="فحص التربة" value={technicalSpecs.soil_test} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, soil_test: v })} placeholder="منجز" />
+              <TechInput label="حالة الأرض" value={technicalSpecs.build_status} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, build_status: v })} placeholder="أرض فضاء" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <TechInput
+                label="عدد الأدوار"
+                value={generalSpecs.floors}
+                onChange={(v) => setGeneralSpecs({ ...generalSpecs, floors: v })}
+                placeholder="مثال: 3 أدوار"
+              />
+              <TechInput
+                label="عمر البناء"
+                value={technicalSpecs.building_age}
+                onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, building_age: v })}
+                placeholder="مثال: 5 سنوات"
+              />
+              <label className="flex items-center gap-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2 text-xs font-extrabold text-emerald-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(generalSpecs.has_basement)}
+                  onChange={(e) => setGeneralSpecs({ ...generalSpecs, has_basement: e.target.checked })}
+                  className="rounded text-emerald-700"
+                />
+                <span>يوجد سرداب</span>
+              </label>
+            </div>
+          )}
+
+          {isIncomeBuilding && (
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1">
+                  <Calculator className="w-4 h-4 text-emerald-700" />
+                  الوحدات وحساب الدخل والعائد تلقائياً
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {(UNIT_CATEGORY_OPTIONS[propertyType] || []).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => addIncomeUnit(opt.value)}
+                      className="bg-emerald-700 text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
+                    >
+                      + {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {incomeUnits.map((u, idx) => (
+                <div key={idx} className="grid grid-cols-4 gap-2 items-center bg-white p-2 rounded-lg border border-emerald-100 text-xs">
+                  <input value={u.model_name} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, model_name: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="النموذج" />
+                  <input type="number" value={u.unit_count} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, unit_count: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="العدد" />
+                  <input type="number" value={u.monthly_rent} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, monthly_rent: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="الإيجار" />
+                  <button type="button" onClick={() => setIncomeUnits(incomeUnits.filter((_, i) => i !== idx))} className="text-red-500 justify-self-end cursor-pointer">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <div className="grid grid-cols-3 gap-2 bg-emerald-800 text-white p-2 rounded-lg text-center text-[11px]">
+                <div>الشهري: <b>{incomeMetrics.monthly.toLocaleString('en-US')} د.ك</b></div>
+                <div>السنوي: <b>{incomeMetrics.annual.toLocaleString('en-US')} د.ك</b></div>
+                <div>العائد: <b>{incomeMetrics.roi}%</b></div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom 3 Cards: وصف العقار + الصور والمخطط + مصدر العرض وبيانات الإدخال */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* 10. الوصف الداخلي والوصف العام المنقح */}
+        {/* 10. وصف العقار */}
         <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">الوصف والملاحظات</div>
+          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">وصف العقار</div>
           <div className="p-3 space-y-2.5">
             <div>
               <label className="block text-[11px] font-bold text-emerald-900 mb-1">وصف عام منقّح للنشر (واتساب و A4)</label>
@@ -1072,12 +1098,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">وصف وملاحظات داخلية للمكتب</label>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">وصف شامل للعقار وتفاصيله ومميزاته</label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="ملاحظات داخلية خاصة بالمكتب..."
+                placeholder="اكتب وصفاً شاملاً للعقار وتفاصيله ومميزاته..."
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50 outline-none"
               />
             </div>
@@ -1276,8 +1302,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <input type="text" inputMode="numeric" placeholder="مبلغ السوم (د.ك بدون أفلاس) *" value={newOfferAmount} onChange={(e) => setNewOfferAmount(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="text" minLength={2} placeholder="اسم السائم (حرفين على الأقل)" value={newOfferBidder} onChange={(e) => setNewOfferBidder(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input type="text" inputMode="numeric" placeholder="مبلغ السومة (د.ك بدون أفلاس) *" value={newOfferAmount} onChange={(e) => setNewOfferAmount(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input type="text" minLength={2} placeholder="اسم صاحب السومة (حرفين على الأقل)" value={newOfferBidder} onChange={(e) => setNewOfferBidder(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
             <input type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} placeholder="رقم الهاتف (8 أرقام)" value={newOfferPhone} onChange={(e) => setNewOfferPhone(sanitizePhoneInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
             <input type="text" placeholder="ملاحظات" value={newOfferNotes} onChange={(e) => setNewOfferNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
             <button onClick={handleAddOffer} className="w-full bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">

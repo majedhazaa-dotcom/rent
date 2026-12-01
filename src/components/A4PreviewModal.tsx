@@ -50,7 +50,8 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   const floorplanPhoto = allMedia.find((m: any) => m.media_type === 'image' && m.media_category === 'floorplan');
 
   const features: string[] = [];
-  if (property.site_nature) features.push(`طبيعة الموقع: ${property.site_nature}${property.site_nature_details ? ` (${property.site_nature_details})` : ''}`);
+  if (property.site_nature) features.push(`الموقع: ${property.site_nature}${property.site_nature_details ? ` (${property.site_nature_details})` : ''}`);
+  if (property.land_shape) features.push(`واجهة الأرض: ${property.land_shape}`);
   if (property.dimensions) features.push(`الأبعاد: ${property.dimensions}`);
   if (property.frontage) features.push(`الواجهة: ${property.frontage}`);
   if (property.setback) features.push(`الارتداد: ${property.setback}`);
@@ -339,7 +340,8 @@ const GridCell: React.FC<{ label: string; value: string }> = ({ label, value }) 
 
 function translateSpecKey(key: string): string {
   const map: Record<string, string> = {
-    floors: 'الأدوار',
+    floors: 'عدد الأدوار',
+    has_basement: 'يوجد سرداب',
     rooms: 'عدد الغرف',
     bathrooms: 'الحمامات',
     elevator: 'مصعد',
