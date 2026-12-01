@@ -953,6 +953,11 @@ export const ClientsAndMatchingView: React.FC<{
                                 {m.asking_price ? `${Number(m.asking_price).toLocaleString('en-US')} د.ك` : ''}
                               </div>
                               <div className="text-[10px] text-emerald-700 mt-0.5">{m.match_reasons?.join(' • ')}</div>
+                              {m.over_circulated && (
+                                <div className="text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded mt-1 inline-block">
+                                  تنبيه سوقي: عقار متداول بكثرة (معروض لدى {m.over_circulated.brokers_count} وسطاء)
+                                </div>
+                              )}
                             </div>
                             <div className="flex flex-col items-end gap-1.5 shrink-0">
                               <span className="bg-emerald-700 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-lg">

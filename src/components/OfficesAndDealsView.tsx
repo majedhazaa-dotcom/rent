@@ -19,6 +19,10 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
   const [oPhones, setOPhones] = useState('');
   const [oAreas, setOAreas] = useState('');
   const [oSplit, setOSplit] = useState('50');
+  const [oTier, setOTier] = useState('مباشر مع المالك');
+  const [oRating, setORating] = useState('متعاون');
+  const [officeSearch, setOfficeSearch] = useState('');
+  const [officeRatingFilter, setOfficeRatingFilter] = useState('');
 
   // New / Edit Deal Form
   const [showNewDeal, setShowNewDeal] = useState(false);
@@ -34,18 +38,23 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
 
   const loadAll = () => {
     apiFetch('/api/deals').then(setDeals);
-    apiFetch('/api/offices').then(setOffices);
+    const qs = new URLSearchParams({
+      ...(officeSearch.trim() ? { search: officeSearch.trim() } : {}),
+      ...(officeRatingFilter ? { rating: officeRatingFilter } : {}),
+    });
+    apiFetch(`/api/offices?${qs.toString()}`).then(setOffices);
     apiFetch('/api/properties?is_draft=0').then(setProperties);
     apiFetch('/api/clients').then(setClients);
   };
 
   useEffect(() => {
     loadAll();
-  }, []);
+  }, [officeSearch, officeRatingFilter]);
 
   const openNewOfficeForm = () => {
     setEditingOfficeId(null);
     setOName(''); setOContact(''); setOPhones(''); setOAreas(''); setOSplit('50');
+    setOTier('مباشر مع المالك'); setORating('متعاون');
     setShowNewOffice(true);
   };
 
@@ -56,6 +65,8 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
     setOPhones(Array.isArray(o.phones) ? o.phones[0] || '' : '');
     setOAreas(Array.isArray(o.covered_areas) ? o.covered_areas.join('، ') : '');
     setOSplit(String(o.default_commission_split ?? 50));
+    setOTier(o.broker_tier || 'مباشر مع المالك');
+    setORating(o.credibility_rating || 'متعاون');
     setShowNewOffice(true);
   };
 
@@ -67,6 +78,8 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
       phones: oPhones,
       covered_areas: oAreas,
       default_commission_split: Number(oSplit),
+      broker_tier: oTier,
+      credibility_rating: oRating,
     };
     if (editingOfficeId) {
       await apiFetch(`/api/offices/${editingOfficeId}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -335,7 +348,26 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
 
       {subTab === 'offices' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <input
+                placeholder="بحث باسم المكتب / الوسيط أو الهاتف..."
+                value={officeSearch}
+                onChange={(e) => setOfficeSearch(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white w-64"
+              />
+              <select
+                value={officeRatingFilter}
+                onChange={(e) => setOfficeRatingFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold"
+              >
+                <option value="">كل التقييمات</option>
+                <option value="جاد وموثوق">جاد وموثوق</option>
+                <option value="متعاون">متعاون</option>
+                <option value="بطيء الاستجابة">بطيء الاستجابة</option>
+                <option value="غير متجاوب">غير متجاوب</option>
+              </select>
+            </div>
             <button
               onClick={() => (showNewOffice && !editingOfficeId ? setShowNewOffice(false) : openNewOfficeForm())}
               className="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -360,6 +392,18 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
               <input required type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} title="رقم الهاتف يجب أن يكون 8 أرقام فقط" placeholder="رقم الهاتف (8 أرقام) *" value={oPhones} onChange={(e) => setOPhones(sanitizePhoneInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input placeholder="المناطق التي يغطيها (مفصولة بفاصلة)" value={oAreas} onChange={(e) => setOAreas(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input type="number" placeholder="نسبة تقسيم العمولة الافتراضية (%)" value={oSplit} onChange={(e) => setOSplit(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <select value={oTier} onChange={(e) => setOTier(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold">
+                <option value="مباشر مع المالك">مباشر مع المالك</option>
+                <option value="طرف أول">طرف أول</option>
+                <option value="طرف ثاني">طرف ثاني</option>
+                <option value="طرف ثالث">طرف ثالث</option>
+              </select>
+              <select value={oRating} onChange={(e) => setORating(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold">
+                <option value="جاد وموثوق">جاد وموثوق</option>
+                <option value="متعاون">متعاون</option>
+                <option value="بطيء الاستجابة">بطيء الاستجابة</option>
+                <option value="غير متجاوب">غير متجاوب</option>
+              </select>
               <div className="sm:col-span-3 flex gap-2">
                 <button type="submit" className="flex-1 bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
                   {editingOfficeId ? 'حفظ تعديلات المكتب' : 'حفظ المكتب المتعاون'}
@@ -397,7 +441,18 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
                   </div>
                 </div>
                 <div className="text-xs text-slate-500 space-y-1">
-                  <div>الهواتف: {o.phones?.join(' ، ')}</div>
+                  <div className="flex flex-wrap gap-1.5 mb-1">
+                    <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                      {o.broker_tier || 'مباشر مع المالك'}
+                    </span>
+                    <span className="bg-[#8D91AC]/15 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                      التقييم: {o.credibility_rating || 'متعاون'}
+                    </span>
+                    <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                      العقارات: {o.shared_properties_count || 0}
+                    </span>
+                  </div>
+                  <div>الهواتف: <span dir="ltr">{o.phones?.join(' ، ')}</span></div>
                   <div>المناطق المغطاة: {o.covered_areas?.join(' ، ')}</div>
                   <div className="text-emerald-800 font-bold">اتفاقية التقسيم الافتراضية: {o.default_commission_split}%</div>
                 </div>

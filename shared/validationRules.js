@@ -177,6 +177,13 @@ export function validatePropertyFields(body = {}, options = {}) {
           fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
         }
       }
+      if (body.commission_split_preset === 'نسبة مخصصة') {
+        const ourPct = Number(body.our_split_pct);
+        const brokerPct = Number(body.broker_split_pct);
+        if (!Number.isFinite(ourPct) || !Number.isFinite(brokerPct) || ourPct <= 0 || brokerPct <= 0 || ourPct + brokerPct !== 100) {
+          fieldErrors.commission_split = 'النسبة المخصصة لتقسيم العمولة يجب أن يكون مجموعها 100% (مثال: 70% و 30%)';
+        }
+      }
     }
   }
 

@@ -260,6 +260,28 @@ export const PropertiesListView: React.FC<{
                     )}
                   </div>
 
+                  {p.source_type === 'cooperating_office' && (p.commission_split_preset || p.office_commission_agreement) && (
+                    <div className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg mb-2 font-bold">
+                      اتفاق العمولة: {p.commission_split_preset || ''} {p.office_commission_agreement ? `— ${p.office_commission_agreement}` : ''}
+                    </div>
+                  )}
+
+                  {p.over_circulated && (
+                    <div className="text-[11px] text-amber-950 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded-lg mb-2 space-y-1">
+                      <div className="font-extrabold flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        تنبيه سوقي: عقار متداول بكثرة (معروض لدى {p.over_circulated.brokers_count} وسطاء)
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(p.over_circulated.brokers || []).map((b: any, i: number) => (
+                          <span key={i} className="bg-white border border-amber-200 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            {b.name} {b.asking_price ? `(${Number(b.asking_price).toLocaleString('en-US')} د.ك)` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {p.days_since_followup >= 30 && !p.is_draft && (
                     <div className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg mb-2 inline-flex items-center gap-1 font-semibold">
                       <AlertTriangle className="w-3.5 h-3.5" />

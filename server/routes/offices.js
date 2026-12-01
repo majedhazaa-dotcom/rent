@@ -6,13 +6,28 @@ import { isValidPhone, isValidName, normalizePhone } from '../../shared/validati
 const router = express.Router();
 
 router.get('/', requireAuth, (req, res) => {
+  const { search = '', rating = '' } = req.query;
+  const conditions = ['1=1'];
+  const params = [];
+
+  if (rating) {
+    conditions.push('co.credibility_rating = ?');
+    params.push(String(rating));
+  }
+  if (search && String(search).trim()) {
+    const q = `%${String(search).trim()}%`;
+    conditions.push('(co.office_name LIKE ? OR co.contact_person LIKE ? OR co.phones LIKE ?)');
+    params.push(q, q, q);
+  }
+
   const rows = db.prepare(`
     SELECT co.*,
-      (SELECT COUNT(*) FROM properties p WHERE p.cooperating_office_id = co.id AND p.is_draft = 0) AS shared_properties_count,
+      (SELECT COUNT(*) FROM properties p WHERE p.cooperating_office_id = co.id AND COALESCE(p.is_deleted, 0) = 0) AS shared_properties_count,
       (SELECT COUNT(*) FROM deals d WHERE d.cooperating_office_id = co.id) AS deals_count
     FROM cooperating_offices co
+    WHERE ${conditions.join(' AND ')}
     ORDER BY co.id DESC
-  `).all();
+  `).all(...params);
 
   res.json(rows.map((r) => ({
     ...r,
@@ -22,7 +37,16 @@ router.get('/', requireAuth, (req, res) => {
 });
 
 router.post('/', requireAuth, (req, res) => {
-  const { office_name, contact_person, phones, covered_areas, default_commission_split = 50, notes = '' } = req.body || {};
+  const {
+    office_name,
+    contact_person,
+    phones,
+    covered_areas,
+    default_commission_split = 50,
+    broker_tier = 'مباشر مع المالك',
+    credibility_rating = 'متعاون',
+    notes = '',
+  } = req.body || {};
   if (!isValidName(office_name) || !isValidName(contact_person)) {
     return res.status(400).json({ error: 'اسم المكتب واسم الوسيط مطلوبان (لا يقل كل منهما عن حرفين)' });
   }
@@ -51,14 +75,16 @@ router.post('/', requireAuth, (req, res) => {
     : String(covered_areas || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   const info = db.prepare(`
-    INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, default_commission_split, notes, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, default_commission_split, broker_tier, credibility_rating, notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     office_name.trim(),
     contact_person.trim(),
     JSON.stringify(normalizedPhones),
     JSON.stringify(areasArr),
     Number(default_commission_split) || 50,
+    broker_tier,
+    credibility_rating,
     notes,
     req.user.id
   );
@@ -68,7 +94,16 @@ router.post('/', requireAuth, (req, res) => {
 
 router.put('/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
-  const { office_name, contact_person, phones, covered_areas, default_commission_split = 50, notes = '' } = req.body || {};
+  const {
+    office_name,
+    contact_person,
+    phones,
+    covered_areas,
+    default_commission_split = 50,
+    broker_tier = 'مباشر مع المالك',
+    credibility_rating = 'متعاون',
+    notes = '',
+  } = req.body || {};
   if (!office_name || !contact_person) {
     return res.status(400).json({ error: 'اسم المكتب واسم الوسيط/جهة الاتصال مطلوبان' });
   }
@@ -86,7 +121,7 @@ router.put('/:id', requireAuth, (req, res) => {
 
   db.prepare(`
     UPDATE cooperating_offices SET
-      office_name = ?, contact_person = ?, phones = ?, covered_areas = ?, default_commission_split = ?, notes = ?
+      office_name = ?, contact_person = ?, phones = ?, covered_areas = ?, default_commission_split = ?, broker_tier = ?, credibility_rating = ?, notes = ?
     WHERE id = ?
   `).run(
     office_name.trim(),
@@ -94,6 +129,8 @@ router.put('/:id', requireAuth, (req, res) => {
     JSON.stringify(normalizedPhones),
     JSON.stringify(areasArr),
     Number(default_commission_split) || 50,
+    broker_tier,
+    credibility_rating,
     notes,
     id
   );

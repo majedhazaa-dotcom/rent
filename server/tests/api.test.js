@@ -276,3 +276,39 @@ test('WhatsApp smart parser extracts Kuwaiti real estate fields accurately', () 
   assert.equal(parsed.phone, '99887766');
   assert.equal(parsed.floors_count, '3');
 });
+
+test('External brokers custom commission split must sum to 100%', () => {
+  const badSplit = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'villa',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    plot_number: '149',
+    site_nature: 'شارع واحد',
+    source_type: 'cooperating_office',
+    coop_broker_name: 'مكتب الخليج',
+    coop_broker_phone: '99887766',
+    commission_split_preset: 'نسبة مخصصة',
+    our_split_pct: 60,
+    broker_split_pct: 30,
+  });
+  assert.ok(badSplit.length > 0);
+
+  const validSplit = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'villa',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '3',
+    plot_number: '149',
+    site_nature: 'شارع واحد',
+    source_type: 'cooperating_office',
+    coop_broker_name: 'مكتب الخليج',
+    coop_broker_phone: '99887766',
+    commission_split_preset: 'نسبة مخصصة',
+    our_split_pct: 70,
+    broker_split_pct: 30,
+  });
+  assert.equal(validSplit.length, 0);
+});

@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db/database.js';
 import { requireAuth, maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
-import { validateClientPayloadWithDetails, validateClientRequestPayloadWithDetails } from '../utils/validation.js';
+import { validateClientPayloadWithDetails, validateClientRequestPayloadWithDetails, findOverCirculatedProperty } from '../utils/validation.js';
 import { normalizePhone } from '../../shared/validationRules.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
 
@@ -61,10 +61,15 @@ router.get('/lookup-by-phone', requireAuth, (req, res) => {
   });
 
   if (client || matchedOffice) {
+    let enrichedOffice = matchedOffice || null;
+    if (enrichedOffice) {
+      const propCnt = db.prepare(`SELECT COUNT(*) AS cnt FROM properties WHERE cooperating_office_id = ? AND COALESCE(is_deleted, 0) = 0`).get(enrichedOffice.id)?.cnt || 0;
+      enrichedOffice = { ...enrichedOffice, properties_count: propCnt };
+    }
     return res.json({
       found: true,
       client: client || null,
-      office: matchedOffice || null,
+      office: enrichedOffice,
     });
   }
 
@@ -213,7 +218,10 @@ router.get('/requests/all', requireAuth, (req, res) => {
   `).all();
 
   const enriched = rows.map((r) => {
-    const matches = findMatchesForRequest(r).map((m) => maskPropertyOwner(m, req.user));
+    const matches = findMatchesForRequest(r).map((m) => ({
+      ...maskPropertyOwner(m, req.user),
+      over_circulated: findOverCirculatedProperty({ area: m.area, block: m.block, plot_number: m.plot_number, paci_number: m.paci_number, excludeId: m.id }),
+    }));
     const maskedClient = maskClientForUser({ phone: r.client_phone, created_by: r.client_created_by }, req.user);
     return {
       ...r,

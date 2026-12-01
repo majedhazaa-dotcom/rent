@@ -162,7 +162,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [coopBrokerPhone, setCoopBrokerPhone] = useState('');
   const [brokerTier, setBrokerTier] = useState('مباشر مع المالك');
   const [brokerRating, setBrokerRating] = useState('متعاون');
-  const [commissionSplitPreset, setCommissionSplitPreset] = useState('50% / 50%');
+  const [commissionSplitPreset, setCommissionSplitPreset] = useState('50% لنا / 50% للوسيط');
+  const [ourSplitPct, setOurSplitPct] = useState('50');
+  const [brokerSplitPct, setBrokerSplitPct] = useState('50');
   const [officeCommissionAgreement, setOfficeCommissionAgreement] = useState('');
   const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
 
@@ -313,7 +315,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               setCooperatingOfficeId(String(res.office.id));
               if (res.office.broker_tier) setBrokerTier(res.office.broker_tier);
               if (res.office.credibility_rating) setBrokerRating(res.office.credibility_rating);
-              setPhoneRecognizedName(`تم التعرف تلقائياً على المكتب: ${res.office.office_name} (${res.office.credibility_rating || 'متعاون'})`);
+              setPhoneRecognizedName(
+                `تم التعرف تلقائياً على الوسيط: ${res.office.office_name} (${res.office.credibility_rating || 'متعاون'}) • سبق التعامل في ${res.office.properties_count || 0} عقار`
+              );
             } else if (res.client) {
               setCoopBrokerName(res.client.full_name);
               setPhoneRecognizedName(`تم التعرف تلقائياً على العميل: ${res.client.full_name}`);
@@ -354,6 +358,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         cooperating_office_id: cooperatingOfficeId,
         coop_broker_name: coopBrokerName,
         coop_broker_phone: coopBrokerPhone,
+        commission_split_preset: commissionSplitPreset,
+        our_split_pct: ourSplitPct,
+        broker_split_pct: brokerSplitPct,
       },
       { isDraft: false, skipOwnerValidation: ownerDetailsHidden }
     );
@@ -361,7 +368,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     operationType, propertyType, governorate, area, block, plotNumber, siteNature,
     areaSqm, askingPrice, currentOfferPrice, paciNumber, sourceType,
     ownerClientId, ownerNameOverride, ownerPhoneOverride, ownerDetailsHidden,
-    cooperatingOfficeId, coopBrokerName, coopBrokerPhone,
+    cooperatingOfficeId, coopBrokerName, coopBrokerPhone, commissionSplitPreset, ourSplitPct, brokerSplitPct,
   ]);
 
   const isPropertyFormValid = validationResult.errors.length === 0;
@@ -1686,33 +1693,74 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       onChange={(e) => setBrokerRating(e.target.value)}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white font-bold"
                     >
-                      <option value="ممتاز وجاد">ممتاز وجاد</option>
+                      <option value="جاد وموثوق">جاد وموثوق</option>
                       <option value="متعاون">متعاون</option>
                       <option value="بطيء الاستجابة">بطيء الاستجابة</option>
-                      <option value="غير دقيق">غير دقيق</option>
+                      <option value="غير متجاوب">غير متجاوب</option>
                     </select>
                   </div>
                 </div>
                 <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                  <label className="block text-[10px] font-bold text-slate-700">اتفاق تقسيم العمولة المسبق</label>
-                  <div className="flex gap-1.5">
-                    {['50% / 50%', '60% / 40%', 'نسبة مخصصة'].map((preset) => (
+                  <label className="block text-[10px] font-bold text-slate-700">
+                    اتفاق تقسيم العمولة مع الطرف الخارجي <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '50% لنا / 50% للوسيط', our: '50', broker: '50' },
+                      { label: '60% لنا / 40% للوسيط', our: '60', broker: '40' },
+                      { label: 'نسبة مخصصة', our: ourSplitPct, broker: brokerSplitPct },
+                    ].map((preset) => (
                       <button
-                        key={preset}
+                        key={preset.label}
                         type="button"
-                        onClick={() => setCommissionSplitPreset(preset)}
-                        className={`flex-1 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          commissionSplitPreset === preset
+                        onClick={() => {
+                          setCommissionSplitPreset(preset.label);
+                          if (preset.label !== 'نسبة مخصصة') {
+                            setOurSplitPct(preset.our);
+                            setBrokerSplitPct(preset.broker);
+                          }
+                        }}
+                        className={`flex-1 py-1.5 px-2 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                          commissionSplitPreset === preset.label
                             ? 'bg-emerald-700 text-white border-emerald-700'
                             : 'bg-slate-50 border-slate-200 text-slate-700'
                         }`}
                       >
-                        {preset}
+                        {preset.label}
                       </button>
                     ))}
                   </div>
+                  {commissionSplitPreset === 'نسبة مخصصة' && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        placeholder="نسبتنا %"
+                        value={ourSplitPct}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setOurSplitPct(v);
+                          if (Number(v) >= 0 && Number(v) <= 100) setBrokerSplitPct(String(100 - Number(v)));
+                        }}
+                        className="px-2 py-1 rounded-lg border border-slate-200 text-[11px]"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        placeholder="نسبة الوسيط %"
+                        value={brokerSplitPct}
+                        onChange={(e) => setBrokerSplitPct(e.target.value)}
+                        className="px-2 py-1 rounded-lg border border-slate-200 text-[11px]"
+                      />
+                    </div>
+                  )}
+                  {validationResult.fieldErrors.commission_split && (
+                    <p className="text-[11px] font-bold text-rose-600">{validationResult.fieldErrors.commission_split}</p>
+                  )}
                   <input
-                    placeholder="ملاحظة اتفاق العمولة (مثال: 50% للمكتب من إجمالي 1%)"
+                    placeholder="ملاحظات الاتفاق (مثال: السعي من المشتري فقط أو تقسيم سعي الطرفين)"
                     value={officeCommissionAgreement}
                     onChange={(e) => setOfficeCommissionAgreement(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]"

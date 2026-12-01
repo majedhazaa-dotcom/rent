@@ -187,7 +187,16 @@ router.get('/', requireAuth, (req, res) => {
     ORDER BY p.updated_at DESC, p.id DESC
   `).all(...params);
 
-  res.json(rows.map((r) => enrichProperty(r, req.user)));
+  res.json(rows.map((r) => ({
+    ...enrichProperty(r, req.user),
+    over_circulated: findOverCirculatedProperty({
+      area: r.area,
+      block: r.block,
+      plot_number: r.plot_number,
+      paci_number: r.paci_number,
+      excludeId: r.id,
+    }),
+  })));
 });
 
 router.get('/:id', requireAuth, (req, res) => {
@@ -272,26 +281,31 @@ router.post('/', requireAuth, (req, res) => {
   });
   if (duplicates.length > 0) {
     const firstDup = duplicates[0];
-    if (!isAdminRole) {
-      return res.status(409).json({
-        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
-        duplicates,
-        existing_property_id: firstDup.id,
-        responsible_agent: firstDup.created_by_name,
-        admin_override_allowed: false,
-      });
+    const isExternalMultiBroker = body.source_type === 'cooperating_office' &&
+      duplicates.every((d) => d.source_type === 'cooperating_office' && d.created_by !== req.user.id);
+
+    if (!isExternalMultiBroker) {
+      if (!isAdminRole) {
+        return res.status(409).json({
+          error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+          duplicates,
+          existing_property_id: firstDup.id,
+          responsible_agent: firstDup.created_by_name,
+          admin_override_allowed: false,
+        });
+      }
+      if (!body.confirm_duplicate) {
+        return res.status(409).json({
+          error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
+          duplicates,
+          existing_property_id: firstDup.id,
+          responsible_agent: firstDup.created_by_name,
+          requires_confirmation: true,
+          admin_override_allowed: true,
+        });
+      }
+      logAudit(req.user.id, 'admin_duplicate_override', 'property', firstDup.id, `تجاوز المدير تحذير التكرار عند إضافة عقار مطابق للعقار #${firstDup.id}`);
     }
-    if (!body.confirm_duplicate) {
-      return res.status(409).json({
-        error: `تنبيه: هذا العقار مسجل مسبقاً في النظام (المسؤول: ${firstDup.created_by_name || 'غير محدد'})`,
-        duplicates,
-        existing_property_id: firstDup.id,
-        responsible_agent: firstDup.created_by_name,
-        requires_confirmation: true,
-        admin_override_allowed: true,
-      });
-    }
-    logAudit(req.user.id, 'admin_duplicate_override', 'property', firstDup.id, `تجاوز المدير تحذير التكرار عند إضافة عقار مطابق للعقار #${firstDup.id}`);
   }
 
   const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
