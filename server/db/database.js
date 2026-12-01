@@ -233,6 +233,12 @@ export function initSchema() {
   addPropCol('kuwait_finder_url', "TEXT DEFAULT ''");
   addPropCol('paci_number', "TEXT DEFAULT ''");
   addPropCol('site_nature_details', "TEXT DEFAULT ''");
+  addPropCol('public_description', "TEXT DEFAULT ''");
+
+  const mediaCols = db.prepare(`PRAGMA table_info(property_media)`).all().map((c) => c.name);
+  if (!mediaCols.includes('media_category')) {
+    db.exec(`ALTER TABLE property_media ADD COLUMN media_category TEXT DEFAULT 'photo';`);
+  }
   addPropCol('land_depth', "TEXT DEFAULT ''");
   addPropCol('land_shape', "TEXT DEFAULT 'مستطيلة'");
   addPropCol('sale_method', "TEXT DEFAULT 'fixed_price'");

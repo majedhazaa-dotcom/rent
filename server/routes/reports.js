@@ -184,4 +184,14 @@ router.get('/audit-logs', requireAuth, requireAdmin, (req, res) => {
   res.json(rows);
 });
 
+router.post('/audit-logs', requireAuth, (req, res) => {
+  const { action, entity_type = 'property', entity_id = null, details = '' } = req.body || {};
+  if (!action) return res.status(400).json({ error: 'نوع الحدث مطلوب' });
+  db.prepare(`
+    INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(req.user.id, action, entity_type, entity_id ? Number(entity_id) : null, details);
+  res.status(201).json({ ok: true });
+});
+
 export default router;

@@ -481,6 +481,7 @@ app.post('/api/properties', requireAuth, async (req, res) => {
       cooperating_office_id: resolvedCoopOfficeId,
       office_commission_agreement: body.office_commission_agreement || '',
       notes: body.notes || '',
+      public_description: body.public_description || '',
       created_by: req.user.id,
       next_followup_date: body.next_followup_date || null,
       followup_status: body.followup_status || 'available',
@@ -600,6 +601,7 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     cooperating_office_id: resolvedCoopOfficeId,
     office_commission_agreement: body.office_commission_agreement || '',
     notes: body.notes || '',
+    public_description: body.public_description || '',
     updated_at: new Date().toISOString(),
     last_followup_at: new Date().toISOString(),
     next_followup_date: body.next_followup_date || null,
@@ -651,14 +653,21 @@ app.post('/api/properties/:id/offers', requireAuth, async (req, res) => {
 app.post('/api/properties/:id/media', requireAuth, uploadMem.array('files', 10), async (req, res) => {
   const id = Number(req.params.id);
   const sb = getSupabase();
+  const mediaCategory = req.body?.media_category === 'floorplan' ? 'floorplan' : 'photo';
   const uploaded = [];
   for (const file of req.files || []) {
     const isVideo = file.mimetype.startsWith('video/');
     const dataUri = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
     const { data } = await sb
       .from('property_media')
-      .insert({ property_id: id, media_type: isVideo ? 'video' : 'image', file_path: dataUri, file_name: file.originalname })
-      .select('id, file_path, media_type, file_name')
+      .insert({
+        property_id: id,
+        media_type: isVideo ? 'video' : 'image',
+        media_category: mediaCategory,
+        file_path: dataUri,
+        file_name: file.originalname,
+      })
+      .select('id, file_path, media_type, media_category, file_name')
       .single();
     if (data) uploaded.push(data);
   }
@@ -1185,6 +1194,25 @@ app.put('/api/reports/settings', requireAuth, requireAdmin, async (req, res) => 
     }
   }
   res.json({ message: 'تم حفظ إعدادات النظام بنجاح' });
+});
+
+app.get('/api/reports/audit-logs', requireAuth, requireAdmin, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('audit_logs').select('*, users(full_name)').order('id', { ascending: false }).limit(50);
+  res.json((data || []).map((r) => ({ ...r, user_name: r.users?.full_name || '' })));
+});
+
+app.post('/api/reports/audit-logs', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  const { action, entity_type = 'property', entity_id = null, details = '' } = req.body || {};
+  await sb.from('audit_logs').insert({
+    user_id: req.user.id,
+    action,
+    entity_type,
+    entity_id: entity_id ? Number(entity_id) : null,
+    details,
+  });
+  res.status(201).json({ ok: true });
 });
 
 export default app;

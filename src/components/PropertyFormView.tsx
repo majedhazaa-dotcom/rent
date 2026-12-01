@@ -155,13 +155,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [officeCommissionAgreement, setOfficeCommissionAgreement] = useState('');
   const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
 
-  // 10. Notes
+  // 10. Notes (Internal + Public sanitized description)
   const [notes, setNotes] = useState('');
+  const [publicDescription, setPublicDescription] = useState('');
 
-  // 11. Media & Docs
+  // 11. Media (Photos & Floorplan) & Docs
   const [media, setMedia] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingFloorplans, setPendingFloorplans] = useState<File[]>([]);
 
   // 12. Entry & Follow-up
   const [createdByName, setCreatedByName] = useState(user?.full_name || '');
@@ -223,6 +225,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         }
         setOfficeCommissionAgreement(p.office_commission_agreement || '');
         setNotes(p.notes || '');
+        setPublicDescription(p.public_description || '');
         setMedia(p.media || []);
         setDocuments(p.documents || []);
         setCreatedByName(p.created_by_name || '');
@@ -303,7 +306,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     setCurrentOfferPrice('');
     setOffersTimeline([]);
     setNotes('');
+    setPublicDescription('');
     setPendingFiles([]);
+    setPendingFloorplans([]);
     setConfirmDuplicate(false);
   };
 
@@ -356,6 +361,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
         office_commission_agreement: officeCommissionAgreement,
         notes,
+        public_description: publicDescription,
         followup_status: followupStatus,
         confirm_duplicate: confirmDuplicate,
       };
@@ -368,9 +374,17 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       if (pendingFiles.length > 0 && targetId) {
         const fd = new FormData();
+        fd.append('media_category', 'photo');
         pendingFiles.forEach((f) => fd.append('files', f));
         await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd });
         setPendingFiles([]);
+      }
+      if (pendingFloorplans.length > 0 && targetId) {
+        const fd2 = new FormData();
+        fd2.append('media_category', 'floorplan');
+        pendingFloorplans.forEach((f) => fd2.append('files', f));
+        await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd2 });
+        setPendingFloorplans([]);
       }
 
       setSuccessMsg(res.message);
@@ -477,6 +491,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     hide_owner_from_staff: hideOwnerFromStaff,
     owner_details_hidden: ownerDetailsHidden,
     notes,
+    public_description: publicDescription,
+    media,
+    created_by_name: createdByName,
     followup_status: followupStatus,
   };
 
@@ -1038,59 +1055,77 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* Bottom 3 Cards: الملاحظات + الصور والفيديو + مصدر العرض وبيانات الإدخال */}
+      {/* Bottom 3 Cards: الوصف والملاحظات + الصور والمخطط + مصدر العرض وبيانات الإدخال */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* 10. الملاحظات العامة */}
+        {/* 10. الوصف الداخلي والوصف العام المنقح */}
         <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">الملاحظات العامة</div>
-          <div className="p-3">
-            <textarea
-              rows={5}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="ملاحظات عن العقار... (مثلاً: حالة العقار، المزايا، الملاحظات المهمة...)"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 outline-none"
-            />
+          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">الوصف والملاحظات</div>
+          <div className="p-3 space-y-2.5">
+            <div>
+              <label className="block text-[11px] font-bold text-emerald-900 mb-1">وصف عام منقّح للنشر (واتساب و A4)</label>
+              <textarea
+                rows={2}
+                value={publicDescription}
+                onChange={(e) => setPublicDescription(e.target.value)}
+                placeholder="وصف تسويقي للنشر بدون أي بيانات سرية أو رقم قسيمة..."
+                className="w-full px-3 py-1.5 rounded-xl border border-emerald-200 text-xs bg-emerald-50/30 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">وصف وملاحظات داخلية للمكتب</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="ملاحظات داخلية خاصة بالمكتب..."
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50 outline-none"
+              />
+            </div>
           </div>
         </div>
 
-        {/* 11. إرفاق صور وفيديوهات العقار */}
+        {/* 11. إرفاق صور العقار وصورة المخطط (الكروكي) */}
         <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">إرفاق صور وفيديوهات العقار</div>
+          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">صور العقار والمخطط (الكروكي)</div>
           <div className="p-3 space-y-2">
             <div className="grid grid-cols-2 gap-2">
-              <label className="border-2 border-dashed border-emerald-300 rounded-xl p-3 text-center cursor-pointer hover:bg-emerald-50">
+              <label className="border-2 border-dashed border-emerald-300 rounded-xl p-2.5 text-center cursor-pointer hover:bg-emerald-50">
                 <Upload className="w-5 h-5 text-emerald-700 mx-auto mb-1" />
-                <span className="text-[11px] font-bold text-emerald-900 block">إضافة صور (متعددة)</span>
+                <span className="text-[11px] font-bold text-emerald-900 block">صور العقار</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,video/*"
+                  onChange={(e) => setPendingFiles([...pendingFiles, ...Array.from(e.target.files || [])])}
+                  className="hidden"
+                />
+              </label>
+              <label className="border-2 border-dashed border-amber-400 rounded-xl p-2.5 text-center cursor-pointer hover:bg-amber-50">
+                <Upload className="w-5 h-5 text-amber-700 mx-auto mb-1" />
+                <span className="text-[11px] font-bold text-amber-900 block">صورة المخطط (الكروكي)</span>
                 <input
                   type="file"
                   multiple
                   accept="image/*"
-                  onChange={(e) => setPendingFiles([...pendingFiles, ...Array.from(e.target.files || [])])}
-                  className="hidden"
-                />
-              </label>
-              <label className="border-2 border-dashed border-emerald-300 rounded-xl p-3 text-center cursor-pointer hover:bg-emerald-50">
-                <Upload className="w-5 h-5 text-emerald-700 mx-auto mb-1" />
-                <span className="text-[11px] font-bold text-emerald-900 block">إضافة فيديو</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="video/*"
-                  onChange={(e) => setPendingFiles([...pendingFiles, ...Array.from(e.target.files || [])])}
+                  onChange={(e) => setPendingFloorplans([...pendingFloorplans, ...Array.from(e.target.files || [])])}
                   className="hidden"
                 />
               </label>
             </div>
-            {pendingFiles.length > 0 && (
+            {(pendingFiles.length > 0 || pendingFloorplans.length > 0) && (
               <div className="text-[11px] text-emerald-800 font-bold text-center">
-                تم اختيار {pendingFiles.length} ملف للرفع عند الحفظ
+                جاهز للرفع: {pendingFiles.length} صور عقار • {pendingFloorplans.length} مخطط
               </div>
             )}
             {media.length > 0 && (
               <div className="grid grid-cols-3 gap-1.5">
                 {media.map((m) => (
-                  <img key={m.id} src={m.file_path} alt="" className="h-14 w-full object-cover rounded-lg border" />
+                  <div key={m.id} className="relative">
+                    <img src={m.file_path} alt="" className="h-14 w-full object-cover rounded-lg border" />
+                    {m.media_category === 'floorplan' && (
+                      <span className="absolute bottom-0.5 right-0.5 bg-amber-600 text-white text-[9px] px-1 rounded">مخطط</span>
+                    )}
+                  </div>
                 ))}
               </div>
             )}

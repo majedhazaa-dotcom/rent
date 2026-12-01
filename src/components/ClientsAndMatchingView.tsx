@@ -625,10 +625,9 @@ export const ClientsAndMatchingView: React.FC<{
                     {req.matches.map((m: any) => (
                       <div
                         key={m.id}
-                        onClick={() => onOpenProperty(m.id)}
-                        className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 hover:bg-emerald-50 cursor-pointer flex items-center justify-between"
+                        className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between gap-2"
                       >
-                        <div>
+                        <div onClick={() => onOpenProperty(m.id)} className="cursor-pointer flex-1">
                           <div className="font-bold text-xs text-emerald-950">
                             {m.property_code} — {m.governorate} / {m.area}
                           </div>
@@ -638,9 +637,30 @@ export const ClientsAndMatchingView: React.FC<{
                           </div>
                           <div className="text-[10px] text-emerald-700 mt-0.5">{m.match_reasons?.join(' • ')}</div>
                         </div>
-                        <span className="bg-emerald-700 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg">
-                          {m.match_score}%
-                        </span>
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          <span className="bg-emerald-700 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-lg">
+                            {m.match_score}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiFetch('/api/reports/appointments', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  property_id: m.id,
+                                  client_id: req.client_id,
+                                  title: `طلب تنسيق معاينة: ${m.property_code} للعميل ${req.client_name}`,
+                                  appointment_type: 'viewing',
+                                  scheduled_at: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+                                }),
+                              });
+                              window.alert(`تم إرسال طلب تنسيق معاينة للعقار ${m.property_code}`);
+                            }}
+                            className="bg-[#8D91AC] hover:bg-[#767a96] text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
+                          >
+                            طلب تنسيق معاينة
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

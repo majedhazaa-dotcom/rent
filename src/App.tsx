@@ -145,11 +145,28 @@ export function App() {
               {companySettings.company_tiktok && <div>TikTok: @{companySettings.company_tiktok}</div>}
             </div>
           )}
-          <div className="bg-emerald-900/70 rounded-xl p-3">
-            <div className="text-xs font-extrabold text-white">{user.full_name}</div>
-            <div className="text-[11px] text-emerald-300 mt-0.5">
-              {user.role === 'admin' ? 'صلاحية: المدير العام' : 'صلاحية: موظف مبيعات'}
+          <div className="bg-emerald-900/70 rounded-xl p-3 space-y-2">
+            <div>
+              <div className="text-xs font-extrabold text-white">{user.full_name}</div>
+              <div className="text-[11px] text-emerald-300 mt-0.5">
+                {user.role === 'admin' ? 'صلاحية: المدير العام' : 'صلاحية: مسوق عقاري'}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const target = user.role === 'admin'
+                  ? { username: 'khaled', password: '123456' }
+                  : { username: 'admin', password: 'admin123' };
+                const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify(target) });
+                setToken(res.token);
+                setUser(res.user);
+                setView('dashboard');
+              }}
+              className="w-full py-1.5 px-2 rounded-lg bg-amber-300/20 hover:bg-amber-300/30 border border-amber-300/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+            >
+              تبديل سريع إلى: {user.role === 'admin' ? 'حساب مسوق (خالد)' : 'حساب المدير'}
+            </button>
           </div>
           <button
             onClick={handleLogout}

@@ -13,6 +13,7 @@ export const ReportsAndSettingsView: React.FC<{
   const [settings, setSettings] = useState<any[]>([]);
   const [sequences, setSequences] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
 
   // New user form (Admin only)
@@ -31,6 +32,9 @@ export const ReportsAndSettingsView: React.FC<{
         setSequences(res.sequences || []);
       });
       apiFetch('/api/auth/users').then(setUsersList);
+      if (user?.role === 'admin') {
+        apiFetch('/api/reports/audit-logs').then(setAuditLogs).catch(() => {});
+      }
     }
   };
 
@@ -360,6 +364,28 @@ export const ReportsAndSettingsView: React.FC<{
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Audit Logs (Admin Only) */}
+      <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
+        <h2 className="font-extrabold text-sm text-emerald-950">سجل المراقبة والعمليات (Audit Logs)</h2>
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-slate-400">لا توجد أحداث مسجلة بعد.</p>
+        ) : (
+          <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
+            {auditLogs.map((log) => (
+              <div key={log.id} className="py-2 flex flex-wrap justify-between gap-2">
+                <div>
+                  <span className="font-bold text-emerald-900">{log.user_name || 'النظام'}</span>
+                  <span className="mx-1.5 text-slate-400">•</span>
+                  <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">{log.action}</span>
+                  {log.details && <span className="mr-2 text-slate-600">{log.details}</span>}
+                </div>
+                <span className="text-[11px] text-slate-400" dir="ltr">{log.created_at}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

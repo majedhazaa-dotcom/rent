@@ -284,8 +284,8 @@ router.post('/', requireAuth, (req, res) => {
         sale_method, asking_price, current_offer_price, monthly_income, annual_income, roi_percent,
         source_type, owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
-        notes, created_by, next_followup_date, followup_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        notes, public_description, created_by, next_followup_date, followup_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       assignedCode,
       isDraft ? 1 : 0,
@@ -324,6 +324,7 @@ router.post('/', requireAuth, (req, res) => {
       resolvedCoopOfficeId,
       body.office_commission_agreement || '',
       body.notes || '',
+      body.public_description || '',
       req.user.id,
       body.next_followup_date || null,
       body.followup_status || 'available'
@@ -489,6 +490,7 @@ router.put('/:id', requireAuth, (req, res) => {
         cooperating_office_id = ?,
         office_commission_agreement = ?,
         notes = ?,
+        public_description = ?,
         updated_at = datetime('now'),
         last_followup_at = datetime('now'),
         next_followup_date = ?,
@@ -532,6 +534,7 @@ router.put('/:id', requireAuth, (req, res) => {
       resolvedCoopOfficeId,
       body.office_commission_agreement || '',
       body.notes || '',
+      body.public_description || '',
       body.next_followup_date || null,
       body.followup_status || existing.followup_status,
       id
@@ -597,9 +600,11 @@ router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res
   const prop = db.prepare('SELECT id FROM properties WHERE id = ?').get(id);
   if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
 
+  const mediaCategory = req.body?.media_category === 'floorplan' ? 'floorplan' : 'photo';
+
   const insert = db.prepare(`
-    INSERT INTO property_media (property_id, media_type, file_path, file_name, sort_order, is_cover)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO property_media (property_id, media_type, media_category, file_path, file_name, sort_order, is_cover)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
   const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM property_media WHERE property_id = ?').get(id).cnt;
@@ -608,8 +613,22 @@ router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res
   (req.files || []).forEach((file, idx) => {
     const isVideo = file.mimetype.startsWith('video/');
     const filePath = `/uploads/media/${file.filename}`;
-    const info = insert.run(id, isVideo ? 'video' : 'image', filePath, file.originalname, existingCount + idx, existingCount === 0 && idx === 0 && !isVideo ? 1 : 0);
-    uploaded.push({ id: info.lastInsertRowid, file_path: filePath, media_type: isVideo ? 'video' : 'image', file_name: file.originalname });
+    const info = insert.run(
+      id,
+      isVideo ? 'video' : 'image',
+      mediaCategory,
+      filePath,
+      file.originalname,
+      existingCount + idx,
+      existingCount === 0 && idx === 0 && !isVideo && mediaCategory === 'photo' ? 1 : 0
+    );
+    uploaded.push({
+      id: info.lastInsertRowid,
+      file_path: filePath,
+      media_type: isVideo ? 'video' : 'image',
+      media_category: mediaCategory,
+      file_name: file.originalname,
+    });
   });
 
   res.status(201).json({ uploaded });

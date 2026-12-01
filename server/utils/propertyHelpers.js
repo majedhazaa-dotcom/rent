@@ -86,7 +86,7 @@ export function generateWhatsappMessage(property) {
     property.dimensions ? `📏 الأبعاد: ${property.dimensions}` : null,
     property.asking_price ? `💰 السعر المطلوب: ${Number(property.asking_price).toLocaleString('en-US')} د.ك` : null,
     property.annual_income > 0 ? `📈 الدخل السنوي: ${Number(property.annual_income).toLocaleString('en-US')} د.ك (العائد ${property.roi_percent}%)` : null,
-    property.notes ? `📝 ملاحظات: ${property.notes}` : null,
+    (property.public_description || property.notes) ? `📝 الوصف: ${property.public_description || property.notes}` : null,
     companyPhone ? `📞 للاستفسار: ${companyPhone}` : null,
     companyEmail ? `✉️ ${companyEmail}` : null,
     socialLine ? `🌐 ${socialLine}` : null,
