@@ -24,6 +24,7 @@ import {
   normalizePhone,
 } from '../../shared/validationRules.js';
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
+import { AREA_COORDINATES } from '../../shared/kuwaitCoordinates.js';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -1088,6 +1089,17 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   placeholder="https://maps.google.com/... أو 29.286, 47.876"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const coords = AREA_COORDINATES[area];
+                    if (coords) setMapUrl(`${coords[0]}, ${coords[1]}`);
+                  }}
+                  className="w-full bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  تعبئة إحداثيات مركز ({area}) تلقائياً
+                </button>
                 <a
                   href={`https://www.google.com/maps/search/${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`}
                   target="_blank"

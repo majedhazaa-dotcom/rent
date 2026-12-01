@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users, Target, Plus, Phone, Sparkles, MessageSquarePlus, MapPin, X, Edit3, Trash2,
-  Link2, CheckCircle2, XCircle, Copy, Check, Clock, Image as ImageIcon
+  Link2, CheckCircle2, XCircle, Copy, Check, Clock, Image as ImageIcon, Download, Map, List
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { ShareBundleModal } from './ShareBundleModal';
 import { BrochureGeneratorModal } from './BrochureGeneratorModal';
+import { PropertiesMapView } from './PropertiesMapView';
+import { exportClientsToExcel, exportRequestsToExcel } from '../utils/excelExport';
 import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import {
   sanitizePhoneInput,
@@ -28,6 +30,7 @@ export const ClientsAndMatchingView: React.FC<{
   const [selectedMatches, setSelectedMatches] = useState<Record<number, number[]>>({});
   const [shareTarget, setShareTarget] = useState<{ propertyIds: number[]; clientId?: number; clientName?: string; clientPhone?: string } | null>(null);
   const [brochureMatchProp, setBrochureMatchProp] = useState<any | null>(null);
+  const [matchMapReqId, setMatchMapReqId] = useState<Record<number, boolean>>({});
   const [copiedOfferToken, setCopiedOfferToken] = useState<string | null>(null);
 
   // New / Edit Client Form (without Civil ID)
@@ -396,15 +399,25 @@ export const ClientsAndMatchingView: React.FC<{
       {subTab === 'clients' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 space-y-3">
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center gap-2">
               <span className="text-sm font-bold text-emerald-900">قائمة العملاء</span>
-              <button
-                onClick={() => (showNewClient && !editingClientId ? setShowNewClient(false) : openNewClientForm())}
-                className="bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                عميل جديد
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportClientsToExcel(clients)}
+                  className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  تصدير Excel
+                </button>
+                <button
+                  onClick={() => (showNewClient && !editingClientId ? setShowNewClient(false) : openNewClientForm())}
+                  className="bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  عميل جديد
+                </button>
+              </div>
             </div>
 
             {showNewClient && (
@@ -613,7 +626,15 @@ export const ClientsAndMatchingView: React.FC<{
 
       {subTab === 'requests' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => exportRequestsToExcel(requests)}
+              className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              تصدير الطلبات إلى Excel
+            </button>
             <button
               onClick={() => (showNewReq && !editingReqId ? setShowNewReq(false) : openNewRequestForm())}
               className="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -902,10 +923,37 @@ export const ClientsAndMatchingView: React.FC<{
                       <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
                       {req.matches_count} عقار مطابق
                     </span>
+                    {req.matches?.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setMatchMapReqId((p) => ({ ...p, [req.id]: !p[req.id] }))}
+                        className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        {matchMapReqId[req.id] ? <List className="w-3.5 h-3.5" /> : <Map className="w-3.5 h-3.5" />}
+                        {matchMapReqId[req.id] ? 'عرض القائمة' : 'عرض الخريطة'}
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {req.matches?.length > 0 && (
+                {req.matches?.length > 0 && matchMapReqId[req.id] && (
+                  <PropertiesMapView
+                    properties={req.matches}
+                    selectedIds={selectedMatches[req.id] || []}
+                    onToggleSelect={(pid) => toggleMatchSelect(req.id, pid)}
+                    onOpenProperty={onOpenProperty}
+                    onShareSelected={(ids) =>
+                      setShareTarget({
+                        propertyIds: ids,
+                        clientId: req.client_id,
+                        clientName: req.client_name,
+                        clientPhone: req.client_phone,
+                      })
+                    }
+                  />
+                )}
+
+                {req.matches?.length > 0 && !matchMapReqId[req.id] && (
                   <div className="space-y-2.5 pt-2 border-t border-emerald-50">
                     {(selectedMatches[req.id]?.length || 0) > 0 && (
                       <div className="flex items-center justify-between bg-[#F4EFE6] border border-[#D4B48E] rounded-xl px-3 py-2">

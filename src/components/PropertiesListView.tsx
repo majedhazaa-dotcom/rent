@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2, Image as ImageIcon
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2, Image as ImageIcon, Map, List, Upload
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
@@ -13,6 +13,9 @@ import {
 import { A4PreviewModal } from './A4PreviewModal';
 import { ShareBundleModal } from './ShareBundleModal';
 import { BrochureGeneratorModal } from './BrochureGeneratorModal';
+import { PropertiesMapView } from './PropertiesMapView';
+import { ExcelImportModal } from './ExcelImportModal';
+import { exportPropertiesToExcel } from '../utils/excelExport';
 
 export const PropertiesListView: React.FC<{
   user: any;
@@ -21,6 +24,8 @@ export const PropertiesListView: React.FC<{
   onEditProperty: (id: number) => void;
 }> = ({ user, companySettings, onNewProperty, onEditProperty }) => {
   const [tab, setTab] = useState<'active' | 'drafts'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [showImportModal, setShowImportModal] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -77,36 +82,7 @@ export const PropertiesListView: React.FC<{
 
   const jobRole = user?.job_role || (user?.role === 'admin' ? 'super_admin' : 'agent');
   const isSuperAdmin = jobRole === 'super_admin';
-
-  const handleExportCsv = () => {
-    const headers = ['الكود', 'العملية', 'النوع', 'المحافظة', 'المنطقة', 'المساحة', 'السعر', 'الحالة'];
-    const rows = items.map((p) => [
-      p.property_code || 'مسودة',
-      p.operation_type,
-      p.property_type,
-      p.governorate,
-      p.area,
-      p.area_sqm || '',
-      p.asking_price || '',
-      p.followup_status,
-    ]);
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `villa-properties-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    apiFetch('/api/reports/audit-logs', {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'export_data',
-        entity_type: 'property',
-        details: `تصدير سجل العقارات (${items.length} عقار) إلى ملف CSV`,
-      }),
-    }).catch(() => {});
-  };
+  const isManagerOrAdmin = jobRole === 'super_admin' || jobRole === 'sales_manager';
 
   return (
     <div className="space-y-5">
@@ -116,6 +92,28 @@ export const PropertiesListView: React.FC<{
           <p className="text-xs text-slate-500">المسودات محفوظة بشكل منفصل ولا تصدر رمزاً أو تظهر في البحث والمطابقة</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-white border border-emerald-200 rounded-xl p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                viewMode === 'list' ? 'bg-emerald-700 text-white' : 'text-slate-600'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              عرض القائمة
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                viewMode === 'map' ? 'bg-emerald-700 text-white' : 'text-slate-600'
+              }`}
+            >
+              <Map className="w-3.5 h-3.5" />
+              عرض الخريطة
+            </button>
+          </div>
           {selectedIds.length > 0 && (
             <button
               type="button"
@@ -126,13 +124,22 @@ export const PropertiesListView: React.FC<{
               إرسال للعميل عبر رابط ({selectedIds.length})
             </button>
           )}
-          {isSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => exportPropertiesToExcel(items, user)}
+            className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            تصدير إلى Excel
+          </button>
+          {isManagerOrAdmin && (
             <button
-              onClick={handleExportCsv}
-              className="bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-4 h-4" />
-              تصدير Excel
+              <Upload className="w-4 h-4" />
+              استيراد Excel
             </button>
           )}
           <button
@@ -205,6 +212,17 @@ export const PropertiesListView: React.FC<{
         <div className="bg-white rounded-2xl p-10 text-center text-slate-500 text-sm border border-emerald-100">
           لا توجد عقارات مطابقة للبحث.
         </div>
+      ) : viewMode === 'map' ? (
+        <PropertiesMapView
+          properties={items}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onOpenProperty={onEditProperty}
+          onShareSelected={(ids) => {
+            setSelectedIds(ids);
+            setShowShareModal(true);
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((p) => {
@@ -407,6 +425,13 @@ export const PropertiesListView: React.FC<{
           propertyIds={selectedIds}
           onClose={() => setShowShareModal(false)}
           onCreated={() => setSelectedIds([])}
+        />
+      )}
+
+      {showImportModal && (
+        <ExcelImportModal
+          onClose={() => setShowImportModal(false)}
+          onImported={() => load()}
         />
       )}
     </div>

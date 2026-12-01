@@ -17,6 +17,7 @@ import {
 import { findMatchesForRequest, findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
+import { resolvePropertyCoordinates, haversineDistanceKm } from '../../shared/kuwaitCoordinates.js';
 
 initSchema();
 seedDatabase();
@@ -334,4 +335,14 @@ test('Price drop matching unlocks clients and Property Pulse classifies engageme
 
   const pulseStagnant = computePropertyPulse({ id: fixtureProp.id, created_at: '2025-01-01 00:00:00' });
   assert.equal(pulseStagnant.status, 'stagnant');
+});
+
+test('Kuwait coordinates resolver parses exact map coords, falls back to area center, and calculates distance', () => {
+  const exact = resolvePropertyCoordinates({ id: 1, map_url: '29.3117, 48.0040', area: 'السرة', governorate: 'العاصمة' });
+  assert.equal(exact.isExact, true);
+  assert.equal(exact.coords[0], 29.3117);
+
+  const fallback = resolvePropertyCoordinates({ id: 2, area: 'قرطبة', governorate: 'العاصمة' });
+  assert.equal(fallback.isExact, false);
+  assert.ok(haversineDistanceKm(29.3117, 48.004, fallback.coords[0], fallback.coords[1]) < 10);
 });

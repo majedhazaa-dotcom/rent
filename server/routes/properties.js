@@ -4,9 +4,11 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
-import { requireAuth, requireAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireManagerOrAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { validatePropertyPayloadWithDetails, findDuplicateProperties, findPhoneMatchedProperties, findOverCirculatedProperty } from '../utils/validation.js';
 import { findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
+import { PROPERTY_TYPES, OPERATION_TYPES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
+import { isValidFullName, isValidPhone, normalizePhone } from '../../shared/validationRules.js';
 import { normalizePhone, isValidPhone } from '../../shared/validationRules.js';
 import {
   generateNextPropertyCode,
@@ -796,6 +798,141 @@ router.post('/:id/request-cooperation', requireAuth, (req, res) => {
   res.status(201).json({
     message: `تم إرسال طلب التعاون الداخلي وإشعار الموظف المسؤول (${prop.owner_agent_name || 'المسؤول'}) بنجاح`,
   });
+});
+
+// ================= SMART EXCEL IMPORT (Admin / Manager) =================
+
+function normalizeImportRow(raw = {}) {
+  const opInput = String(raw.operation_type || 'بيع').trim();
+  const opFound = OPERATION_TYPES.find((o) => o.value === opInput || o.label === opInput);
+  const operation_type = opFound ? opFound.value : 'sale';
+
+  const typeInput = String(raw.property_type || 'قسيمة').trim();
+  const typeFound = PROPERTY_TYPES.find((t) => t.value === typeInput || t.label === typeInput || t.code === typeInput);
+  const property_type = typeFound ? typeFound.value : 'villa';
+
+  const area = String(raw.area || '').trim();
+  let governorate = String(raw.governorate || '').trim();
+  if (!governorate && area) {
+    governorate = Object.keys(KUWAIT_LOCATIONS).find((g) => KUWAIT_LOCATIONS[g].includes(area)) || 'العاصمة';
+  }
+
+  return {
+    owner_name: String(raw.owner_name || '').trim(),
+    owner_phone: normalizePhone(raw.owner_phone || ''),
+    operation_type,
+    property_type,
+    governorate: governorate || 'العاصمة',
+    area,
+    block: String(raw.block || '').trim(),
+    plot_number: String(raw.plot_number || '').trim(),
+    paci_number: normalizePhone(raw.paci_number || ''),
+    site_nature: String(raw.site_nature || 'شارع واحد').trim(),
+    area_sqm: raw.area_sqm ? Number(raw.area_sqm) : null,
+    asking_price: raw.asking_price ? Number(String(raw.asking_price).replace(/\D/g, '')) : null,
+  };
+}
+
+router.post('/import-preview', requireAuth, requireManagerOrAdmin, (req, res) => {
+  const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  const valid_rows = [];
+  const duplicate_rows = [];
+  const invalid_rows = [];
+  const report = [];
+
+  const seenPaci = new Set();
+  const seenLoc = new Set();
+
+  rawRows.forEach((raw, idx) => {
+    const row = normalizeImportRow(raw);
+    const errors = [];
+    if (!isValidFullName(row.owner_name)) errors.push('اسم المالك يجب أن يكون ثنائياً');
+    if (!isValidPhone(row.owner_phone)) errors.push('رقم الهاتف يجب أن يكون 8 أرقام');
+    if (!row.area) errors.push('المنطقة مطلوبة');
+    if (!row.block) errors.push('القطعة مطلوبة');
+    if (!row.plot_number) errors.push('رقم القسيمة مطلوب');
+
+    if (errors.length > 0) {
+      invalid_rows.push(row);
+      report.push({ row_index: idx + 1, status: 'invalid', reason: errors.join(' • '), row });
+      return;
+    }
+
+    const locKey = `${row.area}|${row.block}|${row.plot_number}`;
+    const paciKey = /^\d{8}$/.test(row.paci_number) ? row.paci_number : '';
+    const dbDups = findDuplicateProperties({
+      governorate: row.governorate,
+      area: row.area,
+      block: row.block,
+      plot_number: row.plot_number,
+      paci_number: row.paci_number,
+    });
+
+    if (dbDups.length > 0 || seenLoc.has(locKey) || (paciKey && seenPaci.has(paciKey))) {
+      duplicate_rows.push(row);
+      report.push({
+        row_index: idx + 1,
+        status: 'duplicate',
+        reason: dbDups.length > 0 ? `مكرر في القاعدة (${dbDups[0].property_code || `#${dbDups[0].id}`})` : 'مكرر داخل الملف',
+        row,
+      });
+      return;
+    }
+
+    seenLoc.add(locKey);
+    if (paciKey) seenPaci.add(paciKey);
+    valid_rows.push(row);
+    report.push({ row_index: idx + 1, status: 'valid', reason: 'صالح', row });
+  });
+
+  res.json({ valid_rows, duplicate_rows, invalid_rows, report });
+});
+
+router.post('/import-commit', requireAuth, requireManagerOrAdmin, (req, res) => {
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  if (rows.length === 0) return res.status(400).json({ error: 'لا توجد صفوف صالحة للاستيراد' });
+
+  let inserted = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const ins = db.prepare(`
+      INSERT INTO properties (
+        property_code, is_draft, operation_type, property_type,
+        governorate, area, block, plot_number, paci_number,
+        area_sqm, site_nature, asking_price,
+        source_type, owner_name_override, owner_phone_override,
+        created_by, followup_status
+      ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'direct_owner', ?, ?, ?, 'available')
+    `);
+
+    for (const r of rows) {
+      const code = generateNextPropertyCode(r.property_type || 'villa');
+      ins.run(
+        code,
+        r.operation_type || 'sale',
+        r.property_type || 'villa',
+        r.governorate || 'العاصمة',
+        r.area,
+        r.block,
+        r.plot_number,
+        r.paci_number || '',
+        r.area_sqm || null,
+        r.site_nature || 'شارع واحد',
+        r.asking_price || null,
+        r.owner_name,
+        r.owner_phone,
+        req.user.id
+      );
+      inserted++;
+    }
+    db.exec('COMMIT');
+    logAudit(req.user.id, 'import_data', 'property', null, `استيراد ${inserted} عقار من ملف Excel`, '', String(inserted));
+  } catch (err) {
+    db.exec('ROLLBACK');
+    return res.status(400).json({ error: err.message || 'تعذر استيراد العقارات' });
+  }
+
+  res.status(201).json({ inserted, message: `تم استيراد وحفظ ${inserted} عقار بنجاح` });
 });
 
 router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res) => {
