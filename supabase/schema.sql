@@ -167,9 +167,36 @@ CREATE TABLE IF NOT EXISTS deals (
   employee_share NUMERIC NOT NULL,
   cooperating_office_share NUMERIC NOT NULL DEFAULT 0,
   commission_status TEXT NOT NULL DEFAULT 'pending' CHECK (commission_status IN ('pending', 'collected', 'partial')),
+  approval_status TEXT NOT NULL DEFAULT 'pending_approval' CHECK (approval_status IN ('pending_approval', 'approved', 'rejected')),
+  approved_by BIGINT REFERENCES users(id),
+  approved_at TIMESTAMPTZ,
   deal_date TEXT NOT NULL,
   notes TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role TEXT PRIMARY KEY CHECK (role IN ('admin', 'employee')),
+  permissions JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id BIGINT,
+  details TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS deal_splits (
+  id BIGSERIAL PRIMARY KEY,
+  deal_id BIGINT NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+  recipient_type TEXT NOT NULL CHECK (recipient_type IN ('office', 'employee', 'co_broker')),
+  recipient_name TEXT NOT NULL,
+  share_percent NUMERIC NOT NULL,
+  share_amount NUMERIC NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS property_documents (

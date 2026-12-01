@@ -3,7 +3,8 @@ import { Briefcase, Handshake, Plus, CheckCircle2, Edit3, Trash2, X } from 'luci
 import { apiFetch } from '../api/client';
 import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
 
-export const OfficesAndDealsView: React.FC = () => {
+export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
+  const isAdmin = user?.role === 'admin';
   const [subTab, setSubTab] = useState<'deals' | 'offices'>('deals');
   const [deals, setDeals] = useState<any[]>([]);
   const [offices, setOffices] = useState<any[]>([]);
@@ -132,10 +133,19 @@ export const OfficesAndDealsView: React.FC = () => {
   };
 
   const handleToggleCommissionStatus = async (id: number, current: string) => {
+    if (!isAdmin) return;
     const next = current === 'collected' ? 'pending' : 'collected';
     await apiFetch(`/api/deals/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ commission_status: next }),
+    });
+    loadAll();
+  };
+
+  const handleApproveDeal = async (id: number, approval_status: 'approved' | 'rejected') => {
+    await apiFetch(`/api/deals/${id}/approve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ approval_status }),
     });
     loadAll();
   };
@@ -242,17 +252,35 @@ export const OfficesAndDealsView: React.FC = () => {
                       {d.property_code} ({d.area}) — العميل: {d.client_name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      d.approval_status === 'approved'
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : 'bg-amber-50 text-amber-900 border border-amber-200'
+                    }`}>
+                      {d.approval_status === 'approved' ? 'معتمد من المدير' : 'بانتظار اعتماد المدير'}
+                    </span>
+                    {isAdmin && d.approval_status !== 'approved' && (
+                      <button
+                        onClick={() => handleApproveDeal(d.id, 'approved')}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                      >
+                        اعتماد الصفقة
+                      </button>
+                    )}
                     <button
                       onClick={() => handleToggleCommissionStatus(d.id, d.commission_status)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer flex items-center gap-1 ${
+                      disabled={!isAdmin}
+                      className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
+                        isAdmin ? 'cursor-pointer' : 'opacity-75 cursor-not-allowed'
+                      } ${
                         d.commission_status === 'collected'
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {d.commission_status === 'collected' ? 'عمولة محصلة' : 'قيد التحصيل (اضغط للتحصيل)'}
+                      {d.commission_status === 'collected' ? 'عمولة محصلة' : 'قيد التحصيل'}
                     </button>
                     <button
                       onClick={() => openEditDealForm(d)}

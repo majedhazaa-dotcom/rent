@@ -43,8 +43,20 @@ export function requireAdmin(req, res, next) {
 export function canUserViewOwner(user, property) {
   if (!user) return false;
   if (user.role === 'admin') return true;
+  if (property.created_by && property.created_by === user.id) return true;
   if (!property.hide_owner_from_staff) return true;
   return Boolean(user.can_view_owner_details);
+}
+
+export function logAudit(userId, action, entityType, entityId = null, details = '') {
+  try {
+    db.prepare(`
+      INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(userId || null, action, entityType, entityId, details);
+  } catch {
+    // Non-blocking audit log
+  }
 }
 
 export function maskPropertyOwner(property, user) {

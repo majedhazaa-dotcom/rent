@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, logAudit } from '../middleware/auth.js';
 import { validateDealPayload } from '../utils/validation.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 
@@ -76,6 +76,18 @@ router.post('/', requireAuth, (req, res) => {
     body.notes || ''
   );
 
+  // Record relational deal_splits
+  const insertSplit = db.prepare(`
+    INSERT INTO deal_splits (deal_id, recipient_type, recipient_name, share_percent, share_amount)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  insertSplit.run(info.lastInsertRowid, 'office', 'مكتب فيلا', officeSharePct, officeShare);
+  insertSplit.run(info.lastInsertRowid, 'employee', req.user.full_name, 100 - officeSharePct, employeeShare);
+  if (body.cooperating_office_id && coopShare > 0) {
+    insertSplit.run(info.lastInsertRowid, 'co_broker', 'مكتب متعاون', coopSplitPercent, coopShare);
+  }
+  logAudit(req.user.id, 'create_deal', 'deal', info.lastInsertRowid, `تسجيل صفقة ${dealNumber}`);
+
   // Optionally update property status to sold or rented
   if (body.mark_property_closed) {
     const nextStatus = body.deal_type === 'rent' ? 'rented' : 'sold';
@@ -93,13 +105,27 @@ router.post('/', requireAuth, (req, res) => {
   });
 });
 
-router.patch('/:id/status', requireAuth, (req, res) => {
+router.patch('/:id/status', requireAuth, requireAdmin, (req, res) => {
   const { commission_status } = req.body || {};
   if (!['pending', 'collected', 'partial'].includes(commission_status)) {
     return res.status(400).json({ error: 'حالة تحصيل العمولة غير صالحة' });
   }
   db.prepare('UPDATE deals SET commission_status = ? WHERE id = ?').run(commission_status, Number(req.params.id));
+  logAudit(req.user.id, 'update_deal_commission_status', 'deal', Number(req.params.id), commission_status);
   res.json({ message: 'تم تحديث حالة العمولة' });
+});
+
+router.patch('/:id/approve', requireAuth, requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const { approval_status = 'approved' } = req.body || {};
+  if (!['approved', 'rejected', 'pending_approval'].includes(approval_status)) {
+    return res.status(400).json({ error: 'حالة الاعتماد غير صالحة' });
+  }
+  db.prepare(`
+    UPDATE deals SET approval_status = ?, approved_by = ?, approved_at = datetime('now') WHERE id = ?
+  `).run(approval_status, req.user.id, id);
+  logAudit(req.user.id, 'approve_deal', 'deal', id, approval_status);
+  res.json({ message: approval_status === 'approved' ? 'تم اعتماد الصفقة من المدير العام' : 'تم تحديث حالة اعتماد الصفقة' });
 });
 
 router.put('/:id', requireAuth, (req, res) => {

@@ -241,4 +241,42 @@ export function initSchema() {
   if (!offerCols.includes('bidder_phone')) {
     db.exec(`ALTER TABLE property_offers ADD COLUMN bidder_phone TEXT DEFAULT '';`);
   }
+
+  // Relational RBAC, Audit Logs, Deal Splits & Admin Deal Approval
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      role TEXT PRIMARY KEY CHECK(role IN ('admin', 'employee')),
+      permissions TEXT NOT NULL DEFAULT '{}'
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER,
+      details TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS deal_splits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+      recipient_type TEXT NOT NULL CHECK(recipient_type IN ('office', 'employee', 'co_broker')),
+      recipient_name TEXT NOT NULL,
+      share_percent REAL NOT NULL,
+      share_amount REAL NOT NULL
+    );
+  `);
+
+  const dealCols = db.prepare(`PRAGMA table_info(deals)`).all().map((c) => c.name);
+  if (!dealCols.includes('approval_status')) {
+    db.exec(`ALTER TABLE deals ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'pending_approval';`);
+  }
+  if (!dealCols.includes('approved_by')) {
+    db.exec(`ALTER TABLE deals ADD COLUMN approved_by INTEGER REFERENCES users(id);`);
+  }
+  if (!dealCols.includes('approved_at')) {
+    db.exec(`ALTER TABLE deals ADD COLUMN approved_at TEXT;`);
+  }
 }

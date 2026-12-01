@@ -230,7 +230,7 @@ export function App() {
           {view === 'clients' && (
             <ClientsAndMatchingView onOpenProperty={openEditProperty} />
           )}
-          {view === 'deals' && <OfficesAndDealsView />}
+          {view === 'deals' && <OfficesAndDealsView user={user} />}
           {view === 'reports' && (
             <ReportsAndSettingsView
               user={user}

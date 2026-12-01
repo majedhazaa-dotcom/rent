@@ -173,4 +173,15 @@ router.put('/settings', requireAuth, requireAdmin, (req, res) => {
   res.json({ message: 'تم حفظ إعدادات النظام بنجاح' });
 });
 
+router.get('/audit-logs', requireAuth, requireAdmin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT al.*, u.full_name AS user_name
+    FROM audit_logs al
+    LEFT JOIN users u ON u.id = al.user_id
+    ORDER BY al.id DESC
+    LIMIT 50
+  `).all();
+  res.json(rows);
+});
+
 export default router;

@@ -63,7 +63,11 @@ function requireAdmin(req, res, next) {
 }
 
 function maskPropertyOwner(property, user) {
-  const allowed = user?.role === 'admin' || !property.hide_owner_from_staff || Boolean(user?.can_view_owner_details);
+  const allowed =
+    user?.role === 'admin' ||
+    (property.created_by && property.created_by === user?.id) ||
+    !property.hide_owner_from_staff ||
+    Boolean(user?.can_view_owner_details);
   if (allowed) return { ...property, owner_details_hidden: false };
   return {
     ...property,
@@ -988,10 +992,21 @@ app.post('/api/deals', requireAuth, async (req, res) => {
   res.status(201).json({ id: data.id, deal_number: dealNumber, message: `تم تسجيل الصفقة ${dealNumber}` });
 });
 
-app.patch('/api/deals/:id/status', requireAuth, async (req, res) => {
+app.patch('/api/deals/:id/status', requireAuth, requireAdmin, async (req, res) => {
   const sb = getSupabase();
   await sb.from('deals').update({ commission_status: req.body?.commission_status }).eq('id', Number(req.params.id));
   res.json({ message: 'تم تحديث حالة العمولة' });
+});
+
+app.patch('/api/deals/:id/approve', requireAuth, requireAdmin, async (req, res) => {
+  const sb = getSupabase();
+  const approval_status = req.body?.approval_status || 'approved';
+  await sb.from('deals').update({
+    approval_status,
+    approved_by: req.user.id,
+    approved_at: new Date().toISOString(),
+  }).eq('id', Number(req.params.id));
+  res.json({ message: approval_status === 'approved' ? 'تم اعتماد الصفقة من المدير العام' : 'تم تحديث حالة الاعتماد' });
 });
 
 app.put('/api/deals/:id', requireAuth, async (req, res) => {
