@@ -57,9 +57,9 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   if (property.setback) features.push(`الارتداد: ${property.setback}`);
   if (property.annual_income > 0) features.push(`الدخل السنوي: ${Number(property.annual_income).toLocaleString('en-US')} د.ك (العائد ${property.roi_percent}%)`);
   Object.entries({ ...(property.general_specs || {}), ...(property.technical_specs || {}) })
-    .filter(([, v]) => v !== '' && v !== null && v !== undefined && v !== false)
+    .filter(([k, v]) => k !== 'rooms' && k !== 'bathrooms' && v !== '' && v !== null && v !== undefined && (k === 'has_basement' || v !== false))
     .forEach(([k, v]) => {
-      features.push(`${translateSpecKey(k)}: ${v === true ? 'نعم' : String(v)}`);
+      features.push(`${translateSpecKey(k)}: ${v === true ? 'نعم' : v === false ? 'لا' : String(v)}`);
     });
   if (property.public_description) {
     features.push(property.public_description);

@@ -1029,15 +1029,33 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, building_age: v })}
                 placeholder="مثال: 5 سنوات"
               />
-              <label className="flex items-center gap-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2 text-xs font-extrabold text-emerald-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(generalSpecs.has_basement)}
-                  onChange={(e) => setGeneralSpecs({ ...generalSpecs, has_basement: e.target.checked })}
-                  className="rounded text-emerald-700"
-                />
-                <span>يوجد سرداب</span>
-              </label>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">يوجد سرداب</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGeneralSpecs({ ...generalSpecs, has_basement: true })}
+                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                      generalSpecs.has_basement === true
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    نعم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGeneralSpecs({ ...generalSpecs, has_basement: false })}
+                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                      !generalSpecs.has_basement
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    لا
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
