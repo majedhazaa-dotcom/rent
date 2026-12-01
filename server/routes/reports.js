@@ -51,12 +51,45 @@ router.get('/dashboard', requireAuth, (req, res) => {
   });
 });
 
+function resolvePeriodBounds(period = 'all', from = '', to = '') {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  if (period === 'today') {
+    const t = fmt(now);
+    return { start: `${t} 00:00:00`, end: `${t} 23:59:59`, startDate: t, endDate: t };
+  }
+  if (period === 'week') {
+    const start = new Date(now);
+    start.setDate(now.getDate() - 7);
+    return { start: `${fmt(start)} 00:00:00`, end: `${fmt(now)} 23:59:59`, startDate: fmt(start), endDate: fmt(now) };
+  }
+  if (period === 'month') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { start: `${fmt(start)} 00:00:00`, end: `${fmt(now)} 23:59:59`, startDate: fmt(start), endDate: fmt(now) };
+  }
+  if (period === 'custom' && (from || to)) {
+    const s = from || '2000-01-01';
+    const e = to || fmt(now);
+    return { start: `${s} 00:00:00`, end: `${e} 23:59:59`, startDate: s, endDate: e };
+  }
+  return { start: null, end: null, startDate: null, endDate: null };
+}
+
 router.get('/analytics', requireAuth, (req, res) => {
+  const { period = 'all', from = '', to = '' } = req.query;
+  const bounds = resolvePeriodBounds(String(period), String(from), String(to));
+  const dateFilter = (col) => (bounds.start && bounds.end ? `AND ${col} BETWEEN ? AND ?` : '');
+  const dateParams = bounds.start && bounds.end ? [bounds.start, bounds.end] : [];
+  const dealDateFilter = bounds.startDate && bounds.endDate ? `AND deal_date BETWEEN ? AND ?` : '';
+  const dealDateParams = bounds.startDate && bounds.endDate ? [bounds.startDate, bounds.endDate] : [];
+
   const byStatus = db.prepare(`
     SELECT followup_status, COUNT(*) AS count
-    FROM properties WHERE is_draft = 0
+    FROM properties WHERE is_draft = 0 AND COALESCE(is_deleted, 0) = 0 ${dateFilter('created_at')}
     GROUP BY followup_status
-  `).all();
+  `).all(...dateParams);
 
   const byGovernorate = db.prepare(`
     SELECT governorate,
@@ -64,20 +97,20 @@ router.get('/analytics', requireAuth, (req, res) => {
       SUM(CASE WHEN followup_status = 'available' THEN 1 ELSE 0 END) AS available,
       SUM(CASE WHEN followup_status = 'reserved' THEN 1 ELSE 0 END) AS reserved,
       SUM(CASE WHEN followup_status IN ('sold', 'rented') THEN 1 ELSE 0 END) AS closed
-    FROM properties WHERE is_draft = 0
+    FROM properties WHERE is_draft = 0 AND COALESCE(is_deleted, 0) = 0 ${dateFilter('created_at')}
     GROUP BY governorate
     ORDER BY total DESC
-  `).all();
+  `).all(...dateParams);
 
   const byPropertyType = db.prepare(`
     SELECT property_type,
       COUNT(*) AS total,
       SUM(CASE WHEN followup_status = 'available' THEN 1 ELSE 0 END) AS available,
       SUM(CASE WHEN followup_status IN ('sold', 'rented') THEN 1 ELSE 0 END) AS closed
-    FROM properties WHERE is_draft = 0
+    FROM properties WHERE is_draft = 0 AND COALESCE(is_deleted, 0) = 0 ${dateFilter('created_at')}
     GROUP BY property_type
     ORDER BY total DESC
-  `).all();
+  `).all(...dateParams);
 
   const commissionsSummary = db.prepare(`
     SELECT
@@ -88,25 +121,112 @@ router.get('/analytics', requireAuth, (req, res) => {
       COALESCE(SUM(employee_share), 0) AS employee_share,
       COALESCE(SUM(cooperating_office_share), 0) AS cooperating_office_share
     FROM deals
-  `).get();
+    WHERE 1=1 ${dealDateFilter}
+  `).get(...dealDateParams);
 
   const employeePerformance = db.prepare(`
-    SELECT u.id, u.full_name, u.role,
-      (SELECT COUNT(*) FROM properties p WHERE p.created_by = u.id AND p.is_draft = 0) AS properties_added,
-      (SELECT COUNT(*) FROM client_communications cc WHERE cc.user_id = u.id) AS followups_count,
-      (SELECT COUNT(*) FROM deals d WHERE d.employee_id = u.id) AS deals_count,
-      (SELECT COALESCE(SUM(d.employee_share), 0) FROM deals d WHERE d.employee_id = u.id) AS total_employee_commission
+    SELECT u.id, u.full_name, u.role, u.job_role,
+      (SELECT COUNT(*) FROM properties p WHERE p.created_by = u.id AND p.is_draft = 0 AND COALESCE(p.is_deleted, 0) = 0 ${dateFilter('p.created_at')}) AS properties_added,
+      (SELECT COUNT(*) FROM properties p WHERE p.created_by = u.id AND p.is_draft = 0 AND COALESCE(p.is_deleted, 0) = 0 AND p.source_type = 'direct_owner' ${dateFilter('p.created_at')}) AS direct_properties,
+      (SELECT COUNT(*) FROM properties p WHERE p.created_by = u.id AND p.is_draft = 0 AND COALESCE(p.is_deleted, 0) = 0 AND p.source_type = 'cooperating_office' ${dateFilter('p.created_at')}) AS indirect_properties,
+      (SELECT COUNT(*) FROM client_requests cr WHERE cr.created_by = u.id AND COALESCE(cr.is_deleted, 0) = 0 ${dateFilter('cr.created_at')}) AS requests_count,
+      (SELECT COUNT(*) FROM shared_offers so WHERE so.employee_id = u.id ${dateFilter('so.created_at')}) AS shared_offers_count,
+      (SELECT COUNT(*) FROM client_communications cc WHERE cc.user_id = u.id ${dateFilter('cc.created_at')}) AS followups_count,
+      (SELECT COUNT(*) FROM deals d WHERE d.employee_id = u.id ${dealDateFilter}) AS deals_count,
+      (SELECT COALESCE(SUM(d.employee_share), 0) FROM deals d WHERE d.employee_id = u.id ${dealDateFilter}) AS total_employee_commission
     FROM users u
     WHERE u.is_active = 1
     ORDER BY deals_count DESC, properties_added DESC
-  `).all();
+  `).all(
+    ...dateParams,
+    ...dateParams,
+    ...dateParams,
+    ...dateParams,
+    ...dateParams,
+    ...dateParams,
+    ...dealDateParams,
+    ...dealDateParams
+  );
+
+  // Market Demand: Top Demanded Areas & Types from client_requests
+  const requestsRows = db.prepare(`
+    SELECT property_type, preferred_areas FROM client_requests
+    WHERE COALESCE(is_deleted, 0) = 0 ${dateFilter('created_at')}
+  `).all(...dateParams);
+
+  const areaCounts = {};
+  const typeCounts = {};
+  for (const r of requestsRows) {
+    typeCounts[r.property_type] = (typeCounts[r.property_type] || 0) + 1;
+    try {
+      const areas = JSON.parse(r.preferred_areas || '[]');
+      for (const a of areas) {
+        if (a) areaCounts[a] = (areaCounts[a] || 0) + 1;
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+  const top_demanded_areas = Object.entries(areaCounts)
+    .map(([area, count]) => ({ area, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
+
+  const top_demanded_types = Object.entries(typeCounts)
+    .map(([property_type, count]) => ({ property_type, count }))
+    .sort((a, b) => b.count - a.count);
+
+  // Rejection Insights & Conversion Funnel
+  const offerItemsRows = db.prepare(`
+    SELECT soi.response_status, soi.rejection_reasons
+    FROM shared_offer_items soi
+    JOIN shared_offers so ON so.id = soi.offer_id
+    WHERE 1=1 ${dateFilter('so.created_at')}
+  `).all(...dateParams);
+
+  const rejectionCounts = {};
+  let totalSharedItems = offerItemsRows.length;
+  let interestedItems = 0;
+  let rejectedItems = 0;
+  for (const item of offerItemsRows) {
+    if (item.response_status === 'interested') interestedItems++;
+    if (item.response_status === 'not_interested') {
+      rejectedItems++;
+      try {
+        const reasons = JSON.parse(item.rejection_reasons || '[]');
+        for (const r of reasons) {
+          if (r) rejectionCounts[r] = (rejectionCounts[r] || 0) + 1;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+  const top_rejection_reasons = Object.entries(rejectionCounts)
+    .map(([reason, count]) => ({ reason, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const totalDealsPeriod = db.prepare(`SELECT COUNT(*) AS cnt FROM deals WHERE 1=1 ${dealDateFilter}`).get(...dealDateParams).cnt;
+  const conversion_funnel = {
+    total_shared_items: totalSharedItems,
+    interested_items: interestedItems,
+    rejected_items: rejectedItems,
+    interested_rate: totalSharedItems > 0 ? Number(((interestedItems / totalSharedItems) * 100).toFixed(1)) : 0,
+    closed_deals: totalDealsPeriod,
+    deal_conversion_rate: totalSharedItems > 0 ? Number(((totalDealsPeriod / totalSharedItems) * 100).toFixed(1)) : 0,
+  };
 
   res.json({
+    period,
     by_status: byStatus,
     by_governorate: byGovernorate,
     by_property_type: byPropertyType,
     commissions: commissionsSummary,
     employee_performance: employeePerformance,
+    top_demanded_areas,
+    top_demanded_types,
+    top_rejection_reasons,
+    conversion_funnel,
   });
 });
 
@@ -181,14 +301,41 @@ router.put('/settings', requireAuth, requireAdmin, (req, res) => {
   res.json({ message: 'تم حفظ إعدادات النظام بنجاح' });
 });
 
-router.get('/audit-logs', requireAuth, requireAdmin, (req, res) => {
+router.get('/audit-logs', requireAuth, requireManagerOrAdmin, (req, res) => {
+  const { user_id = '', action = '', from = '', to = '', search = '' } = req.query;
+  const conditions = ['1=1'];
+  const params = [];
+
+  if (user_id) {
+    conditions.push('al.user_id = ?');
+    params.push(Number(user_id));
+  }
+  if (action) {
+    conditions.push('al.action = ?');
+    params.push(String(action));
+  }
+  if (from) {
+    conditions.push('al.created_at >= ?');
+    params.push(`${from} 00:00:00`);
+  }
+  if (to) {
+    conditions.push('al.created_at <= ?');
+    params.push(`${to} 23:59:59`);
+  }
+  if (search && String(search).trim()) {
+    const q = `%${String(search).trim()}%`;
+    conditions.push('(al.details LIKE ? OR al.old_value LIKE ? OR al.new_value LIKE ? OR u.full_name LIKE ?)');
+    params.push(q, q, q, q);
+  }
+
   const rows = db.prepare(`
     SELECT al.*, u.full_name AS user_name
     FROM audit_logs al
     LEFT JOIN users u ON u.id = al.user_id
+    WHERE ${conditions.join(' AND ')}
     ORDER BY al.id DESC
-    LIMIT 50
-  `).all();
+    LIMIT 150
+  `).all(...params);
   res.json(rows);
 });
 

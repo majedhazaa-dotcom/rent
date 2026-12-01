@@ -115,7 +115,7 @@ router.get('/', requireAuth, (req, res) => {
   } = req.query;
 
   const staleDays = parseInt(getSetting('stale_alert_days', '30'), 10) || 30;
-  const conditions = ['p.is_draft = ?'];
+  const conditions = ['p.is_draft = ?', 'COALESCE(p.is_deleted, 0) = 0'];
   const params = [is_draft === '1' ? 1 : 0];
 
   if (operation_type) {
@@ -404,10 +404,26 @@ router.post('/', requireAuth, (req, res) => {
     db.exec('COMMIT');
 
     if (body.asking_price !== undefined && Number(body.asking_price) !== Number(existing.asking_price)) {
-      logAudit(req.user.id, 'price_change', 'property', id, `تعديل السعر من ${existing.asking_price || 0} إلى ${body.asking_price || 0}`);
+      logAudit(
+        req.user.id,
+        'price_change',
+        'property',
+        id,
+        `تعديل سعر العقار (${existing.property_code || `#${id}`})`,
+        existing.asking_price ?? '',
+        body.asking_price ?? ''
+      );
     }
     if (body.followup_status && body.followup_status !== existing.followup_status) {
-      logAudit(req.user.id, 'status_change', 'property', id, `تغيير الحالة من ${existing.followup_status} إلى ${body.followup_status}`);
+      logAudit(
+        req.user.id,
+        'status_change',
+        'property',
+        id,
+        `تغيير حالة العقار (${existing.property_code || `#${id}`})`,
+        existing.followup_status,
+        body.followup_status
+      );
     }
   } catch (err) {
     db.exec('ROLLBACK');
@@ -648,10 +664,26 @@ router.put('/:id', requireAuth, (req, res) => {
     db.exec('COMMIT');
 
     if (body.asking_price !== undefined && Number(body.asking_price) !== Number(existing.asking_price)) {
-      logAudit(req.user.id, 'price_change', 'property', id, `تعديل السعر من ${existing.asking_price || 0} إلى ${body.asking_price || 0}`);
+      logAudit(
+        req.user.id,
+        'price_change',
+        'property',
+        id,
+        `تعديل سعر العقار (${existing.property_code || `#${id}`})`,
+        existing.asking_price ?? '',
+        body.asking_price ?? ''
+      );
     }
     if (body.followup_status && body.followup_status !== existing.followup_status) {
-      logAudit(req.user.id, 'status_change', 'property', id, `تغيير الحالة من ${existing.followup_status} إلى ${body.followup_status}`);
+      logAudit(
+        req.user.id,
+        'status_change',
+        'property',
+        id,
+        `تغيير حالة العقار (${existing.property_code || `#${id}`})`,
+        existing.followup_status,
+        body.followup_status
+      );
     }
   } catch (err) {
     db.exec('ROLLBACK');
@@ -775,9 +807,9 @@ router.delete('/:id', requireAuth, requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM properties WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'العقار غير موجود' });
-  db.prepare('DELETE FROM properties WHERE id = ?').run(id);
-  logAudit(req.user.id, 'delete_property', 'property', id, `حذف العقار ${existing.property_code || id}`);
-  res.json({ message: 'تم حذف العقار بنجاح' });
+  db.prepare(`UPDATE properties SET is_deleted = 1, deleted_at = datetime('now'), deleted_by = ? WHERE id = ?`).run(req.user.id, id);
+  logAudit(req.user.id, 'soft_delete', 'property', id, `حذف (أرشفة) العقار ${existing.property_code || id}`, existing.followup_status, 'deleted');
+  res.json({ message: 'تم حذف العقار بنجاح (مع الاحتفاظ بسجل المحذوفات للمدير)' });
 });
 
 export default router;

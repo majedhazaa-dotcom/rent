@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { db } from '../db/database.js';
-import { requireAuth, normalizeJobRole } from '../middleware/auth.js';
+import { requireAuth, normalizeJobRole, logAudit } from '../middleware/auth.js';
 import { isValidFullName, isValidPhone, normalizePhone } from '../../shared/validationRules.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 
@@ -131,6 +131,8 @@ router.post('/', requireAuth, (req, res) => {
     db.exec('ROLLBACK');
     return res.status(500).json({ error: err.message || 'تعذر إنشاء رابط العرض' });
   }
+
+  logAudit(req.user.id, 'share_offer_created', 'shared_offer', offerId, `مشاركة ${foundProps.length} عقار مع العميل ${client.full_name}`, '', token);
 
   res.status(201).json({
     id: offerId,

@@ -15,7 +15,7 @@ import {
   validateClientRequestPayload,
 } from '../utils/validation.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
-import { maskPropertyOwner } from '../middleware/auth.js';
+import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 
 initSchema();
 seedDatabase();
@@ -238,4 +238,25 @@ test('Duplicate detection catches area+plot_number, PACI number, and phone match
 
   const phoneMatches = findPhoneMatchedProperties({ phone: '99554433', area: 'السرة' });
   assert.ok(phoneMatches.length >= 1);
+});
+
+test('Phone privacy masks colleague client phones as 99XX-XXXX and audit log records old/new values', () => {
+  const emp = { id: 99, role: 'employee', job_role: 'agent' };
+  const admin = { id: 1, role: 'admin', job_role: 'super_admin' };
+  const sampleClient = { id: 1, full_name: 'أحمد العلي', phone: '99887766', created_by: 2 };
+
+  const masked = maskClientForUser(sampleClient, emp);
+  assert.equal(masked.phone, '99XX-XXXX');
+  assert.equal(masked.phone_masked, true);
+
+  const unmaskedAdmin = maskClientForUser(sampleClient, admin);
+  assert.equal(unmaskedAdmin.phone, '99887766');
+
+  const unmaskedOwner = maskClientForUser(sampleClient, { id: 2, role: 'employee', job_role: 'agent' });
+  assert.equal(unmaskedOwner.phone, '99887766');
+
+  logAudit(1, 'price_change', 'property', fixtureProp.id, 'اختبار تعديل السعر', '500000', '550000');
+  const latestLog = db.prepare(`SELECT * FROM audit_logs WHERE action = 'price_change' ORDER BY id DESC LIMIT 1`).get();
+  assert.equal(latestLog.old_value, '500000');
+  assert.equal(latestLog.new_value, '550000');
 });

@@ -356,6 +356,23 @@ export function initSchema() {
     );
   `);
 
+  // Safe migrations for Audit Log old/new values, Soft Delete, and Privacy Setting
+  const auditCols = db.prepare(`PRAGMA table_info(audit_logs)`).all().map((c) => c.name);
+  if (!auditCols.includes('old_value')) db.exec(`ALTER TABLE audit_logs ADD COLUMN old_value TEXT DEFAULT '';`);
+  if (!auditCols.includes('new_value')) db.exec(`ALTER TABLE audit_logs ADD COLUMN new_value TEXT DEFAULT '';`);
+
+  for (const tbl of ['properties', 'clients', 'client_requests']) {
+    const cols = db.prepare(`PRAGMA table_info(${tbl})`).all().map((c) => c.name);
+    if (!cols.includes('is_deleted')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0;`);
+    if (!cols.includes('deleted_at')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN deleted_at TEXT;`);
+    if (!cols.includes('deleted_by')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN deleted_by INTEGER REFERENCES users(id);`);
+  }
+
+  db.prepare(`
+    INSERT OR IGNORE INTO system_settings (key, value, label, category)
+    VALUES ('mask_phones_for_staff', '1', 'إخفاء أرقام الملاك والعملاء عن بقية الموظفين', 'privacy')
+  `).run();
+
   // Seed default locations & property_types if empty
   if (db.prepare('SELECT COUNT(*) AS cnt FROM locations').get().cnt === 0) {
     const insLoc = db.prepare('INSERT OR IGNORE INTO locations (governorate, area, area_code) VALUES (?, ?, ?)');

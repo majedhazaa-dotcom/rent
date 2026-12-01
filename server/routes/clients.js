@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth, maskPropertyOwner } from '../middleware/auth.js';
+import { requireAuth, maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 import { validateClientPayloadWithDetails, validateClientRequestPayloadWithDetails } from '../utils/validation.js';
 import { normalizePhone } from '../../shared/validationRules.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
@@ -9,7 +9,7 @@ const router = express.Router();
 
 router.get('/', requireAuth, (req, res) => {
   const { search = '', client_type = '' } = req.query;
-  const conditions = ['1=1'];
+  const conditions = ['COALESCE(c.is_deleted, 0) = 0'];
   const params = [];
 
   if (client_type) {
@@ -33,7 +33,7 @@ router.get('/', requireAuth, (req, res) => {
     ORDER BY c.updated_at DESC, c.id DESC
   `).all(...params);
 
-  res.json(rows);
+  res.json(rows.map((r) => maskClientForUser(r, req.user)));
 });
 
 // Lookup client or cooperating office by normalized 8-digit phone number
@@ -99,7 +99,8 @@ router.get('/:id', requireAuth, (req, res) => {
     preferred_areas: JSON.parse(r.preferred_areas || '[]'),
   }));
 
-  res.json({ ...client, communications, offered_properties: offeredProperties, requests });
+  const maskedClient = maskClientForUser(client, req.user);
+  res.json({ ...maskedClient, communications, offered_properties: offeredProperties, requests });
 });
 
 router.post('/', requireAuth, (req, res) => {
@@ -171,9 +172,10 @@ router.put('/:id', requireAuth, (req, res) => {
 
 router.delete('/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT id FROM clients WHERE id = ?').get(id);
+  const existing = db.prepare('SELECT id, full_name FROM clients WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'العميل غير موجود' });
-  db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+  db.prepare(`UPDATE clients SET is_deleted = 1, deleted_at = datetime('now'), deleted_by = ? WHERE id = ?`).run(req.user.id, id);
+  logAudit(req.user.id, 'soft_delete', 'client', id, `حذف العميل: ${existing.full_name}`, existing.full_name, 'deleted');
   res.json({ message: 'تم حذف ملف العميل بنجاح' });
 });
 
@@ -202,17 +204,21 @@ router.post('/:id/communications', requireAuth, (req, res) => {
 // Client Requests & Smart Matching
 router.get('/requests/all', requireAuth, (req, res) => {
   const rows = db.prepare(`
-    SELECT cr.*, c.full_name AS client_name, c.phone AS client_phone, u.full_name AS created_by_name
+    SELECT cr.*, c.full_name AS client_name, c.phone AS client_phone, c.created_by AS client_created_by, u.full_name AS created_by_name
     FROM client_requests cr
     JOIN clients c ON c.id = cr.client_id
     LEFT JOIN users u ON u.id = cr.created_by
+    WHERE COALESCE(cr.is_deleted, 0) = 0 AND COALESCE(c.is_deleted, 0) = 0
     ORDER BY cr.id DESC
   `).all();
 
   const enriched = rows.map((r) => {
     const matches = findMatchesForRequest(r).map((m) => maskPropertyOwner(m, req.user));
+    const maskedClient = maskClientForUser({ phone: r.client_phone, created_by: r.client_created_by }, req.user);
     return {
       ...r,
+      client_phone: maskedClient.phone,
+      phone_masked: maskedClient.phone_masked,
       preferred_governorates: JSON.parse(r.preferred_governorates || '[]'),
       preferred_areas: JSON.parse(r.preferred_areas || '[]'),
       matches_count: matches.length,
@@ -380,7 +386,10 @@ router.patch('/requests/:id/status', requireAuth, (req, res) => {
 
 router.delete('/requests/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
-  db.prepare('DELETE FROM client_requests WHERE id = ?').run(id);
+  const existing = db.prepare('SELECT id, client_id FROM client_requests WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'الطلب غير موجود' });
+  db.prepare(`UPDATE client_requests SET is_deleted = 1, deleted_at = datetime('now'), deleted_by = ? WHERE id = ?`).run(req.user.id, id);
+  logAudit(req.user.id, 'soft_delete', 'client_request', id, `حذف طلب العميل #${existing.client_id}`, 'active', 'deleted');
   res.json({ message: 'تم حذف الطلب بنجاح' });
 });
 

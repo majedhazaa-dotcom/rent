@@ -10,10 +10,18 @@ export const ReportsAndSettingsView: React.FC<{
   onSettingsUpdated: () => void;
 }> = ({ user, mode, companySettings = {}, onSettingsUpdated }) => {
   const [analytics, setAnalytics] = useState<any>(null);
+  const [period, setPeriod] = useState<'all' | 'today' | 'week' | 'month' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [settings, setSettings] = useState<any[]>([]);
   const [sequences, setSequences] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditUserFilter, setAuditUserFilter] = useState('');
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditFrom, setAuditFrom] = useState('');
+  const [auditTo, setAuditTo] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
   const [locationsList, setLocationsList] = useState<any[]>([]);
   const [propTypesList, setPropTypesList] = useState<any[]>([]);
   const [newLocGov, setNewLocGov] = useState('حولي');
@@ -31,17 +39,33 @@ export const ReportsAndSettingsView: React.FC<{
   const [uPhone, setUPhone] = useState('');
   const [uCanViewOwner, setUCanViewOwner] = useState(false);
 
+  const loadAuditLogs = () => {
+    const qs = new URLSearchParams({
+      ...(auditUserFilter ? { user_id: auditUserFilter } : {}),
+      ...(auditActionFilter ? { action: auditActionFilter } : {}),
+      ...(auditFrom ? { from: auditFrom } : {}),
+      ...(auditTo ? { to: auditTo } : {}),
+      ...(auditSearch.trim() ? { search: auditSearch.trim() } : {}),
+    });
+    apiFetch(`/api/reports/audit-logs?${qs.toString()}`).then(setAuditLogs).catch(() => {});
+  };
+
   const loadData = () => {
     if (mode === 'reports') {
-      apiFetch('/api/reports/analytics').then(setAnalytics);
+      const qs = new URLSearchParams({
+        period,
+        ...(period === 'custom' && customFrom ? { from: customFrom } : {}),
+        ...(period === 'custom' && customTo ? { to: customTo } : {}),
+      });
+      apiFetch(`/api/reports/analytics?${qs.toString()}`).then(setAnalytics);
     } else {
       apiFetch('/api/reports/settings').then((res) => {
         setSettings(res.settings || []);
         setSequences(res.sequences || []);
       });
       apiFetch('/api/auth/users').then(setUsersList);
-      if (user?.role === 'admin') {
-        apiFetch('/api/reports/audit-logs').then(setAuditLogs).catch(() => {});
+      if (user?.role === 'admin' || user?.job_role === 'sales_manager') {
+        loadAuditLogs();
         apiFetch('/api/reports/locations').then(setLocationsList).catch(() => {});
         apiFetch('/api/reports/property-types').then(setPropTypesList).catch(() => {});
       }
@@ -50,7 +74,13 @@ export const ReportsAndSettingsView: React.FC<{
 
   useEffect(() => {
     loadData();
-  }, [mode]);
+  }, [mode, period, customFrom, customTo]);
+
+  useEffect(() => {
+    if (mode === 'settings' && (user?.role === 'admin' || user?.job_role === 'sales_manager')) {
+      loadAuditLogs();
+    }
+  }, [auditUserFilter, auditActionFilter, auditFrom, auditTo, auditSearch]);
 
   const handleSaveSettings = async () => {
     if (user?.role !== 'admin') return;
@@ -121,17 +151,67 @@ export const ReportsAndSettingsView: React.FC<{
           <div>
             <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-emerald-700" />
-              التقارير والتحليلات التفصيلية
+              لوحة تقارير الإدارة والتحليلات
             </h1>
             <p className="text-xs text-slate-500">
-              {companySettings.company_name || 'فيلا لأعمال السمسرة'} — {companySettings.company_activity || ''}
+              {companySettings.company_name || 'فيلا لأعمال السمسرة'} — متابعة أداء الفريق، طلب السوق، وقمع التحويل
             </p>
           </div>
-          <div className="text-left text-xs text-slate-600">
-            <div>{companySettings.company_address || ''}</div>
-            <div dir="ltr" className="font-bold text-emerald-800">{companySettings.company_phone || ''}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              { id: 'today', label: 'اليوم' },
+              { id: 'week', label: 'هذا الأسبوع' },
+              { id: 'month', label: 'هذا الشهر' },
+              { id: 'all', label: 'الكل' },
+              { id: 'custom', label: 'نطاق مخصص' },
+            ] as const).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriod(p.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  period === p.id ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+            {period === 'custom' && (
+              <div className="flex items-center gap-1.5 mr-2">
+                <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="px-2 py-1 rounded-lg border text-xs" />
+                <span className="text-xs text-slate-400">-</span>
+                <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="px-2 py-1 rounded-lg border text-xs" />
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Conversion Funnel */}
+        {analytics.conversion_funnel && (
+          <div className="bg-gradient-to-l from-[#F4EFE6] to-white border border-[#D4B48E] rounded-2xl p-4 shadow-sm">
+            <h2 className="font-extrabold text-sm text-slate-900 mb-3">قمع التحويل (Conversion Funnel)</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+              <div className="bg-white border border-slate-200 rounded-xl p-3">
+                <div className="text-xs text-slate-500">إجمالي العروض المرسلة عبر الروابط</div>
+                <div className="text-2xl font-extrabold text-[#6b708f] mt-1">{analytics.conversion_funnel.total_shared_items}</div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                <div className="text-xs text-emerald-800">تفاعل «مهتم» من العملاء</div>
+                <div className="text-2xl font-extrabold text-emerald-700 mt-1">
+                  {analytics.conversion_funnel.interested_items}{' '}
+                  <span className="text-sm">({analytics.conversion_funnel.interested_rate}%)</span>
+                </div>
+              </div>
+              <div className="bg-[#8D91AC]/10 border border-[#8D91AC]/40 rounded-xl p-3">
+                <div className="text-xs text-slate-700">تحويل إلى صفقات مغلقة</div>
+                <div className="text-2xl font-extrabold text-[#6b708f] mt-1">
+                  {analytics.conversion_funnel.closed_deals}{' '}
+                  <span className="text-sm">({analytics.conversion_funnel.deal_conversion_rate}%)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Commissions Summary */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -199,30 +279,88 @@ export const ReportsAndSettingsView: React.FC<{
         </div>
 
         {/* Employee Performance */}
-        <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
-          <h2 className="font-extrabold text-sm text-emerald-950 mb-3">تقرير أداء الموظفين</h2>
+        <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm overflow-x-auto">
+          <h2 className="font-extrabold text-sm text-emerald-950 mb-3">بطاقات وتقرير الأداء حسب الموظف</h2>
           <table className="w-full text-xs text-right">
             <thead>
               <tr className="border-b border-emerald-100 text-emerald-800">
                 <th className="py-2">الموظف</th>
-                <th className="py-2">العقارات المدخلة</th>
-                <th className="py-2">المتابعات المسجلة</th>
-                <th className="py-2">الصفقات المنجزة</th>
-                <th className="py-2">إجمالي عمولات الموظف</th>
+                <th className="py-2">العقارات (مباشر / غير مباشر)</th>
+                <th className="py-2">الطلبات المسجلة</th>
+                <th className="py-2">الروابط المرسلة</th>
+                <th className="py-2">الصفقات المغلقة</th>
+                <th className="py-2">إجمالي العمولات</th>
               </tr>
             </thead>
             <tbody>
               {analytics.employee_performance.map((emp: any) => (
                 <tr key={emp.id} className="border-b border-slate-100">
                   <td className="py-2 font-bold">{emp.full_name}</td>
-                  <td className="py-2">{emp.properties_added}</td>
-                  <td className="py-2">{emp.followups_count}</td>
+                  <td className="py-2">
+                    <span className="font-extrabold text-slate-900">{emp.properties_added}</span>
+                    <span className="text-[11px] text-slate-500 mr-1.5">
+                      ({emp.direct_properties || 0} مباشر / {emp.indirect_properties || 0} غير مباشر)
+                    </span>
+                  </td>
+                  <td className="py-2 font-bold text-slate-700">{emp.requests_count || 0}</td>
+                  <td className="py-2 font-bold text-[#6b708f]">{emp.shared_offers_count || 0}</td>
                   <td className="py-2 font-bold text-emerald-700">{emp.deals_count}</td>
                   <td className="py-2 font-bold">{Number(emp.total_employee_commission).toLocaleString('en-US')} د.ك</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Market Demand & Rejection Insights */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-extrabold text-sm text-emerald-950 mb-3">أكثر المناطق طلباً</h2>
+            {(analytics.top_demanded_areas || []).length === 0 ? (
+              <p className="text-xs text-slate-400">لا توجد طلبات مسجلة في هذه الفترة.</p>
+            ) : (
+              <div className="space-y-2">
+                {analytics.top_demanded_areas.map((a: any, i: number) => (
+                  <div key={a.area} className="flex items-center justify-between text-xs bg-emerald-50/60 px-3 py-2 rounded-xl">
+                    <span className="font-bold text-slate-800">{i + 1}. {a.area}</span>
+                    <span className="bg-emerald-700 text-white px-2 py-0.5 rounded-full font-extrabold text-[11px]">{a.count} طلب</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-emerald-100 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-extrabold text-sm text-emerald-950 mb-3">أكثر أنواع العقارات طلباً</h2>
+            {(analytics.top_demanded_types || []).length === 0 ? (
+              <p className="text-xs text-slate-400">لا توجد طلبات مسجلة في هذه الفترة.</p>
+            ) : (
+              <div className="space-y-2">
+                {analytics.top_demanded_types.map((t: any) => (
+                  <div key={t.property_type} className="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-xl">
+                    <span className="font-bold text-slate-800">{PROPERTY_TYPE_MAP[t.property_type]?.label || t.property_type}</span>
+                    <span className="bg-[#8D91AC] text-white px-2 py-0.5 rounded-full font-extrabold text-[11px]">{t.count} طلب</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-rose-100 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-extrabold text-sm text-rose-900 mb-3">أبرز أسباب الرفض من العملاء</h2>
+            {(analytics.top_rejection_reasons || []).length === 0 ? (
+              <p className="text-xs text-slate-400">لا توجد أسباب رفض مسجلة في هذه الفترة.</p>
+            ) : (
+              <div className="space-y-2">
+                {analytics.top_rejection_reasons.map((r: any) => (
+                  <div key={r.reason} className="flex items-center justify-between text-xs bg-rose-50/70 px-3 py-2 rounded-xl gap-2">
+                    <span className="font-bold text-rose-950">{r.reason}</span>
+                    <span className="bg-rose-600 text-white px-2 py-0.5 rounded-full font-extrabold text-[11px] shrink-0">{r.count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -303,16 +441,35 @@ export const ReportsAndSettingsView: React.FC<{
             .filter((s) => s.key !== 'company_logo')
             .map((s) => (
               <div key={s.key}>
-                <label className="block text-xs font-bold text-slate-600 mb-1">{s.label}</label>
-                <input
-                  type="text"
-                  dir={s.category === 'social' ? 'ltr' : 'rtl'}
-                  value={s.value}
-                  onChange={(e) =>
-                    setSettings(settings.map((item) => (item.key === s.key ? { ...item, value: e.target.value } : item)))
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
+                {s.key === 'mask_phones_for_staff' ? (
+                  <label className="flex items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-extrabold text-emerald-950">{s.label}</div>
+                      <div className="text-[11px] text-slate-500">يظهر الرقم كاملاً للمدير وصاحب السجل فقط، وبصيغة 99XX-XXXX لبقية الموظفين</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={s.value === '1' || s.value === 'true'}
+                      onChange={(e) =>
+                        setSettings(settings.map((item) => (item.key === s.key ? { ...item, value: e.target.checked ? '1' : '0' } : item)))
+                      }
+                      className="w-4 h-4 rounded text-emerald-700"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">{s.label}</label>
+                    <input
+                      type="text"
+                      dir={s.category === 'social' ? 'ltr' : 'rtl'}
+                      value={s.value}
+                      onChange={(e) =>
+                        setSettings(settings.map((item) => (item.key === s.key ? { ...item, value: e.target.value } : item)))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                  </>
+                )}
               </div>
             ))}
         </div>
@@ -447,22 +604,82 @@ export const ReportsAndSettingsView: React.FC<{
 
       {/* Audit Logs (Admin Only) */}
       <div className="bg-white border border-emerald-100 rounded-2xl p-5 space-y-3">
-        <h2 className="font-extrabold text-sm text-emerald-950">سجل المراقبة والعمليات (Audit Logs)</h2>
-        {auditLogs.length === 0 ? (
-          <p className="text-xs text-slate-400">لا توجد أحداث مسجلة بعد.</p>
-        ) : (
-          <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
-            {auditLogs.map((log) => (
-              <div key={log.id} className="py-2 flex flex-wrap justify-between gap-2">
-                <div>
-                  <span className="font-bold text-emerald-900">{log.user_name || 'النظام'}</span>
-                  <span className="mx-1.5 text-slate-400">•</span>
-                  <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">{log.action}</span>
-                  {log.details && <span className="mr-2 text-slate-600">{log.details}</span>}
-                </div>
-                <span className="text-[11px] text-slate-400" dir="ltr">{log.created_at}</span>
-              </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-extrabold text-sm text-emerald-950">سجل الرقابة والحركات التلقائي (Audit Log)</h2>
+          <span className="text-[11px] font-bold text-slate-400">غير قابل للتعديل من الموظفين</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <input
+            placeholder="بحث في التفاصيل أو القيم..."
+            value={auditSearch}
+            onChange={(e) => setAuditSearch(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs"
+          />
+          <select
+            value={auditUserFilter}
+            onChange={(e) => setAuditUserFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+          >
+            <option value="">كل الموظفين</option>
+            {usersList.map((u) => (
+              <option key={u.id} value={u.id}>{u.full_name}</option>
             ))}
+          </select>
+          <select
+            value={auditActionFilter}
+            onChange={(e) => setAuditActionFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+          >
+            <option value="">كل الحركات</option>
+            <option value="price_change">تعديل سعر</option>
+            <option value="status_change">تغيير حالة</option>
+            <option value="soft_delete">حذف / أرشفة</option>
+            <option value="share_offer_created">مشاركة رابط عرض</option>
+            <option value="export_data">تصدير بيانات</option>
+            <option value="cooperation_request">طلب تعاون داخلي</option>
+            <option value="admin_duplicate_override">تجاوز تكرار (مدير)</option>
+          </select>
+          <input type="date" value={auditFrom} onChange={(e) => setAuditFrom(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          <input type="date" value={auditTo} onChange={(e) => setAuditTo(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-slate-400">لا توجد أحداث مطابقة للبحث.</p>
+        ) : (
+          <div className="max-h-72 overflow-y-auto overflow-x-auto">
+            <table className="w-full text-xs text-right">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-600">
+                  <th className="py-2">الموظف</th>
+                  <th className="py-2">نوع الحركة</th>
+                  <th className="py-2">التفاصيل</th>
+                  <th className="py-2">التغيير (قديم ← جديد)</th>
+                  <th className="py-2">التاريخ والوقت</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.map((log) => (
+                  <tr key={log.id} className="border-b border-slate-100">
+                    <td className="py-2 font-bold text-emerald-900">{log.user_name || 'النظام'}</td>
+                    <td className="py-2">
+                      <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">{log.action}</span>
+                    </td>
+                    <td className="py-2 text-slate-700">{log.details}</td>
+                    <td className="py-2 text-[11px]">
+                      {(log.old_value || log.new_value) ? (
+                        <span className="bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold text-amber-950">
+                          {log.old_value || '-'} ← {log.new_value || '-'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300">-</span>
+                      )}
+                    </td>
+                    <td className="py-2 text-[11px] text-slate-400" dir="ltr">{log.created_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

@@ -87,15 +87,50 @@ export function canUserViewExactLocation(user, property) {
   return false;
 }
 
-export function logAudit(userId, action, entityType, entityId = null, details = '') {
+export function logAudit(userId, action, entityType, entityId = null, details = '', oldValue = '', newValue = '') {
   try {
     db.prepare(`
-      INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(userId || null, action, entityType, entityId, details);
+      INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, old_value, new_value)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(userId || null, action, entityType, entityId, details, String(oldValue ?? ''), String(newValue ?? ''));
   } catch {
     // Non-blocking audit log
   }
+}
+
+export function isPhonePrivacyEnabled() {
+  try {
+    const row = db.prepare(`SELECT value FROM system_settings WHERE key = 'mask_phones_for_staff'`).get();
+    return row ? row.value === '1' || row.value === 'true' : true;
+  } catch {
+    return true;
+  }
+}
+
+export function maskPhoneDigits(phone) {
+  const s = String(phone || '').trim();
+  if (!s || s.length < 4) return s ? 'XXXX-XXXX' : '';
+  return `${s.slice(0, 2)}XX-XXXX`;
+}
+
+export function maskClientForUser(client, user) {
+  if (!client || !user) return client;
+  const jobRole = normalizeJobRole(user);
+  if (jobRole === 'super_admin' || jobRole === 'sales_manager') {
+    return { ...client, phone_masked: false };
+  }
+  if (!isPhonePrivacyEnabled()) {
+    return { ...client, phone_masked: false };
+  }
+  if (client.created_by && client.created_by === user.id) {
+    return { ...client, phone_masked: false };
+  }
+  return {
+    ...client,
+    phone: maskPhoneDigits(client.phone),
+    secondary_phone: client.secondary_phone ? maskPhoneDigits(client.secondary_phone) : '',
+    phone_masked: true,
+  };
 }
 
 export function maskPropertyOwner(property, user) {

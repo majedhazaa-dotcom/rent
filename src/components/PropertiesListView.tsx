@@ -96,6 +96,14 @@ export const PropertiesListView: React.FC<{
     a.download = `villa-properties-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    apiFetch('/api/reports/audit-logs', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'export_data',
+        entity_type: 'property',
+        details: `تصدير سجل العقارات (${items.length} عقار) إلى ملف CSV`,
+      }),
+    }).catch(() => {});
   };
 
   return (
@@ -262,7 +270,24 @@ export const PropertiesListView: React.FC<{
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                   <div className="text-[11px] text-slate-400">بواسطة: {p.created_by_name}</div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {p.created_by !== user?.id && !p.is_draft && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiFetch(`/api/properties/${p.id}/request-cooperation`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              message: `طلب تعاون داخلي على العقار ${p.property_code || `#${p.id}`} (${p.area})`,
+                            }),
+                          });
+                          window.alert(res.message);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#8D91AC] hover:bg-[#767a96] text-white text-xs font-bold cursor-pointer"
+                      >
+                        طلب تعاون داخلي
+                      </button>
+                    )}
                     <button
                       onClick={() => handleCopyWhatsapp(p.id)}
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
