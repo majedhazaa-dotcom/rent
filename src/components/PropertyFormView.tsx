@@ -944,7 +944,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               <div>
                 <label className={LABEL_CLS}>رقم التلفون</label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={8}
+                  pattern="\d{8}"
                   readOnly={propertyType === 'land'}
                   disabled={!isEditMode}
                   value={coopBrokerPhone}
@@ -1013,7 +1016,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <div className="w-40">
                     <label className={LABEL_CLS}>رقم الهاتف (8 أرقام)</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={8}
+                      pattern="\d{8}"
                       value={newBrokerPhone}
                       onChange={(e) => setNewBrokerPhone(sanitizePhoneInput(e.target.value))}
                       className={`${INPUT_CLS} font-mono`}

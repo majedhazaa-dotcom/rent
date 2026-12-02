@@ -130,13 +130,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ? `conic-gradient(#16a34a 0% ${p1}%, #0284c7 ${p1}% ${p2}%, #ea580c ${p2}% ${p3}%, #eab308 ${p3}% ${p4}%, #94a3b8 ${p4}% 100%)`
       : 'conic-gradient(#e2e8f0 0% 100%)';
 
-  const nowStr = new Date().toLocaleDateString('ar-KW', {
+  const nowStr = new Date().toLocaleDateString('ar-KW-u-nu-latn', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
-  const timeStr = new Date().toLocaleTimeString('ar-KW', { hour: '2-digit', minute: '2-digit' });
+  const timeStr = new Date().toLocaleTimeString('ar-KW-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 
   // Sample 6-month trend derived with real closed deals in current month
   const monthlyTrend = [

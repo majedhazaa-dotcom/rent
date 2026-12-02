@@ -34,7 +34,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   const [copiedWa, setCopiedWa] = useState(false);
 
   const revealExact = canInternalPrint && showExactLocation;
-  const watermarkText = `[${user?.full_name || 'مستخدم'} - ${new Date().toLocaleDateString('ar-KW')} - ${new Date().toLocaleTimeString('ar-KW', { hour: '2-digit', minute: '2-digit' })}]`;
+  const watermarkText = `[${user?.full_name || 'مستخدم'} - ${new Date().toLocaleDateString('ar-KW-u-nu-latn')} - ${new Date().toLocaleTimeString('ar-KW-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}]`;
 
   const opLabel = OPERATION_TYPES.find((o) => o.value === property.operation_type)?.label || 'بيع';
   const opHeaderMap: Record<string, string> = {

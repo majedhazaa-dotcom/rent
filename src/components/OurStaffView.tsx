@@ -38,8 +38,8 @@ export const OurStaffView: React.FC = () => {
       return;
     }
     const cleanPhone = sanitizePhoneInput(phone);
-    if (cleanPhone && cleanPhone.length !== 8) {
-      setError('يجب أن يتكون رقم التلفون من 8 أرقام');
+    if (cleanPhone.length !== 8) {
+      setError('يجب أن يتكون رقم التلفون من 8 أرقام إنجليزية فقط (لا أكثر ولا أقل)');
       return;
     }
     setSaving(true);
@@ -116,14 +116,18 @@ export const OurStaffView: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام) *</label>
             <input
-              type="text"
+              type="tel"
+              inputMode="numeric"
+              maxLength={8}
+              pattern="\d{8}"
               value={phone}
               onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
               placeholder="مثال: 99887766"
               className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono outline-none focus:ring-2 focus:ring-amber-500"
               dir="ltr"
+              required
             />
           </div>
           <div className="flex gap-2">

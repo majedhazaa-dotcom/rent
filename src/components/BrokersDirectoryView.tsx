@@ -293,8 +293,8 @@ export const BrokersDirectoryView: React.FC = () => {
                 return;
               }
               const clean = sanitizePhoneInput(extPhone);
-              if (clean && clean.length !== 8) {
-                setExtError('يجب أن يتكون رقم التلفون من 8 أرقام');
+              if (clean.length !== 8) {
+                setExtError('يجب أن يتكون رقم التلفون من 8 أرقام إنجليزية فقط (لا أكثر ولا أقل)');
                 return;
               }
               setExtError('');
@@ -337,14 +337,18 @@ export const BrokersDirectoryView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام)</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام) *</label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={8}
+                  pattern="\d{8}"
                   value={extPhone}
                   onChange={(e) => setExtPhone(sanitizePhoneInput(e.target.value))}
                   placeholder="99887766"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
                   dir="ltr"
+                  required
                 />
               </div>
               <div className="flex gap-2">

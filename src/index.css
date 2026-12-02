@@ -1,9 +1,13 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    font-size: 18px;
+  }
   body {
     font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
     direction: rtl;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 }
 
@@ -44,6 +48,7 @@
   }
   html,
   body {
+    font-size: 16px !important;
     width: 210mm !important;
     margin: 0 !important;
     padding: 0 !important;
