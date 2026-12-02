@@ -108,7 +108,7 @@ export function initSchema() {
       monthly_income REAL DEFAULT 0,
       annual_income REAL DEFAULT 0,
       roi_percent REAL DEFAULT 0,
-      source_type TEXT NOT NULL DEFAULT 'direct_owner' CHECK(source_type IN ('direct_owner', 'cooperating_office')),
+      source_type TEXT NOT NULL DEFAULT 'direct_office' CHECK(source_type IN ('direct_owner', 'direct_office', 'cooperating_office', 'external_broker')),
       owner_client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
       owner_name_override TEXT DEFAULT '',
       owner_phone_override TEXT DEFAULT '',
@@ -121,7 +121,7 @@ export function initSchema() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       last_followup_at TEXT NOT NULL DEFAULT (datetime('now')),
       next_followup_date TEXT,
-      followup_status TEXT NOT NULL DEFAULT 'available' CHECK(followup_status IN ('available', 'negotiating', 'reserved', 'sold', 'rented', 'archived'))
+      followup_status TEXT NOT NULL DEFAULT 'available' CHECK(followup_status IN ('available', 'negotiating', 'reserved', 'sold', 'rented', 'withdrawn', 'stopped', 'archived'))
     );
 
     CREATE INDEX IF NOT EXISTS idx_properties_dup ON properties(governorate, area, block, plot_number);
@@ -423,6 +423,37 @@ export function initSchema() {
   addPropCol('location_provider', "TEXT DEFAULT 'google'");
   addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
   addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
+
+  // Upgrade properties table CHECK constraints on existing DBs safely (source_type & followup_status)
+  const propTableMeta = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'properties'`).get();
+  if (propTableMeta?.sql && (!propTableMeta.sql.includes("'direct_office'") || !propTableMeta.sql.includes("'withdrawn'"))) {
+    let rebuiltSql = propTableMeta.sql
+      .replace(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?properties\s*\(/i, 'CREATE TABLE properties_rebuild (')
+      .replace(
+        /CHECK\s*\(\s*source_type\s+IN\s*\([^)]+\)\s*\)/i,
+        "CHECK(source_type IN ('direct_owner', 'direct_office', 'cooperating_office', 'external_broker'))"
+      )
+      .replace(
+        /CHECK\s*\(\s*followup_status\s+IN\s*\([^)]+\)\s*\)/i,
+        "CHECK(followup_status IN ('available', 'negotiating', 'reserved', 'sold', 'rented', 'withdrawn', 'stopped', 'archived'))"
+      );
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN IMMEDIATE;');
+      db.exec(rebuiltSql);
+      db.exec('INSERT INTO properties_rebuild SELECT * FROM properties;');
+      db.exec('DROP TABLE properties;');
+      db.exec('ALTER TABLE properties_rebuild RENAME TO properties;');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_properties_dup ON properties(governorate, area, block, plot_number);');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_properties_type ON properties(property_type, is_draft, followup_status);');
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
 
   // Our Staff (موظفينا), External brokers & configurable site natures
   db.exec(`

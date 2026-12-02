@@ -144,11 +144,33 @@ router.get('/kuwait-finder/:paci', requireAuth, async (req, res) => {
   }
   const apiUrl = process.env.KUWAIT_FINDER_API_URL || getSetting('kuwait_finder_api_url', '');
   if (!apiUrl) {
+    // Check if an existing property in the system already has this PACI number
+    const localMatch = db.prepare(`
+      SELECT governorate, area, block, street, plot_number, map_url
+      FROM properties
+      WHERE TRIM(paci_number) = ? AND COALESCE(is_deleted, 0) = 0 AND governorate != '' AND area != ''
+      ORDER BY id DESC LIMIT 1
+    `).get(cleanPaci);
+    if (localMatch) {
+      return res.json({
+        available: true,
+        found: true,
+        source: 'local_cache',
+        paci_number: cleanPaci,
+        governorate: localMatch.governorate || '',
+        area: localMatch.area || '',
+        block: localMatch.block || '',
+        street: localMatch.street || '',
+        plot_number: localMatch.plot_number || '',
+        map_url: localMatch.map_url || '',
+        message: 'تم جلب العنوان المطابق لهذا الرقم الآلي من سجل النظام — يرجى مراجعته قبل الحفظ.',
+      });
+    }
     return res.json({
       available: false,
       found: false,
       paci_number: cleanPaci,
-      message: 'التكامل الرسمي مع خدمة كويت فايندر غير مفعل حالياً. يمكنك حفظ الرقم الآلي للعنوان وإدخال العنوان يدوياً.',
+      message: 'خدمة كويت فايندر الرسمية تتطلب ربطاً مؤسسياً مفعّلاً من الهيئة العامة للمعلومات المدنية. تم حفظ الرقم الآلي ويمكنك إدخال بيانات العنوان يدوياً.',
     });
   }
   try {
