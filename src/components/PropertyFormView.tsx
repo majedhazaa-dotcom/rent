@@ -803,7 +803,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g1')}>
           <div className="flex items-center gap-2">
             <FolderOpen className="w-4 h-4 text-amber-600" />
-            <span className="font-black text-[1.75rem] leading-tight">مجموعة (1): مصدر العقار</span>
+            <span className="font-extrabold text-lg leading-tight">مجموعة (1): مصدر العقار</span>
           </div>
           {collapsedGroups.g1 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
@@ -1059,7 +1059,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g2')}>
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-amber-600" />
-            <span className="font-black text-[1.75rem] leading-tight">مجموعة (2): العنوان</span>
+            <span className="font-extrabold text-lg leading-tight">مجموعة (2): العنوان</span>
           </div>
           {collapsedGroups.g2 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
@@ -1403,7 +1403,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <div className={CARD_HDR_GREEN} onClick={() => toggleGroup('g3')}>
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-emerald-700" />
-              <span className="font-black text-[1.75rem] leading-tight">مجموعة (3): المساحة و طبيعة الموقع</span>
+              <span className="font-extrabold text-lg leading-tight">مجموعة (3): المساحة و طبيعة الموقع</span>
             </div>
             {collapsedGroups.g3 ? <ChevronDown className="w-4 h-4 text-emerald-700" /> : <ChevronUp className="w-4 h-4 text-emerald-700" />}
           </div>
@@ -1477,7 +1477,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g4')}>
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-amber-600" />
-            <span className="font-black text-[1.75rem] leading-tight">مجموعة (4): مواصفات العقار ({currentTypeObj?.label})</span>
+            <span className="font-extrabold text-lg leading-tight">مجموعة (4): مواصفات العقار ({currentTypeObj?.label})</span>
           </div>
           {collapsedGroups.g4 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
@@ -1897,7 +1897,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className={CARD_HDR_GOLD} onClick={() => toggleGroup('g5')}>
           <div className="flex items-center gap-2">
             <Tag className="w-4 h-4 text-amber-700" />
-            <span className="font-black text-[1.75rem] leading-tight">مجموعة (5): السعر</span>
+            <span className="font-extrabold text-lg leading-tight">مجموعة (5): السعر</span>
           </div>
           {collapsedGroups.g5 ? <ChevronDown className="w-4 h-4 text-amber-700" /> : <ChevronUp className="w-4 h-4 text-amber-700" />}
         </div>
