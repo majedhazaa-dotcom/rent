@@ -20,6 +20,7 @@ import { SharePropertyModal, ShareVisibilityOptions } from './SharePropertyModal
 import {
   sanitizePhoneInput,
   sanitizeWholeAmountInput,
+  formatAmountInput,
   validatePropertyFields,
 } from '../../shared/validationRules.js';
 import { AREA_COORDINATES } from '../../shared/kuwaitCoordinates.js';
@@ -1233,34 +1234,38 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                 <div>
-                  <label className={LABEL_CLS}>المنطقة *</label>
-                  <select
-                    disabled={!isEditMode}
-                    value={area}
-                    onChange={(e) => handleAreaChange(e.target.value)}
-                    className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
-                  >
-                    <option value="">اختر المنطقة...</option>
-                    {GOVERNORATES.map((gov) => (
-                      <optgroup key={gov} label={gov}>
-                        {((KUWAIT_LOCATIONS as any)[gov] || []).map((ar: string) => (
-                          <option key={ar} value={ar}>{ar}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-                <div>
                   <label className={LABEL_CLS}>المحافظة *</label>
                   <select
                     disabled={!isEditMode}
                     value={governorate}
-                    onChange={(e) => { setGovernorate(e.target.value); markDirty(); }}
+                    onChange={(e) => {
+                      const nextGov = e.target.value;
+                      setGovernorate(nextGov);
+                      const validAreas = (KUWAIT_LOCATIONS as any)[nextGov] || [];
+                      if (area && !validAreas.includes(area)) {
+                        setArea('');
+                      }
+                      markDirty();
+                    }}
                     className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-red-500' : ''}`}
                   >
                     <option value="">اختر المحافظة...</option>
                     {GOVERNORATES.map((g) => (
                       <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>المنطقة *</label>
+                  <select
+                    disabled={!isEditMode || !governorate}
+                    value={area}
+                    onChange={(e) => { setArea(e.target.value); markDirty(); }}
+                    className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
+                  >
+                    <option value="">{governorate ? 'اختر المنطقة...' : 'اختر المحافظة أولاً'}</option>
+                    {((KUWAIT_LOCATIONS as any)[governorate] || []).map((ar: string) => (
+                      <option key={ar} value={ar}>{ar}</option>
                     ))}
                   </select>
                 </div>
@@ -1761,12 +1766,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {rentalStatus === 'مؤجر' ? (
                     <div>
                       <label className={LABEL_CLS}>الإيجار الشهري الفعلي (د.ك)</label>
-                      <input type="text" disabled={!isEditMode} value={manualMonthlyIncome} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                      <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(manualMonthlyIncome)} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
                     </div>
                   ) : (
                     <div>
                       <label className={LABEL_CLS}>الإيجار الشهري المتوقع (د.ك)</label>
-                      <input type="text" disabled={!isEditMode} value={manualExpectedMonthlyIncome} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                      <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(manualExpectedMonthlyIncome)} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
                     </div>
                   )}
                 </div>
@@ -1774,11 +1779,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className={LABEL_CLS}>إجمالي الإيجار الشهري الفعلي (د.ك)</label>
-                    <input type="text" disabled={!isEditMode} value={manualMonthlyIncome} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                    <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(manualMonthlyIncome)} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
                   </div>
                   <div>
                     <label className={LABEL_CLS}>إجمالي الإيجار الشهري المتوقع (د.ك)</label>
-                    <input type="text" disabled={!isEditMode} value={manualExpectedMonthlyIncome} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                    <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(manualExpectedMonthlyIncome)} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
                   </div>
                 </div>
               ) : (
@@ -1827,8 +1832,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                         <label className={LABEL_CLS}>{u.rental_status === 'مؤجر' ? 'الإيجار الشهري' : 'المتوقع شهرياً'}</label>
                         <input
                           type="text"
+                          inputMode="numeric"
                           disabled={!isEditMode}
-                          value={u.rental_status === 'مؤجر' ? u.monthly_rent : u.expected_rent}
+                          value={formatAmountInput(u.rental_status === 'مؤجر' ? u.monthly_rent : u.expected_rent)}
                           onChange={(e) => updateIncomeRow(idx, u.rental_status === 'مؤجر' ? { monthly_rent: sanitizeWholeAmountInput(e.target.value) } : { expected_rent: sanitizeWholeAmountInput(e.target.value) })}
                           className={INPUT_CLS}
                           dir="ltr"
@@ -1921,10 +1927,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   disabled={!isEditMode}
-                  value={askingPrice}
+                  value={formatAmountInput(askingPrice)}
                   onChange={(e) => { setAskingPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }}
-                  placeholder="مثال: 350000"
+                  placeholder="مثال: 350,000"
                   className={`${INPUT_CLS} font-mono`}
                   dir="ltr"
                 />
@@ -1950,7 +1957,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
               <div>
                 <label className={LABEL_CLS}>سعر البيع الفعلي (د.ك)</label>
-                <input type="text" disabled={!isEditMode} value={soldPrice} onChange={(e) => { setSoldPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(soldPrice)} onChange={(e) => { setSoldPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
               </div>
               <div>
                 <label className={LABEL_CLS}>تاريخ البيع</label>
@@ -1989,7 +1996,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 <>
                   <div>
                     <label className={LABEL_CLS}>{propertyType === 'land' ? 'مبلغ السوم (د.ك)' : 'قيمة السوم (د.ك)'}</label>
-                    <input type="text" disabled={!isEditMode} value={currentOfferPrice} onChange={(e) => { setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={`${INPUT_CLS} font-mono`} dir="ltr" />
+                    <input type="text" inputMode="numeric" disabled={!isEditMode} value={formatAmountInput(currentOfferPrice)} onChange={(e) => { setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={`${INPUT_CLS} font-mono`} dir="ltr" />
                   </div>
                   <div>
                     <label className={LABEL_CLS}>تاريخ السوم</label>

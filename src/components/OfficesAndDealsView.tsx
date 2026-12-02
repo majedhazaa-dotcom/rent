@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Briefcase, Handshake, Plus, CheckCircle2, Edit3, Trash2, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { sanitizePhoneInput, sanitizeWholeAmountInput } from '../../shared/validationRules.js';
+import { sanitizePhoneInput, sanitizeWholeAmountInput, formatAmountInput } from '../../shared/validationRules.js';
 
 export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
   const isAdmin = user?.role === 'admin';
@@ -226,7 +226,7 @@ export const OfficesAndDealsView: React.FC<{ user?: any }> = ({ user }) => {
                 <option value="">-- بدون مكتب متعاون (مباشر) --</option>
                 {offices.map((o) => <option key={o.id} value={o.id}>{o.office_name}</option>)}
               </select>
-              <input required type="text" inputMode="numeric" placeholder="قيمة الصفقة (د.ك بدون أفلاس) *" value={dValue} onChange={(e) => setDValue(sanitizeWholeAmountInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input required type="text" inputMode="numeric" placeholder="قيمة الصفقة (د.ك بدون أفلاس) *" value={formatAmountInput(dValue)} onChange={(e) => setDValue(sanitizeWholeAmountInput(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <input required type="number" step="0.1" placeholder="نسبة العمولة (%)" value={dRate} onChange={(e) => setDRate(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               {dOfficeId ? (
                 <input type="number" placeholder="حصة المكتب المتعاون (%)" value={dCoopSplit} onChange={(e) => setDCoopSplit(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />

@@ -84,11 +84,11 @@ export function calculateIncomeMetrics(units = [], askingPrice = 0, options = {}
   const expectedRoiPercent = price > 0 ? Number(((expectedAnnualIncome / price) * 100).toFixed(2)) : 0;
 
   return {
-    monthly_income: Number(monthlyIncome.toFixed(3)),
-    annual_income: Number(annualIncome.toFixed(3)),
+    monthly_income: Math.round(monthlyIncome),
+    annual_income: Math.round(annualIncome),
     roi_percent: roiPercent,
-    expected_monthly_income: Number(expectedMonthlyIncome.toFixed(3)),
-    expected_annual_income: Number(expectedAnnualIncome.toFixed(3)),
+    expected_monthly_income: Math.round(expectedMonthlyIncome),
+    expected_annual_income: Math.round(expectedAnnualIncome),
     expected_roi_percent: expectedRoiPercent,
   };
 }

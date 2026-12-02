@@ -12,6 +12,7 @@ import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAI
 import {
   sanitizePhoneInput,
   sanitizeWholeAmountInput,
+  formatAmountInput,
   validateClientFields,
   validateClientRequestFields,
   isValidPhone,
@@ -496,8 +497,8 @@ export const ClientsAndMatchingView: React.FC<{
                   <option value="both">مالك ومشتري</option>
                 </select>
                 <div className="sm:col-span-2 flex gap-2">
-                  <input type="text" inputMode="numeric" placeholder="أقل ميزانية (د.ك بدون أفلاس)" value={cBudgetMin} onChange={(e) => setCBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
-                  <input type="text" inputMode="numeric" placeholder="الحد الأعلى للميزانية (د.ك بدون أفلاس)" value={cBudgetMax} onChange={(e) => setCBudgetMax(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="text" inputMode="numeric" placeholder="أقل ميزانية (د.ك بدون أفلاس)" value={formatAmountInput(cBudgetMin)} onChange={(e) => setCBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="text" inputMode="numeric" placeholder="الحد الأعلى للميزانية (د.ك بدون أفلاس)" value={formatAmountInput(cBudgetMax)} onChange={(e) => setCBudgetMax(sanitizeWholeAmountInput(e.target.value))} className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 {getClientFieldError('budget_max') && (
                   <p className="sm:col-span-3 text-[11px] font-bold text-rose-600">{getClientFieldError('budget_max')}</p>
@@ -841,7 +842,7 @@ export const ClientsAndMatchingView: React.FC<{
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">الحد الأدنى للمبلغ (د.ك بدون أفلاس - اختياري)</label>
-                  <input type="text" inputMode="numeric" placeholder="مثال: 300000" value={rBudgetMin} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input type="text" inputMode="numeric" placeholder="مثال: 300,000" value={formatAmountInput(rBudgetMin)} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس) <span className="text-rose-600">*</span></label>
@@ -849,8 +850,8 @@ export const ClientsAndMatchingView: React.FC<{
                     required
                     type="text"
                     inputMode="numeric"
-                    placeholder="مثال: 550000"
-                    value={rBudgetMax}
+                    placeholder="مثال: 550,000"
+                    value={formatAmountInput(rBudgetMax)}
                     onChange={(e) => { setRTouched((p) => ({ ...p, budget_max: true })); setRBudgetMax(sanitizeWholeAmountInput(e.target.value)); }}
                     onBlur={() => setRTouched((p) => ({ ...p, budget_max: true }))}
                     className={`w-full px-3 py-2 rounded-xl border-2 text-xs font-extrabold text-emerald-950 ${

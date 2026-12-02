@@ -35,6 +35,19 @@ export function sanitizeWholeAmountInput(val = '') {
   return toWesternDigits(val).replace(/\D/g, '');
 }
 
+export function formatAmountInput(val = '') {
+  const digits = sanitizeWholeAmountInput(val);
+  if (!digits) return '';
+  return Number(digits).toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+export function formatWholeKwd(val) {
+  if (val === undefined || val === null || val === '') return '';
+  const num = Math.round(Number(toWesternDigits(String(val)).replace(/,/g, '')));
+  if (!Number.isFinite(num)) return '';
+  return num.toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
 export function isValidPhone(val) {
   const cleaned = toWesternDigits(val).trim();
   if (!/^\d{8}$/.test(cleaned)) return false;
