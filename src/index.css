@@ -2,11 +2,12 @@
 
 @layer base {
   html {
-    font-size: 22px;
+    font-size: 29px;
   }
   body {
     font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
     font-size: 1rem;
+    font-weight: 700;
     direction: rtl;
     font-variant-numeric: lining-nums tabular-nums;
   }
