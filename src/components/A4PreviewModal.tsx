@@ -7,6 +7,13 @@ interface A4PreviewModalProps {
   property: any;
   user: any;
   companySettings?: Record<string, string>;
+  initialVisibility?: {
+    showPrice?: boolean;
+    showExactLocation?: boolean;
+    showPhotos?: boolean;
+    showAgentPhone?: boolean;
+    showNotes?: boolean;
+  };
   onClose: () => void;
 }
 
@@ -14,11 +21,16 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   property,
   user,
   companySettings = {},
+  initialVisibility = {},
   onClose,
 }) => {
   const jobRole = user?.job_role || (user?.role === 'admin' ? 'super_admin' : 'agent');
   const canInternalPrint = jobRole === 'super_admin' || jobRole === 'sales_manager';
-  const [showExactLocation, setShowExactLocation] = useState(false);
+  const [showExactLocation, setShowExactLocation] = useState(Boolean(initialVisibility.showExactLocation));
+  const [showPrice, setShowPrice] = useState(initialVisibility.showPrice ?? true);
+  const [showPhotos, setShowPhotos] = useState(initialVisibility.showPhotos ?? true);
+  const [showAgentPhone, setShowAgentPhone] = useState(initialVisibility.showAgentPhone ?? true);
+  const [showNotes, setShowNotes] = useState(initialVisibility.showNotes ?? true);
   const [copiedWa, setCopiedWa] = useState(false);
 
   const revealExact = canInternalPrint && showExactLocation;
@@ -61,10 +73,12 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
     .forEach(([k, v]) => {
       features.push(`${translateSpecKey(k)}: ${v === true ? 'نعم' : v === false ? 'لا' : String(v)}`);
     });
-  if (property.public_description) {
-    features.push(property.public_description);
-  } else if (property.notes && revealExact) {
-    features.push(property.notes);
+  if (showNotes) {
+    if (property.public_description) {
+      features.push(property.public_description);
+    } else if (property.notes && revealExact) {
+      features.push(property.notes);
+    }
   }
 
   const buildWhatsappText = () => {
@@ -155,6 +169,25 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
                 {showExactLocation ? 'إظهار الموقع الدقيق (طباعة داخلية)' : 'إخفاء الموقع الدقيق (نسخة عميل)'}
               </button>
             )}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {[
+                { label: 'السعر', val: showPrice, set: setShowPrice },
+                { label: 'الصور', val: showPhotos, set: setShowPhotos },
+                { label: 'رقم المسوق', val: showAgentPhone, set: setShowAgentPhone },
+                { label: 'الملاحظات', val: showNotes, set: setShowNotes },
+              ].map((t) => (
+                <button
+                  key={t.label}
+                  type="button"
+                  onClick={() => t.set(!t.val)}
+                  className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                    t.val ? 'bg-slate-900 text-amber-400 border-slate-900' : 'bg-white text-slate-500 border-slate-300'
+                  }`}
+                >
+                  {t.val ? '✓ ' : ''}{t.label}
+                </button>
+              ))}
+            </div>
           </div>
           <button
             onClick={onClose}
@@ -243,23 +276,27 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
                 </div>
 
                 {/* Prominent Asking Price Box */}
-                <div className="avoid-break bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-3 px-6 text-center mb-4 shadow-xs">
-                  <div className="text-xs font-bold text-slate-500 mb-0.5">السعر المطلوب</div>
-                  <div className="text-2xl font-extrabold text-[#6b708f]">
-                    {property.asking_price
-                      ? `${Number(property.asking_price).toLocaleString('en-US')} د.ك`
-                      : 'على السوم'}
+                {showPrice && (
+                  <div className="avoid-break bg-[#F4EFE6] border border-[#D4B48E] rounded-2xl py-3 px-6 text-center mb-4 shadow-xs">
+                    <div className="text-xs font-bold text-slate-500 mb-0.5">السعر المطلوب</div>
+                    <div className="text-2xl font-extrabold text-[#6b708f]">
+                      {property.asking_price
+                        ? `${Number(property.asking_price).toLocaleString('en-US')} د.ك`
+                        : 'على السوم'}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Compact Contact Card & Slim Footer (No Email / Social) */}
               <div className="avoid-break space-y-1.5 pt-2">
-                <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-                  <span className="text-[11px] font-extrabold text-[#6b708f]">للاستفسار والتواصل</span>
-                  <span className="text-xs font-extrabold text-slate-900" dir="ltr">{companyPhone}</span>
-                  <span className="text-[11px] text-slate-500">{companyAddress}</span>
-                </div>
+                {showAgentPhone && (
+                  <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                    <span className="text-[11px] font-extrabold text-[#6b708f]">للاستفسار والتواصل</span>
+                    <span className="text-xs font-extrabold text-slate-900" dir="ltr">{property.assigned_agent_phone || companyPhone}</span>
+                    <span className="text-[11px] text-slate-500">{companyAddress}</span>
+                  </div>
+                )}
 
                 <div className="border-t border-slate-200 pt-1.5 flex items-center justify-between text-[10px] text-slate-400">
                   <span className="font-extrabold text-[#6b708f] tracking-wider">VILLA Real Estate Co.</span>
@@ -270,6 +307,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
           </div>
 
           {/* PAGE 2: Visual Attachments (Main Photo + Floorplan) */}
+          {showPhotos && (
           <div className="a4-sheet print-only-sheet bg-[#FBF9F5] mx-auto shadow-2xl overflow-hidden border border-[#D4B48E]/50 flex flex-col justify-between">
             {/* Flush Top Dual-Color Bar */}
             <div className="flex h-2 w-full shrink-0">
@@ -326,6 +364,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

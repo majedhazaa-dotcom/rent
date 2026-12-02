@@ -11,7 +11,13 @@ export function getSetting(key, fallback = '') {
  * Must be called inside a transaction when saving a non-draft property.
  */
 export function generateNextPropertyCode(propertyType) {
-  const typeInfo = PROPERTY_TYPE_MAP[propertyType];
+  let typeInfo = PROPERTY_TYPE_MAP[propertyType];
+  if (!typeInfo) {
+    const dbType = db.prepare('SELECT name, code FROM property_types WHERE value_key = ? OR code = ?').get(propertyType, propertyType);
+    if (dbType) {
+      typeInfo = { code: dbType.code, label: dbType.name };
+    }
+  }
   if (!typeInfo) {
     throw new Error(`نوع العقار غير صالح: ${propertyType}`);
   }
@@ -39,21 +45,51 @@ export function generateNextPropertyCode(propertyType) {
 /**
  * Automatically calculates monthly income, annual income, and ROI % for income-generating properties.
  */
-export function calculateIncomeMetrics(units = [], askingPrice = 0) {
-  const monthlyIncome = units.reduce((sum, u) => {
-    const count = Number(u.unit_count) || 0;
-    const rent = Number(u.monthly_rent) || 0;
-    return sum + count * rent;
-  }, 0);
+export function calculateIncomeMetrics(units = [], askingPrice = 0, options = {}) {
+  const {
+    revenueMode = 'total',
+    manualMonthlyIncome = 0,
+    manualExpectedMonthlyIncome = 0,
+  } = options;
+
+  let monthlyIncome = 0;
+  let expectedMonthlyIncome = 0;
+
+  if (revenueMode === 'detailed') {
+    for (const u of units) {
+      const count = Number(u.unit_count) || 1;
+      const isRented = (u.rental_status || 'مؤجر') !== 'شاغر' && (u.rental_status || '') !== 'شاغرة';
+      const rent = Number(u.monthly_rent) || 0;
+      const expRent = Number(u.expected_rent ?? u.monthly_rent) || 0;
+      if (isRented) {
+        monthlyIncome += count * rent;
+        expectedMonthlyIncome += count * rent;
+      } else {
+        expectedMonthlyIncome += count * expRent;
+      }
+    }
+  } else {
+    monthlyIncome = Number(manualMonthlyIncome) || 0;
+    expectedMonthlyIncome = Number(manualExpectedMonthlyIncome) || monthlyIncome;
+    if (monthlyIncome === 0 && units.length > 0) {
+      monthlyIncome = units.reduce((sum, u) => sum + (Number(u.unit_count) || 1) * (Number(u.monthly_rent) || 0), 0);
+      expectedMonthlyIncome = monthlyIncome;
+    }
+  }
 
   const annualIncome = monthlyIncome * 12;
+  const expectedAnnualIncome = expectedMonthlyIncome * 12;
   const price = Number(askingPrice) || 0;
   const roiPercent = price > 0 ? Number(((annualIncome / price) * 100).toFixed(2)) : 0;
+  const expectedRoiPercent = price > 0 ? Number(((expectedAnnualIncome / price) * 100).toFixed(2)) : 0;
 
   return {
     monthly_income: Number(monthlyIncome.toFixed(3)),
     annual_income: Number(annualIncome.toFixed(3)),
     roi_percent: roiPercent,
+    expected_monthly_income: Number(expectedMonthlyIncome.toFixed(3)),
+    expected_annual_income: Number(expectedAnnualIncome.toFixed(3)),
+    expected_roi_percent: expectedRoiPercent,
   };
 }
 

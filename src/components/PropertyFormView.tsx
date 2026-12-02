@@ -1,29 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Save, FileText, Eye, Plus, Trash2, AlertTriangle, Lock, Unlock,
-  Upload, CheckCircle2, Building2, Calculator, ShieldAlert, MapPin,
-  ExternalLink, MessageCircle, ArrowRight, Home, Landmark, Store,
-  Factory, Building, Layers, X, Image as ImageIcon
+  Save, FileText, Eye, Plus, Trash2, AlertTriangle, Upload, CheckCircle2,
+  Building2, Calculator, MapPin, ArrowRight, Home, Store, Building, Briefcase,
+  Layers, Landmark, Factory, DoorOpen, Map as MapIcon, Share2, Edit3, X,
+  Image as ImageIcon, Video, Star, UserPlus
 } from 'lucide-react';
 import {
-  OPERATION_TYPES,
   PROPERTY_TYPES,
-  PROPERTY_TYPE_MAP,
   KUWAIT_LOCATIONS,
   GOVERNORATES,
+  SALE_METHODS,
   FOLLOW_UP_STATUSES,
+  SITE_NATURES as DEFAULT_SITE_NATURES,
 } from '../../shared/constants.js';
 import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
-import { BrochureGeneratorModal } from './BrochureGeneratorModal';
+import { PropertyTypeBuilderModal } from './PropertyTypeBuilderModal';
+import { SharePropertyModal, ShareVisibilityOptions } from './SharePropertyModal';
 import {
   sanitizePhoneInput,
   sanitizeWholeAmountInput,
   validatePropertyFields,
-  isValidPhone,
-  normalizePhone,
 } from '../../shared/validationRules.js';
-import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 import { AREA_COORDINATES } from '../../shared/kuwaitCoordinates.js';
 
 interface PropertyFormViewProps {
@@ -34,55 +32,43 @@ interface PropertyFormViewProps {
   onCancel: () => void;
 }
 
-const INCOME_TYPES = ['investment_building', 'commercial_building', 'commercial_complex'];
+interface IncomeUnitRow {
+  unit_category: 'apartment_model' | 'shop' | 'office' | 'basement';
+  model_name: string;
+  unit_count: number;
+  rental_status: 'مؤجر' | 'شاغر';
+  monthly_rent: string;
+  expected_rent: string;
+  notes: string;
+}
 
-const LOCATION_OPTIONS = [
-  'شارع واحد',
-  'زاوية شارعين',
-  'شارع وسكة جانبية',
-  'شارع وسكة خلفية',
-  'زاوية محول',
-  'شارع وساحة',
-  'ثلاث واجهات',
-  'ثلاث شوارع',
-  'بطن وظهر',
+const TYPE_ICON_MAP: Record<string, React.ReactNode> = {
+  Map: <MapIcon className="w-6 h-6" />,
+  MapPin: <MapPin className="w-6 h-6" />,
+  Home: <Home className="w-6 h-6" />,
+  Building2: <Building2 className="w-6 h-6" />,
+  Building: <Building className="w-6 h-6" />,
+  DoorOpen: <DoorOpen className="w-6 h-6" />,
+  Store: <Store className="w-6 h-6" />,
+  Briefcase: <Briefcase className="w-6 h-6" />,
+  Factory: <Factory className="w-6 h-6" />,
+  Layers: <Layers className="w-6 h-6" />,
+  Landmark: <Landmark className="w-6 h-6" />,
+};
+
+const VILLA_FLOORS = [
+  'دور أرضي', 'دورين', 'دورين وربع', 'دورين ونصف', 'ثلاثة أدوار', 'ثلاثة أدوار وربع', 'أخرى',
 ];
 
-const LAND_ORIENTATION_OPTIONS = ['غربية', 'جنوبية', 'شمالية', 'شرقية'];
+const BUILDING_CONDITIONS = ['جديد', 'مجدد', 'بحالة جيدة', 'يحتاج ترميم', 'صالح للهدم'];
+const APARTMENT_CONDITIONS = ['جديدة', 'مستعملة', 'مجددة'];
+const HOUSING_SYSTEMS = ['سكن عائلة واحدة', 'أدوار منفصلة', 'شقق', 'مختلط'];
+const COMPLEX_TYPES = ['مجمع محلات', 'مجمع مكاتب', 'مجمع مختلط'];
 
-const PROPERTY_ICONS: Record<string, React.ReactNode> = {
-  land: <MapPin className="w-6 h-6" />,
-  gov_house: <Home className="w-6 h-6" />,
-  villa: <Building2 className="w-6 h-6" />,
-  investment_building: <Building className="w-6 h-6" />,
-  commercial_building: <Landmark className="w-6 h-6" />,
-  commercial_complex: <Layers className="w-6 h-6" />,
-  ownership_apartment: <Building2 className="w-6 h-6" />,
-  industrial_plot: <Factory className="w-6 h-6" />,
-  commercial_property: <Store className="w-6 h-6" />,
-  shop: <Store className="w-6 h-6" />,
-};
-
-const UNIT_CATEGORY_OPTIONS: Record<string, { value: string; label: string }[]> = {
-  investment_building: [
-    { value: 'apartment_model', label: 'نموذج شقة (قابل للتكرار)' },
-    { value: 'shop', label: 'محل تجاري' },
-    { value: 'office', label: 'مكتب' },
-    { value: 'basement', label: 'سرداب' },
-  ],
-  commercial_complex: [
-    { value: 'showroom', label: 'معرض تجاري' },
-    { value: 'shop', label: 'محل تجاري' },
-    { value: 'office', label: 'مكتب' },
-    { value: 'basement', label: 'سرداب' },
-  ],
-  commercial_building: [
-    { value: 'floor', label: 'دور كامل' },
-    { value: 'office', label: 'مكتب' },
-    { value: 'shop', label: 'محل تجاري' },
-    { value: 'basement', label: 'سرداب' },
-  ],
-};
+const INPUT_CLS = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none disabled:bg-slate-100 disabled:text-slate-500';
+const LABEL_CLS = 'block text-xs font-bold text-slate-700 mb-1.5';
+const CARD_CLS = 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden';
+const CARD_HDR_CLS = 'bg-slate-900 text-white px-5 py-3 flex items-center justify-between border-b-2 border-amber-500';
 
 export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   propertyId,
@@ -91,1975 +77,1767 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   onSaved,
   onCancel,
 }) => {
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.job_role === 'super_admin' || user?.job_role === 'sales_manager';
+
+  // Master lists
+  const [propertyTypes, setPropertyTypes] = useState<any[]>([]);
+  const [siteNatures, setSiteNatures] = useState<string[]>(DEFAULT_SITE_NATURES);
+  const [agents, setAgents] = useState<any[]>([]);
+  const [offices, setOffices] = useState<any[]>([]);
+  const [externalBrokers, setExternalBrokers] = useState<any[]>([]);
+
+  // UI & Edit state
   const [loading, setLoading] = useState(Boolean(propertyId));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [isEditMode, setIsEditMode] = useState(!propertyId);
+  const [isDirty, setIsDirty] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [showPreview, setShowPreview] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const [clients, setClients] = useState<any[]>([]);
-  const [offices, setOffices] = useState<any[]>([]);
-  const [duplicates, setDuplicates] = useState<any[]>([]);
-  const [phoneMatches, setPhoneMatches] = useState<any[]>([]);
-  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
-  const [inspectDupProperty, setInspectDupProperty] = useState<any | null>(null);
-  const [coopStatusMsg, setCoopStatusMsg] = useState('');
+  // Modals
+  const [showTypeBuilder, setShowTypeBuilder] = useState(false);
+  const [showA4Modal, setShowA4Modal] = useState(false);
+  const [a4Visibility, setA4Visibility] = useState<Partial<ShareVisibilityOptions>>({});
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [showNewBrokerBox, setShowNewBrokerBox] = useState(false);
+  const [newBrokerName, setNewBrokerName] = useState('');
+  const [newBrokerPhone, setNewBrokerPhone] = useState('');
 
-  // 1-3 Core
-  const [operationType, setOperationType] = useState('sale');
-  const [propertyType, setPropertyType] = useState('land');
+  // Form fields
   const [propertyCode, setPropertyCode] = useState('');
-  const [isDraft, setIsDraft] = useState(false);
+  const [createdByName, setCreatedByName] = useState(user?.full_name || '');
+  const [createdAt, setCreatedAt] = useState('');
+  const [propertyType, setPropertyType] = useState('land');
 
-  // 4. Location & Address + Google Maps + Kuwait Finder + PACI Number
-  const [governorate, setGovernorate] = useState('حولي');
-  const [area, setArea] = useState('السالمية');
+  // Group 1: Source
+  const [sourceType, setSourceType] = useState<'direct_office' | 'cooperating_office' | 'external_broker'>('direct_office');
+  const [assignedAgentId, setAssignedAgentId] = useState<string>(user?.id ? String(user.id) : '');
+  const [cooperatingOfficeId, setCooperatingOfficeId] = useState<string>('');
+  const [coopBrokerName, setCoopBrokerName] = useState('');
+  const [coopBrokerPhone, setCoopBrokerPhone] = useState('');
+  const [externalBrokerId, setExternalBrokerId] = useState<string>('');
+  const [sourceNotes, setSourceNotes] = useState('');
+
+  // Group 2: Address & Media
+  const [governorate, setGovernorate] = useState('');
+  const [area, setArea] = useState('');
   const [block, setBlock] = useState('');
   const [street, setStreet] = useState('');
-  const [avenue, setAvenue] = useState('');
   const [plotNumber, setPlotNumber] = useState('');
-  const [paciNumber, setPaciNumber] = useState('');
   const [mapUrl, setMapUrl] = useState('');
-  const [kuwaitFinderUrl, setKuwaitFinderUrl] = useState('');
+  const [mediaList, setMediaList] = useState<any[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; media_type: 'image' | 'video'; preview: string }>>([]);
 
-  // 5. Land Data
+  // Group 3: Location Attributes
   const [areaSqm, setAreaSqm] = useState('');
   const [frontage, setFrontage] = useState('');
   const [landDepth, setLandDepth] = useState('');
-  const [setback, setSetback] = useState('');
-  const [landShape, setLandShape] = useState('');
-
-  // 6. Site Location
-  const [siteNature, setSiteNature] = useState('شارع واحد');
+  const [siteNature, setSiteNature] = useState('');
   const [siteNatureDetails, setSiteNatureDetails] = useState('');
 
-  // 7. General & Technical Specs + Income Units
-  const [generalSpecs, setGeneralSpecs] = useState<Record<string, any>>({
-    floors: '',
-    has_basement: false,
-  });
-  const [technicalSpecs, setTechnicalSpecs] = useState<Record<string, any>>({});
-  const [incomeUnits, setIncomeUnits] = useState<any[]>([]);
-
-  // 8. Price & Offers
-  const [saleMethod, setSaleMethod] = useState<'fixed_price' | 'on_offer'>('on_offer');
-  const [askingPrice, setAskingPrice] = useState('');
-  const [currentOfferPrice, setCurrentOfferPrice] = useState('');
-  const [offersTimeline, setOffersTimeline] = useState<any[]>([]);
-  const [showOfferModal, setShowOfferModal] = useState(false);
-  const [newOfferAmount, setNewOfferAmount] = useState('');
-  const [newOfferBidder, setNewOfferBidder] = useState('');
-  const [newOfferPhone, setNewOfferPhone] = useState('');
-  const [newOfferNotes, setNewOfferNotes] = useState('');
-
-  // 9. Source & Cooperating Office
-  const [sourceType, setSourceType] = useState<'direct_owner' | 'cooperating_office'>('direct_owner');
-  const [ownerClientId, setOwnerClientId] = useState('');
-  const [ownerNameOverride, setOwnerNameOverride] = useState('');
-  const [ownerPhoneOverride, setOwnerPhoneOverride] = useState('');
-  const [hideOwnerFromStaff, setHideOwnerFromStaff] = useState(false);
-  const [cooperatingOfficeId, setCooperatingOfficeId] = useState('');
-  const [coopBrokerName, setCoopBrokerName] = useState('');
-  const [coopBrokerPhone, setCoopBrokerPhone] = useState('');
-  const [brokerTier, setBrokerTier] = useState('مباشر مع المالك');
-  const [brokerRating, setBrokerRating] = useState('متعاون');
-  const [commissionSplitPreset, setCommissionSplitPreset] = useState('50% لنا / 50% للوسيط');
-  const [ourSplitPct, setOurSplitPct] = useState('50');
-  const [brokerSplitPct, setBrokerSplitPct] = useState('50');
-  const [officeCommissionAgreement, setOfficeCommissionAgreement] = useState('');
-  const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
-
-  // WhatsApp Smart Paste & Over-Circulated Alert
-  const [waPasteText, setWaPasteText] = useState('');
-  const [autoFilledFields, setAutoFilledFields] = useState<string[]>([]);
-  const [overCirculated, setOverCirculated] = useState<any | null>(null);
-  const [showBrochure, setShowBrochure] = useState(false);
-  const [priceDropMatches, setPriceDropMatches] = useState<any[]>([]);
-
-  // 10. Notes (Internal + Public sanitized description)
-  const [notes, setNotes] = useState('');
+  // Group 4: Dynamic Specs & Revenue
+  const [floors, setFloors] = useState('');
+  const [customFloors, setCustomFloors] = useState('');
+  const [hasBasement, setHasBasement] = useState<'نعم' | 'لا'>('لا');
+  const [hasElevator, setHasElevator] = useState<'نعم' | 'لا'>('لا');
+  const [elevatorsCount, setElevatorsCount] = useState('');
+  const [buildingAge, setBuildingAge] = useState('');
+  const [buildingAreaSqm, setBuildingAreaSqm] = useState('');
+  const [parking, setParking] = useState('');
+  const [hasPrivateParking, setHasPrivateParking] = useState<'نعم' | 'لا'>('لا');
+  const [buildingCondition, setBuildingCondition] = useState('');
+  const [housingSystem, setHousingSystem] = useState('');
+  const [complexType, setComplexType] = useState('مجمع محلات');
+  const [floorNumber, setFloorNumber] = useState('');
+  const [unitNumber, setUnitNumber] = useState('');
+  const [bedrooms, setBedrooms] = useState('');
+  const [halls, setHalls] = useState('');
+  const [bathrooms, setBathrooms] = useState('');
+  const [activityType, setActivityType] = useState('');
+  const [rentalStatus, setRentalStatus] = useState<'مؤجر' | 'شاغر'>('مؤجر');
   const [publicDescription, setPublicDescription] = useState('');
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
 
-  // 11. Media (Photos & Floorplan) & Docs
-  const [media, setMedia] = useState<any[]>([]);
-  const [documents, setDocuments] = useState<any[]>([]);
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const [pendingFloorplans, setPendingFloorplans] = useState<File[]>([]);
+  // Revenue
+  const [revenueMode, setRevenueMode] = useState<'total' | 'detailed'>('total');
+  const [manualMonthlyIncome, setManualMonthlyIncome] = useState('');
+  const [manualExpectedMonthlyIncome, setManualExpectedMonthlyIncome] = useState('');
+  const [incomeUnits, setIncomeUnits] = useState<IncomeUnitRow[]>([]);
 
-  // 12. Entry & Follow-up
-  const [createdByName, setCreatedByName] = useState(user?.full_name || '');
-  const [createdAt, setCreatedAt] = useState('');
+  // Group 5: Offer & Sale
+  const [saleMethod, setSaleMethod] = useState<'limit' | 'on_offer' | 'final' | 'review'>('limit');
+  const [askingPrice, setAskingPrice] = useState('');
+  const [hasOffer, setHasOffer] = useState<'نعم' | 'لا'>('لا');
+  const [currentOfferPrice, setCurrentOfferPrice] = useState('');
+  const [offerDate, setOfferDate] = useState(new Date().toISOString().slice(0, 10));
+  const [offerHistory, setOfferHistory] = useState<any[]>([]);
   const [followupStatus, setFollowupStatus] = useState('available');
+  const [soldPrice, setSoldPrice] = useState('');
+  const [soldDate, setSoldDate] = useState('');
+  const [soldSource, setSoldSource] = useState('');
+  const [notes, setNotes] = useState('');
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
+  // Load reference data
   useEffect(() => {
-    Promise.all([apiFetch('/api/clients'), apiFetch('/api/offices')]).then(([c, o]) => {
-      setClients(c);
-      setOffices(o);
-    });
+    apiFetch('/property-types')
+      .then((rows) => {
+        if (Array.isArray(rows) && rows.length > 0) setPropertyTypes(rows);
+      })
+      .catch(() => {});
+    apiFetch('/site-natures')
+      .then((rows) => {
+        if (Array.isArray(rows) && rows.length > 0) setSiteNatures(rows.map((r: any) => r.name));
+      })
+      .catch(() => {});
+    apiFetch('/agents-list').then(setAgents).catch(() => {});
+    apiFetch('/offices').then(setOffices).catch(() => {});
+    apiFetch('/external-brokers').then(setExternalBrokers).catch(() => {});
   }, []);
 
+  // Load existing property if editing/viewing
   useEffect(() => {
     if (!propertyId) return;
     setLoading(true);
-    apiFetch(`/api/properties/${propertyId}`)
+    apiFetch(`/properties/${propertyId}`)
       .then((p) => {
-        setOperationType(p.operation_type);
-        setPropertyType(p.property_type);
         setPropertyCode(p.property_code || '');
-        setIsDraft(Boolean(p.is_draft));
-        setGovernorate(p.governorate || 'حولي');
+        setCreatedByName(p.created_by_name || user?.full_name || '');
+        setCreatedAt(p.created_at || '');
+        setPropertyType(p.property_type || 'land');
+
+        const mappedSource = p.source_type === 'direct_owner' ? 'direct_office' : (p.source_type || 'direct_office');
+        setSourceType(mappedSource as any);
+        setAssignedAgentId(p.assigned_agent_id ? String(p.assigned_agent_id) : (p.created_by ? String(p.created_by) : ''));
+        setCooperatingOfficeId(p.cooperating_office_id ? String(p.cooperating_office_id) : '');
+        setCoopBrokerName(p.cooperating_office_name || '');
+        setCoopBrokerPhone(p.owner_phone_override || '');
+        setExternalBrokerId(p.external_broker_id ? String(p.external_broker_id) : '');
+        setSourceNotes(p.source_notes || '');
+
+        setGovernorate(p.governorate || '');
         setArea(p.area || '');
         setBlock(p.block || '');
         setStreet(p.street || '');
-        setAvenue(p.avenue || '');
         setPlotNumber(p.plot_number || '');
-        setPaciNumber(p.paci_number || '');
         setMapUrl(p.map_url || '');
-        setKuwaitFinderUrl(p.kuwait_finder_url || '');
-        setAreaSqm(p.area_sqm ?? '');
+        setMediaList(Array.isArray(p.media) ? p.media : []);
+
+        setAreaSqm(p.area_sqm ? String(p.area_sqm) : '');
         setFrontage(p.frontage || '');
         setLandDepth(p.land_depth || '');
-        setSetback(p.setback || '');
-        setLandShape(p.land_shape && LAND_ORIENTATION_OPTIONS.includes(p.land_shape) ? p.land_shape : '');
-        setSiteNature(p.site_nature || 'شارع واحد');
+        setSiteNature(p.site_nature || '');
         setSiteNatureDetails(p.site_nature_details || '');
-        setGeneralSpecs(p.general_specs || {});
-        setTechnicalSpecs(p.technical_specs || {});
-        setIncomeUnits(p.income_units || []);
-        setSaleMethod(p.sale_method || 'fixed_price');
-        setAskingPrice(p.asking_price ?? '');
-        setCurrentOfferPrice(p.current_offer_price ?? '');
-        setOffersTimeline(p.offers || []);
-        setSourceType(p.source_type || 'direct_owner');
-        setOwnerClientId(p.owner_client_id ? String(p.owner_client_id) : '');
-        setOwnerNameOverride(p.owner_name_override || '');
-        setOwnerPhoneOverride(p.owner_phone_override || '');
-        setHideOwnerFromStaff(Boolean(p.hide_owner_from_staff));
-        setOwnerDetailsHidden(Boolean(p.owner_details_hidden));
-        setCooperatingOfficeId(p.cooperating_office_id ? String(p.cooperating_office_id) : '');
-        setCoopBrokerName(p.cooperating_office_name || '');
-        try {
-          const parsedPhones = typeof p.cooperating_phones === 'string' ? JSON.parse(p.cooperating_phones || '[]') : (p.cooperating_phones || []);
-          setCoopBrokerPhone(parsedPhones[0] || '');
-        } catch {
-          setCoopBrokerPhone('');
-        }
-        setOfficeCommissionAgreement(p.office_commission_agreement || '');
-        setNotes(p.notes || '');
+
+        const gs = p.general_specs || {};
+        const ts = p.technical_specs || {};
+        setFloors(gs.floors || '');
+        setCustomFloors(gs.custom_floors || '');
+        setHasBasement(gs.has_basement ? 'نعم' : 'لا');
+        setHasElevator(gs.elevator ? 'نعم' : 'لا');
+        setElevatorsCount(gs.elevators_count ? String(gs.elevators_count) : '');
+        setBuildingAge(gs.building_age ? String(gs.building_age) : '');
+        setBuildingAreaSqm(p.building_area_sqm ? String(p.building_area_sqm) : (gs.building_area_sqm || ''));
+        setParking(gs.parking ? String(gs.parking) : '');
+        setHasPrivateParking(p.has_private_parking ? 'نعم' : 'لا');
+        setBuildingCondition(gs.building_condition || ts.finishing || '');
+        setHousingSystem(p.housing_system || gs.housing_system || '');
+        setComplexType(p.complex_type || gs.complex_type || 'مجمع محلات');
+        setFloorNumber(p.floor_number || gs.floor_number || '');
+        setUnitNumber(p.unit_number || gs.unit_number || '');
+        setBedrooms(gs.rooms ? String(gs.rooms) : '');
+        setHalls(gs.halls ? String(gs.halls) : '');
+        setBathrooms(gs.bathrooms ? String(gs.bathrooms) : '');
+        setActivityType(p.activity_type || ts.activity_type || '');
+        setRentalStatus((p.rental_status === 'شاغر' || p.rental_status === 'شاغرة') ? 'شاغر' : 'مؤجر');
         setPublicDescription(p.public_description || '');
-        setMedia(p.media || []);
-        setDocuments(p.documents || []);
-        setCreatedByName(p.created_by_name || '');
-        setCreatedAt(p.created_at || '');
+        setCustomFieldValues(p.custom_fields_json || {});
+
+        setRevenueMode(p.revenue_mode === 'detailed' ? 'detailed' : 'total');
+        setManualMonthlyIncome(p.monthly_income ? String(p.monthly_income) : '');
+        setManualExpectedMonthlyIncome(p.expected_monthly_income ? String(p.expected_monthly_income) : '');
+        if (Array.isArray(p.income_units)) {
+          setIncomeUnits(p.income_units.map((u: any) => {
+            let meta: any = {};
+            try { meta = JSON.parse(u.notes || '{}'); } catch { meta = { note: u.notes || '' }; }
+            return {
+              unit_category: u.unit_category || 'apartment_model',
+              model_name: u.model_name || '',
+              unit_count: Number(u.unit_count) || 1,
+              rental_status: meta.rental_status === 'شاغر' ? 'شاغر' : 'مؤجر',
+              monthly_rent: u.monthly_rent ? String(u.monthly_rent) : '',
+              expected_rent: meta.expected_rent ? String(meta.expected_rent) : '',
+              notes: meta.note || '',
+            };
+          }));
+        }
+
+        const mappedSaleMethod = ['limit', 'on_offer', 'final', 'review'].includes(p.sale_method)
+          ? p.sale_method
+          : p.sale_method === 'on_offer'
+          ? 'on_offer'
+          : 'limit';
+        setSaleMethod(mappedSaleMethod);
+        setAskingPrice(p.asking_price ? String(p.asking_price) : '');
+        setHasOffer(p.current_offer_price > 0 ? 'نعم' : 'لا');
+        setCurrentOfferPrice(p.current_offer_price ? String(p.current_offer_price) : '');
+        setOfferHistory(Array.isArray(p.offers) ? p.offers : []);
         setFollowupStatus(p.followup_status || 'available');
+        setSoldPrice(p.sold_price ? String(p.sold_price) : '');
+        setSoldDate(p.sold_date || '');
+        setSoldSource(p.sold_source || '');
+        setNotes(p.notes || '');
+        setAuditLogs(Array.isArray(p.audit_logs) ? p.audit_logs : []);
+        setIsDirty(false);
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => setErrorMsg(err.message || 'تعذر تحميل بيانات العقار'))
       .finally(() => setLoading(false));
   }, [propertyId]);
 
-  useEffect(() => {
-    const activePhone = sourceType === 'cooperating_office' ? coopBrokerPhone : ownerPhoneOverride;
-    const hasLocation = Boolean(area && plotNumber.trim());
-    const hasPaci = /^\d{8}$/.test(paciNumber.trim());
-    const hasPhone = /^\d{8}$/.test(activePhone.trim());
-
-    if (!hasLocation && !hasPaci && !hasPhone) {
-      setDuplicates([]);
-      setPhoneMatches([]);
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      const qs = new URLSearchParams({
-        ...(governorate ? { governorate } : {}),
-        ...(area ? { area } : {}),
-        ...(block.trim() ? { block: block.trim() } : {}),
-        ...(plotNumber.trim() ? { plot_number: plotNumber.trim() } : {}),
-        ...(hasPaci ? { paci_number: paciNumber.trim() } : {}),
-        ...(hasPhone ? { phone: activePhone.trim() } : {}),
-        ...(propertyType ? { property_type: propertyType } : {}),
-        ...(propertyId ? { exclude_id: String(propertyId) } : {}),
-      });
-      apiFetch(`/api/properties/check-duplicate?${qs.toString()}`)
-        .then((res) => {
-          setDuplicates(res.duplicates || []);
-          setPhoneMatches(res.phone_matches || []);
-          setOverCirculated(res.over_circulated || null);
-          setCoopStatusMsg('');
-        })
-        .catch(() => {});
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [governorate, area, block, plotNumber, paciNumber, ownerPhoneOverride, coopBrokerPhone, sourceType, propertyType, propertyId]);
-
-  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
-  const [showValidation, setShowValidation] = useState(false);
-  const [phoneRecognizedName, setPhoneRecognizedName] = useState('');
-
-  // Auto-recognize client / cooperating office by phone number
-  useEffect(() => {
-    const activePhone = sourceType === 'cooperating_office' ? coopBrokerPhone : ownerPhoneOverride;
-    if (ownerDetailsHidden || !isValidPhone(activePhone)) {
-      setPhoneRecognizedName('');
-      return;
-    }
-    const clean = normalizePhone(activePhone);
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      apiFetch(`/api/clients/lookup-by-phone?phone=${encodeURIComponent(clean)}`)
-        .then((res) => {
-          if (cancelled || !res.found) {
-            if (!cancelled) setPhoneRecognizedName('');
-            return;
-          }
-          if (sourceType === 'cooperating_office') {
-            if (res.office) {
-              setCoopBrokerName(res.office.office_name);
-              setCooperatingOfficeId(String(res.office.id));
-              if (res.office.broker_tier) setBrokerTier(res.office.broker_tier);
-              if (res.office.credibility_rating) setBrokerRating(res.office.credibility_rating);
-              setPhoneRecognizedName(
-                `تم التعرف تلقائياً على الوسيط: ${res.office.office_name} (${res.office.credibility_rating || 'متعاون'}) • سبق التعامل في ${res.office.properties_count || 0} عقار`
-              );
-            } else if (res.client) {
-              setCoopBrokerName(res.client.full_name);
-              setPhoneRecognizedName(`تم التعرف تلقائياً على العميل: ${res.client.full_name}`);
-            }
-          } else if (res.client) {
-            setOwnerNameOverride(res.client.full_name);
-            setOwnerClientId(String(res.client.id));
-            setPhoneRecognizedName(`تم التعرف تلقائياً على المالك: ${res.client.full_name}`);
-          }
-        })
-        .catch(() => {});
-    }, 250);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [sourceType, coopBrokerPhone, ownerPhoneOverride, ownerDetailsHidden]);
-
-  const markTouched = (field: string) => {
-    setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  const markDirty = () => {
+    if (!isDirty) setIsDirty(true);
   };
 
-  const validationResult = useMemo(() => {
-    return validatePropertyFields(
-      {
-        operation_type: operationType,
-        property_type: propertyType,
-        governorate,
-        area,
-        block,
-        plot_number: plotNumber,
-        site_nature: siteNature,
-        area_sqm: areaSqm,
-        asking_price: askingPrice,
-        current_offer_price: currentOfferPrice,
-        paci_number: paciNumber,
-        source_type: sourceType,
-        owner_client_id: ownerClientId,
-        owner_name_override: ownerNameOverride,
-        owner_phone_override: ownerPhoneOverride,
-        cooperating_office_id: cooperatingOfficeId,
-        coop_broker_name: coopBrokerName,
-        coop_broker_phone: coopBrokerPhone,
-        commission_split_preset: commissionSplitPreset,
-        our_split_pct: ourSplitPct,
-        broker_split_pct: brokerSplitPct,
-      },
-      { isDraft: false, skipOwnerValidation: ownerDetailsHidden }
-    );
-  }, [
-    operationType, propertyType, governorate, area, block, plotNumber, siteNature,
-    areaSqm, askingPrice, currentOfferPrice, paciNumber, sourceType,
-    ownerClientId, ownerNameOverride, ownerPhoneOverride, ownerDetailsHidden,
-    cooperatingOfficeId, coopBrokerName, coopBrokerPhone, commissionSplitPreset, ourSplitPct, brokerSplitPct,
-  ]);
-
-  const isPropertyFormValid = validationResult.errors.length === 0;
-  const hasBlockingDuplicate = duplicates.length > 0 && (!isAdmin || !confirmDuplicate);
-  const getFieldError = (field: string) =>
-    (showValidation || touchedFields[field]) ? validationResult.fieldErrors[field] : '';
-
-  const isIncomeBuilding = INCOME_TYPES.includes(propertyType);
-  const incomeMetrics = useMemo(() => {
-    const monthly = incomeUnits.reduce(
-      (sum, u) => sum + (Number(u.unit_count) || 0) * (Number(u.monthly_rent) || 0),
-      0
-    );
-    const annual = monthly * 12;
-    const price = Number(askingPrice) || 0;
-    const roi = price > 0 ? Number(((annual / price) * 100).toFixed(2)) : 0;
-    return { monthly, annual, roi };
-  }, [incomeUnits, askingPrice]);
-
-  const pricePerSqm = useMemo(() => {
-    if (!askingPrice || !areaSqm || Number(areaSqm) <= 0) return '';
-    return Math.round(Number(askingPrice) / Number(areaSqm)).toLocaleString('en-US');
-  }, [askingPrice, areaSqm]);
-
-  const handleParseWhatsapp = (textToParse: string) => {
-    const { parsed, filledFields } = parseWhatsappOfferText(textToParse);
-    if (parsed.operation_type) setOperationType(parsed.operation_type);
-    if (parsed.property_type) setPropertyType(parsed.property_type);
-    if (parsed.governorate) setGovernorate(parsed.governorate);
-    if (parsed.area) setArea(parsed.area);
-    if (parsed.block) setBlock(parsed.block);
-    if (parsed.plot_number) setPlotNumber(parsed.plot_number);
-    if (parsed.paci_number) setPaciNumber(parsed.paci_number);
-    if (parsed.area_sqm) setAreaSqm(parsed.area_sqm);
-    if (parsed.site_nature) setSiteNature(parsed.site_nature);
-    if (parsed.land_shape) setLandShape(parsed.land_shape);
-    if (parsed.sale_method) setSaleMethod(parsed.sale_method);
-    if (parsed.asking_price) setAskingPrice(parsed.asking_price);
-    if (parsed.current_offer_price) setCurrentOfferPrice(parsed.current_offer_price);
-    if (parsed.phone) {
-      if (sourceType === 'cooperating_office') setCoopBrokerPhone(parsed.phone);
-      else setOwnerPhoneOverride(parsed.phone);
+  // All area options grouped with auto-governorate lookup
+  const allAreasList = useMemo(() => {
+    const items: Array<{ governorate: string; area: string }> = [];
+    for (const gov of GOVERNORATES) {
+      for (const ar of (KUWAIT_LOCATIONS as any)[gov] || []) {
+        items.push({ governorate: gov, area: ar });
+      }
     }
-    if (parsed.floors_count || parsed.has_basement !== undefined) {
-      setGeneralSpecs((prev) => ({
-        ...prev,
-        ...(parsed.floors_count ? { floors: parsed.floors_count } : {}),
-        ...(parsed.has_basement !== undefined ? { has_basement: parsed.has_basement } : {}),
+    return items;
+  }, []);
+
+  const handleAreaChange = (selectedArea: string) => {
+    setArea(selectedArea);
+    const found = allAreasList.find((x) => x.area === selectedArea);
+    if (found) {
+      setGovernorate(found.governorate);
+    }
+    markDirty();
+  };
+
+  // Selected type metadata (builtin + DB custom)
+  const activeTypeCards = useMemo(() => {
+    if (propertyTypes.length > 0) {
+      return propertyTypes.map((pt) => ({
+        value: pt.value_key || pt.code,
+        label: pt.name,
+        code: pt.code,
+        icon_name: pt.icon_name || 'Building2',
+        show_group3: pt.show_group3 !== 0,
+        show_group4: pt.show_group4 !== 0,
+        enable_revenue: Boolean(pt.enable_revenue),
+        custom_fields_config: Array.isArray(pt.custom_fields_config) ? pt.custom_fields_config : [],
+        is_system: Boolean(pt.is_system),
       }));
     }
-    if (parsed.public_description) setPublicDescription(parsed.public_description);
-    setAutoFilledFields(filledFields);
+    return PROPERTY_TYPES.map((t) => ({
+      value: t.value,
+      label: t.label,
+      code: t.code,
+      icon_name: t.value === 'land' ? 'Map' : t.value === 'villa' ? 'Home' : t.value === 'investment_building' ? 'Building2' : t.value === 'commercial_complex' ? 'Building' : t.value === 'ownership_apartment' ? 'DoorOpen' : t.value === 'shop' ? 'Store' : 'Briefcase',
+      show_group3: !['ownership_apartment', 'shop', 'office'].includes(t.value),
+      show_group4: true,
+      enable_revenue: ['investment_building', 'commercial_complex', 'ownership_apartment', 'shop', 'office'].includes(t.value),
+      custom_fields_config: [],
+      is_system: true,
+    }));
+  }, [propertyTypes]);
+
+  const currentTypeObj = useMemo(
+    () => activeTypeCards.find((t) => t.value === propertyType) || activeTypeCards[0],
+    [activeTypeCards, propertyType]
+  );
+
+  const showGroup3 = currentTypeObj ? currentTypeObj.show_group3 : true;
+  const isIncomeBuilding = ['investment_building', 'commercial_complex', 'commercial_building'].includes(propertyType);
+  const isSingleUnitIncome = ['ownership_apartment', 'shop', 'office'].includes(propertyType);
+  const showRevenueSection = isIncomeBuilding || isSingleUnitIncome || Boolean(currentTypeObj?.enable_revenue);
+
+  // Live revenue & ROI calculation (no double counting, ROI only when price > 0)
+  const liveIncome = useMemo(() => {
+    const price = Number(askingPrice) || 0;
+    let actualMonthly = 0;
+    let expectedMonthly = 0;
+
+    if (isSingleUnitIncome) {
+      const val = Number(manualMonthlyIncome) || 0;
+      const exp = Number(manualExpectedMonthlyIncome || manualMonthlyIncome) || 0;
+      if (rentalStatus === 'مؤجر') {
+        actualMonthly = val;
+        expectedMonthly = val;
+      } else {
+        actualMonthly = 0;
+        expectedMonthly = exp;
+      }
+    } else if (revenueMode === 'detailed') {
+      for (const u of incomeUnits) {
+        const count = Number(u.unit_count) || 1;
+        if (u.rental_status === 'مؤجر') {
+          const r = Number(u.monthly_rent) || 0;
+          actualMonthly += count * r;
+          expectedMonthly += count * r;
+        } else {
+          const er = Number(u.expected_rent || u.monthly_rent) || 0;
+          expectedMonthly += count * er;
+        }
+      }
+    } else {
+      actualMonthly = Number(manualMonthlyIncome) || 0;
+      expectedMonthly = Number(manualExpectedMonthlyIncome || manualMonthlyIncome) || 0;
+    }
+
+    const actualAnnual = actualMonthly * 12;
+    const expectedAnnual = expectedMonthly * 12;
+    const actualRoi = price > 0 ? Number(((actualAnnual / price) * 100).toFixed(2)) : null;
+    const expectedRoi = price > 0 ? Number(((expectedAnnual / price) * 100).toFixed(2)) : null;
+
+    return {
+      actualMonthly,
+      expectedMonthly,
+      actualAnnual,
+      expectedAnnual,
+      actualRoi,
+      expectedRoi,
+    };
+  }, [askingPrice, isSingleUnitIncome, rentalStatus, revenueMode, incomeUnits, manualMonthlyIncome, manualExpectedMonthlyIncome]);
+
+  const selectedAgent = agents.find((a) => String(a.id) === assignedAgentId);
+  const selectedOffice = offices.find((o) => String(o.id) === cooperatingOfficeId);
+  const selectedExternalBroker = externalBrokers.find((b) => String(b.id) === externalBrokerId);
+
+  const officePersonnel = useMemo(() => {
+    if (!selectedOffice) return [];
+    const staff = Array.isArray(selectedOffice.staff_members) ? selectedOffice.staff_members : [];
+    const ext = Array.isArray(selectedOffice.external_brokers) ? selectedOffice.external_brokers : [];
+    const list = [
+      ...staff.filter((s: any) => s?.name).map((s: any) => ({ name: s.name, phone: s.phone || '', role: s.role || 'موظف' })),
+      ...ext.filter((s: any) => s?.name).map((s: any) => ({ name: s.name, phone: s.phone || '', role: 'وسيط' })),
+    ];
+    if (selectedOffice.contact_person) {
+      list.unshift({ name: selectedOffice.contact_person, phone: (selectedOffice.phones || [])[0] || '', role: 'مسؤول المكتب' });
+    }
+    return list;
+  }, [selectedOffice]);
+
+  const handleSmartMapCoords = () => {
+    const coords = (AREA_COORDINATES as any)[area];
+    if (coords) {
+      setMapUrl(`https://maps.google.com/?q=${coords[0]},${coords[1]}`);
+    } else {
+      setMapUrl('https://maps.google.com/?q=29.3759,47.9774');
+    }
+    markDirty();
   };
 
-  const areasForGov = KUWAIT_LOCATIONS[governorate] || [];
-  const typeInfo = PROPERTY_TYPE_MAP[propertyType];
-  const opBadgeMap: Record<string, string> = {
-    sale: 'للبيع',
-    buy: 'للشراء',
-    rent: 'للإيجار',
-    exchange: 'للبدل',
-  };
-  const opTitleBadge = opBadgeMap[operationType] || 'للبيع';
-
-  const handleGovernorateChange = (gov: string) => {
-    setGovernorate(gov);
-    const list = KUWAIT_LOCATIONS[gov] || [];
-    setArea(list[0] || '');
-  };
-
-  const resetFormForNext = () => {
-    setBlock('');
-    setStreet('');
-    setAvenue('');
-    setPlotNumber('');
-    setPaciNumber('');
-    setMapUrl('');
-    setKuwaitFinderUrl('');
-    setAreaSqm('');
-    setFrontage('');
-    setLandDepth('');
-    setSetback('');
-    setSiteNatureDetails('');
-    setAskingPrice('');
-    setCurrentOfferPrice('');
-    setOffersTimeline([]);
-    setNotes('');
-    setPublicDescription('');
-    setPendingFiles([]);
-    setPendingFloorplans([]);
-    setConfirmDuplicate(false);
+  const handleAddExternalBroker = async () => {
+    if (!newBrokerName.trim()) return;
+    try {
+      const created = await apiFetch('/external-brokers', {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: newBrokerName.trim(),
+          phone: sanitizePhoneInput(newBrokerPhone),
+        }),
+      });
+      setExternalBrokers((prev) => [created, ...prev]);
+      setExternalBrokerId(String(created.id));
+      setNewBrokerName('');
+      setNewBrokerPhone('');
+      setShowNewBrokerBox(false);
+      markDirty();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر إضافة المسوق الخارجي');
+    }
   };
 
-  const handleSave = async (saveAsDraft: boolean, addAnother = false) => {
-    setError('');
+  const addIncomeRow = (unit_category: IncomeUnitRow['unit_category']) => {
+    setIncomeUnits((prev) => [
+      ...prev,
+      {
+        unit_category,
+        model_name: unit_category === 'basement' ? 'سرداب' : '',
+        unit_count: 1,
+        rental_status: 'مؤجر',
+        monthly_rent: '',
+        expected_rent: '',
+        notes: '',
+      },
+    ]);
+    markDirty();
+  };
+
+  const updateIncomeRow = (idx: number, patch: Partial<IncomeUnitRow>) => {
+    setIncomeUnits((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+    markDirty();
+  };
+
+  const removeIncomeRow = (idx: number) => {
+    setIncomeUnits((prev) => prev.filter((_, i) => i !== idx));
+    markDirty();
+  };
+
+  const handleFilesSelected = async (files: FileList | null, mediaType: 'image' | 'video') => {
+    if (!files || files.length === 0) return;
+    const arr = Array.from(files);
+    if (propertyId) {
+      const form = new FormData();
+      arr.forEach((f) => form.append('files', f));
+      form.append('media_type', mediaType);
+      try {
+        const uploaded = await apiFetch(`/properties/${propertyId}/media`, {
+          method: 'POST',
+          body: form,
+        });
+        setMediaList((prev) => [...prev, ...(Array.isArray(uploaded) ? uploaded : [])]);
+      } catch (err: any) {
+        setErrorMsg(err.message || 'تعذر رفع الملفات');
+      }
+    } else {
+      const queued = arr.map((file) => ({
+        file,
+        media_type: mediaType,
+        preview: URL.createObjectURL(file),
+      }));
+      setPendingFiles((prev) => [...prev, ...queued]);
+    }
+    markDirty();
+  };
+
+  const handleDeleteMedia = async (mediaId: number) => {
+    if (!propertyId) return;
+    try {
+      await apiFetch(`/properties/${propertyId}/media/${mediaId}`, { method: 'DELETE' });
+      setMediaList((prev) => prev.filter((m) => m.id !== mediaId));
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر حذف الملف');
+    }
+  };
+
+  const buildPayload = (isDraft: boolean) => ({
+    is_draft: isDraft,
+    operation_type: 'sale',
+    property_type: propertyType,
+    source_type: sourceType,
+    assigned_agent_id: assignedAgentId ? Number(assignedAgentId) : user?.id,
+    cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
+    coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
+    coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
+    external_broker_id: sourceType === 'external_broker' && externalBrokerId ? Number(externalBrokerId) : null,
+    source_notes: sourceNotes,
+    governorate,
+    area,
+    block,
+    street,
+    plot_number: plotNumber,
+    map_url: mapUrl,
+    area_sqm: showGroup3 ? (areaSqm ? Number(areaSqm) : null) : (areaSqm ? Number(areaSqm) : null),
+    frontage: showGroup3 ? frontage : '',
+    land_depth: showGroup3 ? landDepth : '',
+    site_nature: showGroup3 ? siteNature : '',
+    site_nature_details: showGroup3 ? siteNatureDetails : '',
+    building_area_sqm: buildingAreaSqm ? Number(buildingAreaSqm) : null,
+    housing_system: housingSystem,
+    complex_type: complexType,
+    has_private_parking: hasPrivateParking === 'نعم',
+    floor_number: floorNumber,
+    unit_number: unitNumber,
+    activity_type: activityType,
+    rental_status: rentalStatus,
+    general_specs: {
+      floors: floors === 'أخرى' ? customFloors || 'أخرى' : floors,
+      custom_floors: customFloors,
+      has_basement: hasBasement === 'نعم',
+      elevator: hasElevator === 'نعم',
+      elevators_count: elevatorsCount,
+      building_age: buildingAge,
+      parking,
+      building_condition: buildingCondition,
+      rooms: bedrooms,
+      halls,
+      bathrooms,
+    },
+    technical_specs: {
+      activity_type: activityType,
+      finishing: buildingCondition,
+    },
+    custom_fields_json: customFieldValues,
+    revenue_mode: revenueMode,
+    monthly_income: liveIncome.actualMonthly,
+    expected_monthly_income: liveIncome.expectedMonthly,
+    income_units: incomeUnits.map((u) => ({
+      unit_category: u.unit_category,
+      model_name: u.model_name || (u.unit_category === 'basement' ? 'سرداب' : 'وحدة'),
+      unit_count: Number(u.unit_count) || 1,
+      rental_status: u.rental_status,
+      monthly_rent: Number(u.monthly_rent) || 0,
+      expected_rent: Number(u.expected_rent) || 0,
+      notes: u.notes,
+    })),
+    sale_method: saleMethod,
+    asking_price: ['limit', 'final'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
+    current_offer_price: hasOffer === 'نعم' && currentOfferPrice ? Number(currentOfferPrice) : null,
+    offer_date: hasOffer === 'نعم' ? offerDate : undefined,
+    followup_status: followupStatus,
+    sold_price: followupStatus === 'sold' && soldPrice ? Number(soldPrice) : null,
+    sold_date: followupStatus === 'sold' ? soldDate : '',
+    sold_source: followupStatus === 'sold' ? soldSource : '',
+    public_description: publicDescription,
+    notes,
+  });
+
+  const handleSave = async (isDraft: boolean) => {
+    setErrorMsg('');
     setSuccessMsg('');
-    setShowValidation(true);
-
-    if (validationResult.errors.length > 0) {
-      setError(validationResult.errors[0]);
+    const payload = buildPayload(isDraft);
+    const { errors, fieldErrors: fe } = validatePropertyFields(payload, { isDraft, allowCustomType: true });
+    if (errors.length > 0) {
+      setFieldErrors(fe);
+      setErrorMsg(errors[0]);
       return;
     }
-
-    if (duplicates.length > 0 && (!isAdmin || !confirmDuplicate)) {
-      setError(
-        isAdmin
-          ? 'تنبيه: هذا العقار مسجل مسبقاً في النظام. يرجى تفعيل خيار تجاوز المدير أو مراجعة السجل القائم.'
-          : 'تنبيه: هذا العقار مسجل مسبقاً في النظام ولا يمكن حفظه مكرراً. يمكنك طلب تعاون داخلي مع الموظف المسؤول.'
-      );
-      return;
-    }
-
+    setFieldErrors({});
     setSaving(true);
     try {
-      const dimensionsStr = frontage && landDepth ? `${frontage} × ${landDepth} م` : '';
-      const payload = {
-        is_draft: saveAsDraft,
-        operation_type: operationType,
-        property_type: propertyType,
-        property_code: isAdmin ? propertyCode : undefined,
-        governorate,
-        area,
-        block,
-        street,
-        avenue,
-        plot_number: plotNumber,
-        paci_number: paciNumber,
-        map_url: mapUrl,
-        kuwait_finder_url: kuwaitFinderUrl,
-        area_sqm: areaSqm ? Number(areaSqm) : null,
-        dimensions: dimensionsStr,
-        frontage,
-        land_depth: landDepth,
-        setback,
-        land_shape: landShape,
-        site_nature: siteNature,
-        site_nature_details: siteNatureDetails,
-        general_specs: generalSpecs,
-        technical_specs: technicalSpecs,
-        income_units: isIncomeBuilding ? incomeUnits : [],
-        sale_method: saleMethod,
-        asking_price: askingPrice ? Number(askingPrice) : null,
-        current_offer_price: currentOfferPrice ? Number(currentOfferPrice) : null,
-        source_type: sourceType,
-        owner_client_id: ownerClientId ? Number(ownerClientId) : null,
-        owner_name_override: ownerNameOverride,
-        owner_phone_override: ownerPhoneOverride,
-        hide_owner_from_staff: hideOwnerFromStaff,
-        cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
-        coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
-        coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
-        broker_tier: sourceType === 'cooperating_office' ? brokerTier : '',
-        broker_rating: sourceType === 'cooperating_office' ? brokerRating : '',
-        commission_split_preset: sourceType === 'cooperating_office' ? commissionSplitPreset : '',
-        office_commission_agreement: officeCommissionAgreement,
-        notes,
-        public_description: publicDescription,
-        followup_status: followupStatus,
-        confirm_duplicate: confirmDuplicate,
-      };
+      const saved = propertyId
+        ? await apiFetch(`/properties/${propertyId}`, { method: 'PUT', body: JSON.stringify(payload) })
+        : await apiFetch('/properties', { method: 'POST', body: JSON.stringify(payload) });
 
-      const res = propertyId
-        ? await apiFetch(`/api/properties/${propertyId}`, { method: 'PUT', body: JSON.stringify(payload) })
-        : await apiFetch('/api/properties', { method: 'POST', body: JSON.stringify(payload) });
-
-      const targetId = propertyId || res.id;
-
-      if (pendingFiles.length > 0 && targetId) {
-        const fd = new FormData();
-        fd.append('media_category', 'photo');
-        pendingFiles.forEach((f) => fd.append('files', f));
-        await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd });
+      const targetId = saved.id || propertyId;
+      if (targetId && pendingFiles.length > 0) {
+        for (const item of pendingFiles) {
+          const fd = new FormData();
+          fd.append('files', item.file);
+          fd.append('media_type', item.media_type);
+          await apiFetch(`/properties/${targetId}/media`, { method: 'POST', body: fd });
+        }
         setPendingFiles([]);
       }
-      if (pendingFloorplans.length > 0 && targetId) {
-        const fd2 = new FormData();
-        fd2.append('media_category', 'floorplan');
-        pendingFloorplans.forEach((f) => fd2.append('files', f));
-        await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd2 });
-        setPendingFloorplans([]);
-      }
 
-      setSuccessMsg(res.message);
-      if (Array.isArray(res.price_drop_matches) && res.price_drop_matches.length > 0) {
-        setPriceDropMatches(res.price_drop_matches);
-      } else if (addAnother) {
-        resetFormForNext();
-      } else {
-        setTimeout(() => onSaved(), 700);
-      }
+      if (saved.property_code) setPropertyCode(saved.property_code);
+      setIsDirty(false);
+      setSuccessMsg(isDraft ? 'تم حفظ العقار كمسودة بنجاح' : `تم حفظ العقار بنجاح${saved.property_code ? ` (${saved.property_code})` : ''}`);
+      onSaved();
     } catch (err: any) {
-      setError(err.message || 'تعذر حفظ العقار');
+      setErrorMsg(err.message || 'حدث خطأ أثناء حفظ العقار');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleAddOffer = async () => {
-    if (!newOfferAmount) return;
-    if (propertyId) {
-      await apiFetch(`/api/properties/${propertyId}/offers`, {
-        method: 'POST',
-        body: JSON.stringify({
-          offer_amount: Number(newOfferAmount),
-          bidder_name: newOfferBidder,
-          bidder_phone: newOfferPhone,
-          notes: newOfferNotes,
-        }),
-      });
+  const handleCancelClick = () => {
+    if (isDirty) {
+      const ok = window.confirm('لديك تعديلات غير محفوظة. هل تريد المغادرة دون حفظ؟');
+      if (!ok) return;
     }
-    setCurrentOfferPrice(newOfferAmount);
-    setOffersTimeline([
-      {
-        id: Date.now(),
-        offer_amount: Number(newOfferAmount),
-        offer_date: new Date().toISOString().slice(0, 10),
-        bidder_name: newOfferBidder || 'عميل',
-        bidder_phone: newOfferPhone || '-',
-        notes: newOfferNotes || '-',
-      },
-      ...offersTimeline,
-    ]);
-    setNewOfferAmount('');
-    setNewOfferBidder('');
-    setNewOfferPhone('');
-    setNewOfferNotes('');
-    setShowOfferModal(false);
-  };
-
-  const resolveLocationHref = (val: string) => {
-    const clean = String(val || '').trim();
-    if (!clean) return '';
-    if (/^https?:\/\//i.test(clean)) return clean;
-    if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(clean)) {
-      return `https://www.google.com/maps?q=${encodeURIComponent(clean.replace(/\s+/g, ''))}`;
-    }
-    return `https://${clean}`;
-  };
-
-  const handleShareLocationWa = () => {
-    const gMap = mapUrl ? resolveLocationHref(mapUrl) : `https://maps.google.com/?q=${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`;
-    const kfAuto = paciNumber && /^\d{8}$/.test(paciNumber.trim()) ? `https://gis.paci.gov.kw/Search/${paciNumber.trim()}` : '';
-    const kfMap = kuwaitFinderUrl ? `\nكويت فايندر: ${resolveLocationHref(kuwaitFinderUrl)}` : kfAuto ? `\nكويت فايندر: ${kfAuto}` : '';
-    const paciLine = paciNumber ? `\nالرقم الآلي: ${paciNumber}` : '';
-    const text = `موقع العقار (${typeInfo?.label}): ${governorate} - ${area}${block ? ` قطعة ${block}` : ''}${paciLine}\nقوقل ماب: ${gMap}${kfMap}`;
-    navigator.clipboard.writeText(text);
-    setSuccessMsg('تم نسخ بيانات وروابط الموقع لمشاركتها عبر الواتساب');
-    setTimeout(() => setSuccessMsg(''), 2500);
-  };
-
-  const addIncomeUnit = (category: string) => {
-    const defaultLabel = UNIT_CATEGORY_OPTIONS[propertyType]?.find((o) => o.value === category)?.label || 'وحدة';
-    setIncomeUnits([
-      ...incomeUnits,
-      { unit_category: category, model_name: `${defaultLabel} ${incomeUnits.length + 1}`, unit_count: 1, monthly_rent: 0 },
-    ]);
+    onCancel();
   };
 
   const previewPropertyObj = {
-    property_code: isDraft ? null : propertyCode || `${typeInfo?.code}-معاينة`,
-    operation_type: operationType,
-    property_type: propertyType,
-    governorate,
-    area,
-    block,
-    street,
-    avenue,
-    plot_number: plotNumber,
-    area_sqm: areaSqm,
-    dimensions: frontage && landDepth ? `${frontage} × ${landDepth} م` : '',
-    frontage,
-    setback,
-    site_nature: siteNature,
-    general_specs: propertyType === 'land' ? {} : generalSpecs,
-    technical_specs: technicalSpecs,
-    income_units: incomeUnits,
-    monthly_income: incomeMetrics.monthly,
-    annual_income: incomeMetrics.annual,
-    roi_percent: incomeMetrics.roi,
-    asking_price: askingPrice,
-    current_offer_price: currentOfferPrice,
-    source_type: sourceType,
-    owner_client_name: clients.find((c) => String(c.id) === ownerClientId)?.full_name || ownerNameOverride,
-    owner_client_phone: clients.find((c) => String(c.id) === ownerClientId)?.phone || ownerPhoneOverride,
-    cooperating_office_name: offices.find((o) => String(o.id) === cooperatingOfficeId)?.office_name,
-    hide_owner_from_staff: hideOwnerFromStaff,
-    owner_details_hidden: ownerDetailsHidden,
-    notes,
-    public_description: publicDescription,
-    media,
+    ...buildPayload(false),
+    id: propertyId || undefined,
+    property_code: propertyCode || 'معاينة',
+    property_type_name: currentTypeObj?.label,
+    assigned_agent_phone: selectedAgent?.phone || companySettings.company_phone,
     created_by_name: createdByName,
-    followup_status: followupStatus,
+    annual_income: liveIncome.actualAnnual,
+    roi_percent: liveIncome.actualRoi || 0,
+    media: mediaList,
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-emerald-700 font-semibold">جاري تحميل بيانات العقار...</div>;
+    return (
+      <div className="p-10 text-center text-slate-500 font-bold">جاري تحميل بيانات العقار...</div>
+    );
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 pb-10">
-      {/* Dark Green Header Bar matching Mockup */}
-      <div className="bg-gradient-to-l from-emerald-950 via-emerald-900 to-emerald-800 text-white rounded-2xl px-5 py-3.5 shadow-md flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-600/50 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-        >
-          <ArrowRight className="w-4 h-4" />
-          عودة للقائمة
-        </button>
-
-        <div className="flex flex-col items-center">
-          <div className="text-lg font-extrabold tracking-tight">
-            {propertyId ? `تعديل عقار (${propertyCode || 'مسودة'})` : `إضافة عقار جديد`}{' '}
-            <span className="text-lime-300">({opTitleBadge})</span>
-          </div>
-          <div className="flex gap-1.5 mt-1.5">
-            {OPERATION_TYPES.map((op) => (
-              <button
-                key={op.value}
-                type="button"
-                onClick={() => setOperationType(op.value)}
-                className={`px-3 py-0.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                  operationType === op.value
-                    ? 'bg-lime-400 text-emerald-950'
-                    : 'bg-emerald-800/70 text-emerald-100 hover:bg-emerald-700'
-                }`}
-              >
-                {op.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Property Code Pill */}
-        <div className="flex items-center gap-2 bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl">
-          <span className="text-[11px] text-emerald-200">الرمز:</span>
-          {isAdmin ? (
-            <input
-              type="text"
-              value={propertyCode}
-              onChange={(e) => setPropertyCode(e.target.value)}
-              placeholder={`${typeInfo?.code}-تلقائي`}
-              className="w-24 bg-emerald-900 text-white text-xs font-bold px-2 py-0.5 rounded border border-emerald-600 outline-none"
-            />
-          ) : (
-            <span className="text-xs font-extrabold text-lime-300 flex items-center gap-1">
-              <Lock className="w-3 h-3" />
-              {propertyCode || `${typeInfo?.code}-تلقائي`}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {duplicates.length > 0 && (
-        <div className="bg-gradient-to-l from-rose-50 to-amber-50 border-2 border-rose-400 rounded-2xl p-4 shadow-md space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-rose-900 font-extrabold text-sm">
-              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-              <span>تنبيه: هذا العقار مسجل مسبقاً في النظام ({duplicates.length})</span>
-            </div>
-            <span className="text-[11px] font-bold bg-rose-600 text-white px-2.5 py-0.5 rounded-full">
-              منع تضارب العقارات
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {duplicates.map((d) => {
-              const dType = PROPERTY_TYPE_MAP[d.property_type]?.label || d.property_type;
-              const dStatus = FOLLOW_UP_STATUSES.find((s) => s.value === d.followup_status)?.label || d.followup_status;
-              const dSource = d.source_type === 'cooperating_office' ? 'غير مباشر (مكتب/وسيط)' : 'مباشر من المالك';
-              return (
-                <div key={d.id} className="bg-white border border-rose-200 rounded-xl p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-extrabold text-xs text-slate-900">
-                      {d.property_code || 'مسودة'} — {dType} في {d.area} (قطعة {d.block || '-'} • قسيمة {d.plot_number || '-'})
-                      {d.paci_number ? ` • الآلي: ${d.paci_number}` : ''}
-                    </div>
-                    <span className="bg-amber-100 text-amber-900 text-[11px] font-extrabold px-2 py-0.5 rounded-full">
-                      الحالة: {dStatus}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
-                    <span>الموظف المسؤول: <strong className="text-slate-900">{d.created_by_name || 'غير محدد'}</strong></span>
-                    <span>تاريخ الإضافة: <strong dir="ltr">{d.created_at ? d.created_at.slice(0, 10) : '-'}</strong></span>
-                    <span>نوع الإدخال: <strong>{dSource}</strong></span>
-                  </div>
-                  {d.match_reasons?.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {d.match_reasons.map((r: string) => (
-                        <span key={r} className="bg-rose-50 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-md text-[10px] font-bold">
-                          {r}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const detail = await apiFetch(`/api/properties/${d.id}`);
-                        setInspectDupProperty(detail);
-                      }}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      عرض تفاصيل العقار المسجل
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await apiFetch(`/api/properties/${d.id}/request-cooperation`, {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            message: `طلب تعاون داخلي على العقار ${d.property_code || `#${d.id}`} (${d.area} - قسيمة ${d.plot_number || '-'})`,
-                          }),
-                        });
-                        setCoopStatusMsg(res.message);
-                      }}
-                      className="bg-[#8D91AC] hover:bg-[#767a96] text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      طلب تعاون داخلي / إشعار الموظف المسؤول
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {coopStatusMsg && (
-            <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-2 rounded-xl text-xs font-bold">
-              {coopStatusMsg}
-            </div>
-          )}
-
-          {isAdmin ? (
-            <label className="inline-flex items-center gap-2 bg-white border border-amber-300 px-3 py-2 rounded-xl text-xs font-extrabold text-amber-950 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={confirmDuplicate}
-                onChange={(e) => setConfirmDuplicate(e.target.checked)}
-                className="rounded text-amber-700"
-              />
-              تجاوز تحذير التكرار وحفظ العقار (استثناء المدير)
-            </label>
-          ) : (
-            <div className="text-[11px] font-bold text-rose-800">
-              تم تعطيل الحفظ لمنع تكرار العقار. تواصل مع الموظف المسؤول أو اطلب تعاوناً داخلياً، أو راجع المدير للاعتماد.
-            </div>
-          )}
-        </div>
-      )}
-
-      {phoneMatches.length > 0 && duplicates.length === 0 && (
-        <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl text-xs space-y-1.5">
-          <div className="font-extrabold flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>تنبيه مساعد: رقم الهاتف المدخل مرتبط بعقارات نشطة مسجلة مسبقاً ({phoneMatches.length}):</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {phoneMatches.map((pm) => (
-              <span key={pm.id} className="bg-white border border-amber-200 px-2.5 py-1 rounded-lg text-[11px] font-bold">
-                {pm.property_code} — {PROPERTY_TYPE_MAP[pm.property_type]?.label} ({pm.area}) • المسؤول: {pm.created_by_name}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {overCirculated && (
-        <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 rounded-2xl p-4 shadow-sm space-y-1.5">
-          <div className="font-extrabold text-sm flex items-center gap-2 text-amber-900">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-            <span>
-              تنبيه سوقي: عقار متداول بكثرة (معروض لدى {overCirculated.brokers_count} وسطاء خارجيين)
-            </span>
-          </div>
-          {overCirculated.has_price_conflict && (
-            <div className="text-xs font-bold text-rose-800">
-              تفاوت الأسعار المسجلة: من {Number(overCirculated.min_price).toLocaleString('en-US')} د.ك إلى {Number(overCirculated.max_price).toLocaleString('en-US')} د.ك
-            </div>
-          )}
-          <div className="flex flex-wrap gap-1.5">
-            {(overCirculated.brokers || []).map((b: any, i: number) => (
-              <span key={i} className="bg-white border border-amber-200 px-2.5 py-1 rounded-lg text-[11px] font-bold">
-                {b.name} {b.asking_price ? `• ${Number(b.asking_price).toLocaleString('en-US')} د.ك` : ''}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* WhatsApp Smart Paste Box */}
-      <div className="bg-gradient-to-l from-emerald-50 to-[#FBF9F5] border border-emerald-300 rounded-2xl p-4 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-extrabold text-xs text-emerald-950 flex items-center gap-1.5">
-            <MessageCircle className="w-4 h-4 text-emerald-700" />
-            لصق ذكي من الواتساب (استخراج وتعبئة الحقول تلقائياً)
-          </div>
-          {autoFilledFields.length > 0 && (
-            <span className="bg-amber-100 border border-amber-300 text-amber-950 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
-              تم تعبئة {autoFilledFields.length} حقل تلقائياً — يرجى المراجعة وإكمال رقم القسيمة
-            </span>
-          )}
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <textarea
-            rows={2}
-            placeholder="الصق نص رسالة الواتساب هنا (مثال: للبيع بيت في قرطبة ق2 مساحة 400م بطن وظهر 3 أدوار مراجعة 650 ألف...)"
-            value={waPasteText}
-            onChange={(e) => setWaPasteText(e.target.value)}
-            onPaste={(e) => {
-              const pasted = e.clipboardData.getData('text');
-              if (pasted) {
-                setTimeout(() => handleParseWhatsapp(pasted), 50);
-              }
-            }}
-            className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs"
-          />
+    <div className="space-y-6 pb-12" dir="rtl">
+      {/* Top Header */}
+      <div className="bg-slate-900 text-white rounded-2xl p-5 border-b-4 border-amber-500 shadow-md flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => handleParseWhatsapp(waPasteText)}
-            className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0"
+            onClick={handleCancelClick}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400"
+            title="رجوع"
           >
-            تحليل وتعبئة الحقول تلقائياً
+            <ArrowRight className="w-5 h-5" />
           </button>
+          <div>
+            <h1 className="text-xl font-extrabold flex items-center gap-2">
+              {propertyId ? `ملف العقار ${propertyCode || `#${propertyId}`}` : 'إضافة عقار جديد'}
+              {currentTypeObj && (
+                <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                  {currentTypeObj.label}
+                </span>
+              )}
+            </h1>
+            <p className="text-xs text-slate-300 mt-0.5">
+              شركة فيلا لأعمال السمسرة العقارية — نموذج الإدخال المعتمد
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
+            مدخل البيانات: <strong className="text-white">{createdByName || user?.full_name}</strong>
+          </span>
+          {createdAt && (
+            <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300" dir="ltr">
+              {new Date(createdAt).toLocaleDateString('en-GB')}
+            </span>
+          )}
         </div>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+      {errorMsg && (
+        <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm font-bold flex items-center gap-2">
+          <AlertTriangle className="w-5 h-5 shrink-0 text-red-600" />
+          <span>{errorMsg}</span>
         </div>
       )}
-
       {successMsg && (
-        <div className="bg-emerald-100 border border-emerald-400 text-emerald-950 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* 1. نوع العقار (Icon Card Grid matching Mockup) */}
-      <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-white text-emerald-900 flex items-center justify-center text-[11px]">1</span>
-          نوع العقار
+      {/* First: Property Type Grid (RTL 7 + 1) */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_CLS}>
+          <span className="font-extrabold text-sm">أولاً: اختيار نوع العقار</span>
+          <span className="text-xs text-amber-300">تتغير حقول المواصفات تلقائياً حسب النوع المختار</span>
         </div>
-        <div className="p-3 grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
-          {PROPERTY_TYPES.map((pt) => {
-            const active = propertyType === pt.value;
+        <div className="p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+          {activeTypeCards.map((t) => {
+            const active = propertyType === t.value;
             return (
               <button
-                key={pt.value}
+                key={t.value}
                 type="button"
-                onClick={() => setPropertyType(pt.value)}
-                className={`relative p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center transition cursor-pointer ${
+                disabled={!isEditMode}
+                onClick={() => { setPropertyType(t.value); markDirty(); }}
+                className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/30 text-emerald-950'
-                    : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-400'
+                    ? 'bg-slate-900 text-amber-400 border-amber-500 shadow-md'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-amber-300 hover:bg-amber-50/40'
                 }`}
               >
-                {active && (
-                  <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  </span>
-                )}
-                <div className={active ? 'text-emerald-700' : 'text-slate-500'}>
-                  {PROPERTY_ICONS[pt.value] || <Building2 className="w-6 h-6" />}
-                </div>
-                <span className="text-[11px] font-bold leading-tight">{pt.label}</span>
-                <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 rounded">
-                  {pt.code}
-                </span>
+                {TYPE_ICON_MAP[t.icon_name] || <Building2 className="w-6 h-6" />}
+                <span className="text-center leading-tight">{t.label}</span>
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* 2. بيانات الموقع والعنوان + Google Maps + Kuwait Finder */}
-      <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-lime-300" />
-          بيانات الموقع والعنوان
-        </div>
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Right: Address Fields + PACI Automated Number */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">المحافظة <span className="text-rose-600">*</span></label>
-              <select
-                value={governorate}
-                onChange={(e) => { markTouched('governorate'); handleGovernorateChange(e.target.value); }}
-                className={`w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white ${
-                  getFieldError('governorate') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                }`}
-              >
-                {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
-              {getFieldError('governorate') && (
-                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('governorate')}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">المنطقة <span className="text-rose-600">*</span></label>
-              <select
-                value={area}
-                onChange={(e) => { markTouched('area'); setArea(e.target.value); }}
-                className={`w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white ${
-                  getFieldError('area') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                }`}
-              >
-                {areasForGov.map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
-              {getFieldError('area') && (
-                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('area')}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">القطعة <span className="text-rose-600">*</span></label>
-              <input
-                type="text"
-                value={block}
-                onChange={(e) => { markTouched('block'); setBlock(e.target.value); }}
-                onBlur={() => markTouched('block')}
-                placeholder="مثال: 3"
-                className={`w-full px-3 py-2 rounded-xl border text-xs ${
-                  getFieldError('block') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                }`}
-              />
-              {getFieldError('block') && (
-                <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('block')}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">الشارع</label>
-              <input
-                type="text"
-                value={street}
-                onChange={(e) => setStreet(e.target.value)}
-                placeholder="اسم أو رقم الشارع"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">الجادة</label>
-              <input
-                type="text"
-                value={avenue}
-                onChange={(e) => setAvenue(e.target.value)}
-                placeholder="اختياري"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-rose-700 mb-1">
-                رقم القسيمة / المنزل / العمارة <span className="text-rose-600">*</span>
-              </label>
-              <input
-                required
-                type="text"
-                value={plotNumber}
-                onChange={(e) => { markTouched('plot_number'); setPlotNumber(e.target.value); }}
-                onBlur={() => markTouched('plot_number')}
-                placeholder="مثال: 149 (إلزامي)"
-                className={`w-full px-3 py-2 rounded-xl border text-xs ${
-                  !plotNumber.trim()
-                    ? 'border-rose-500 bg-rose-50/50 ring-1 ring-rose-300'
-                    : 'border-slate-200'
-                }`}
-              />
-              {(!plotNumber.trim() || getFieldError('plot_number')) && (
-                <p className="text-[11px] font-bold text-rose-600 mt-1">
-                  {getFieldError('plot_number') || 'رقم القسيمة إلزامي ولا يمكن حفظ العقار بدونه'}
-                </p>
-              )}
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-emerald-900 mb-1">الرقم الآلي (8 أرقام)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="\d{8}"
-                maxLength={8}
-                title="الرقم الآلي يجب أن يتكون من 8 أرقام فقط"
-                value={paciNumber}
-                onChange={(e) => setPaciNumber(sanitizePhoneInput(e.target.value))}
-                placeholder="أدخل الرقم الآلي المكون من 8 أرقام"
-                className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/30 text-xs font-bold"
-              />
-            </div>
-
-            {duplicates.length > 0 && (
-              <div className="sm:col-span-2 bg-rose-50 border border-rose-300 rounded-xl p-2.5 text-xs text-rose-900 font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>تطابق مؤكد مع عقار مسجل مسبقاً ({duplicates[0].property_code || `#${duplicates[0].id}`}) — راجع بطاقة التنبيه أعلى الصفحة.</span>
-              </div>
-            )}
-          </div>
-
-          {/* Left: Google Maps + Kuwait Finder Links & Actions */}
-          <div className="lg:col-span-5 bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-emerald-900">رابط قوقل ماب أو الإحداثيات (اختياري)</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={mapUrl}
-                  onChange={(e) => setMapUrl(e.target.value)}
-                  placeholder="https://maps.google.com/... أو 29.286, 47.876"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const coords = AREA_COORDINATES[area];
-                    if (coords) setMapUrl(`${coords[0]}, ${coords[1]}`);
-                  }}
-                  className="w-full bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  تعبئة إحداثيات مركز ({area}) تلقائياً
-                </button>
-                <a
-                  href={`https://www.google.com/maps/search/${encodeURIComponent(`${governorate} ${area} قطعة ${block}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  تحديد على قوقل ماب
-                </a>
-                {mapUrl && (
-                  <a
-                    href={resolveLocationHref(mapUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    فتح قوقل ماب
-                  </a>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-emerald-900">رابط كويت فايندر أو الإحداثيات (اختياري)</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={kuwaitFinderUrl}
-                  onChange={(e) => setKuwaitFinderUrl(e.target.value)}
-                  placeholder="رابط كويت فايندر أو 29.286075, 47.876778"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white"
-                />
-                <a
-                  href={
-                    paciNumber && /^\d{8}$/.test(paciNumber.trim())
-                      ? `https://gis.paci.gov.kw/Search/${paciNumber.trim()}`
-                      : 'https://gis.paci.gov.kw/'
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  {paciNumber && /^\d{8}$/.test(paciNumber.trim())
-                    ? `الانتقال إلى الرقم الآلي (${paciNumber}) في كويت فايندر`
-                    : 'تحديد على كويت فايندر (PACI)'}
-                </a>
-                {kuwaitFinderUrl && (
-                  <a
-                    href={resolveLocationHref(kuwaitFinderUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    فتح الموقع / الإحداثيات
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="h-24 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 border border-emerald-200 flex items-center justify-between px-4">
-              <div className="flex items-center gap-2.5">
-                <MapPin className="w-7 h-7 text-red-600 shrink-0" />
-                <div>
-                  <div className="text-xs font-extrabold text-emerald-950">{governorate} - {area}</div>
-                  <div className="text-[11px] text-emerald-700">
-                    {block ? `قطعة ${block}` : ''} {plotNumber ? `• قسيمة ${plotNumber}` : ''} {paciNumber ? `• آلي: ${paciNumber}` : ''}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleShareLocationWa}
-                className="bg-emerald-700 hover:bg-emerald-800 text-white py-2 px-3 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                مشاركة عبر الواتساب
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row: الموقع (Right) + بيانات الأرض (Left) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className={`bg-white border rounded-2xl overflow-hidden shadow-sm ${
-          getFieldError('site_nature') ? 'border-rose-500 ring-1 ring-rose-300' : 'border-emerald-200'
-        }`}>
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center justify-between">
-            <span>الموقع <span className="text-rose-300">*</span></span>
-          </div>
-          <div className="p-4 space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {LOCATION_OPTIONS.map((sn) => {
-                const active = siteNature === sn;
-                return (
-                  <button
-                    key={sn}
-                    type="button"
-                    onClick={() => { markTouched('site_nature'); setSiteNature(sn); }}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition ${
-                      active
-                        ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-300'
-                    }`}
-                  >
-                    <span>{sn}</span>
-                    <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${active ? 'border-emerald-700 bg-emerald-700' : 'border-slate-300 bg-white'}`}>
-                      {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {getFieldError('site_nature') && (
-              <p className="text-[11px] font-bold text-rose-600">{getFieldError('site_nature')}</p>
-            )}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">تفاصيل الموقع</label>
-              <input
-                type="text"
-                value={siteNatureDetails}
-                onChange={(e) => setSiteNatureDetails(e.target.value)}
-                placeholder="أضف وصفاً تفصيلياً للموقع عند الحاجة..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">بيانات الأرض</div>
-          <div className="p-4 grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">مساحة الأرض (م²) *</label>
-              <input
-                type="number"
-                value={areaSqm}
-                onChange={(e) => setAreaSqm(e.target.value)}
-                placeholder="600"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">طول الواجهة (م)</label>
-              <input
-                type="text"
-                value={frontage}
-                onChange={(e) => setFrontage(e.target.value)}
-                placeholder="20"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">العمق (م)</label>
-              <input
-                type="text"
-                value={landDepth}
-                onChange={(e) => setLandDepth(e.target.value)}
-                placeholder="30"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">الارتداد (م)</label>
-              <input
-                type="text"
-                value={setback}
-                onChange={(e) => setSetback(e.target.value)}
-                placeholder="5"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                واجهة الأرض <span className="text-[11px] font-normal text-slate-400">(اختياري)</span>
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {LAND_ORIENTATION_OPTIONS.map((dir) => (
-                  <button
-                    key={dir}
-                    type="button"
-                    onClick={() => setLandShape(landShape === dir ? '' : dir)}
-                    className={`py-2 px-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      landShape === dir
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
-                    }`}
-                  >
-                    {dir}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row: سجل السومات (مستقل) + بيانات السعر */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold flex items-center justify-between">
-            <span>سجل السومات</span>
+          {isAdmin && (
             <button
               type="button"
-              onClick={() => setShowOfferModal(true)}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              onClick={() => setShowTypeBuilder(true)}
+              className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/50 text-amber-900 hover:bg-amber-100 text-xs font-extrabold transition cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              إضافة سومة جديدة
+              <Plus className="w-6 h-6 text-amber-600" />
+              <span className="text-center leading-tight">إضافة نوع عقار جديد</span>
             </button>
-          </div>
-          <div className="p-4">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right border border-slate-200 rounded-lg overflow-hidden">
-                <thead className="bg-slate-100 text-slate-700">
-                  <tr>
-                    <th className="p-2">م</th>
-                    <th className="p-2">مبلغ السومة</th>
-                    <th className="p-2">اسم صاحب السومة</th>
-                    <th className="p-2">رقم الهاتف</th>
-                    <th className="p-2">الملاحظات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {offersTimeline.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-4 text-center text-slate-400">لا توجد سومات مسجلة بعد</td>
-                    </tr>
-                  ) : (
-                    offersTimeline.map((o, idx) => (
-                      <tr key={o.id || idx} className="border-t border-slate-100">
-                        <td className="p-2 font-bold">{idx + 1}</td>
-                        <td className="p-2 font-extrabold text-emerald-900">{Number(o.offer_amount).toLocaleString('en-US')} د.ك</td>
-                        <td className="p-2">{o.bidder_name || '-'}</td>
-                        <td className="p-2" dir="ltr">{o.bidder_phone || '-'}</td>
-                        <td className="p-2 text-slate-500">{o.notes || '-'}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          )}
         </div>
+      </div>
 
-        {/* Left: بيانات السعر */}
-        <div className="lg:col-span-5 bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">بيانات السعر</div>
-          <div className="p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">طريقة البيع *</label>
-              <select
-                value={saleMethod}
-                onChange={(e) => setSaleMethod(e.target.value as any)}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+      {/* Group 1: مصدر العقار */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_CLS}>
+          <span className="font-extrabold text-sm">المجموعة 1: مصدر العقار</span>
+          <span className="text-xs text-slate-300">مصدر واحد فقط لكل عقار</span>
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { value: 'direct_office', label: 'عقار مباشر لمكتبنا' },
+              { value: 'cooperating_office', label: 'مكتب عقاري متعاون' },
+              { value: 'external_broker', label: 'مسوق عقاري خارجي' },
+            ].map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={!isEditMode}
+                onClick={() => { setSourceType(opt.value as any); markDirty(); }}
+                className={`py-2.5 px-4 rounded-xl border-2 text-sm font-bold transition cursor-pointer ${
+                  sourceType === opt.value
+                    ? 'bg-slate-900 text-amber-400 border-amber-500'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
               >
-                <option value="on_offer">على السوم</option>
-                <option value="fixed_price">حد السعر</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">السوم الحالي (د.ك بدون أفلاس)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={currentOfferPrice}
-                onChange={(e) => setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value))}
-                placeholder="أدخل المبلغ"
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-amber-800"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">السعر المطلوب للبيع (د.ك بدون أفلاس)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={askingPrice}
-                onChange={(e) => setAskingPrice(sanitizeWholeAmountInput(e.target.value))}
-                placeholder="أدخل المبلغ"
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-emerald-900"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3 items-center">
-              <label className="text-xs font-bold text-slate-700">سعر المتر المربع</label>
-              <div className="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-extrabold text-emerald-900">
-                {pricePerSqm ? `${pricePerSqm} د.ك` : '— د.ك'}
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {sourceType === 'direct_office' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div>
+                <label className={LABEL_CLS}>المسوق المسؤول في مكتبنا</label>
+                <select
+                  disabled={!isEditMode}
+                  value={assignedAgentId}
+                  onChange={(e) => { setAssignedAgentId(e.target.value); markDirty(); }}
+                  className={INPUT_CLS}
+                >
+                  <option value="">اختر المسوق...</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id}>{a.full_name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم هاتف المسوق (تلقائي)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={selectedAgent?.phone || 'غير مسجل'}
+                  className={`${INPUT_CLS} bg-slate-100 font-mono`}
+                  dir="ltr"
+                />
               </div>
             </div>
+          )}
+
+          {sourceType === 'cooperating_office' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div>
+                <label className={LABEL_CLS}>المكتب العقاري المتعاون</label>
+                <select
+                  disabled={!isEditMode}
+                  value={cooperatingOfficeId}
+                  onChange={(e) => {
+                    const oid = e.target.value;
+                    setCooperatingOfficeId(oid);
+                    const off = offices.find((o) => String(o.id) === oid);
+                    if (off) {
+                      setCoopBrokerName(off.contact_person || off.office_name);
+                      setCoopBrokerPhone((off.phones || [])[0] || '');
+                    }
+                    markDirty();
+                  }}
+                  className={INPUT_CLS}
+                >
+                  <option value="">اختر المكتب...</option>
+                  {offices.map((o) => (
+                    <option key={o.id} value={o.id}>{o.office_name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>الشخص المسؤول في المكتب</label>
+                {officePersonnel.length > 0 ? (
+                  <select
+                    disabled={!isEditMode}
+                    value={coopBrokerName}
+                    onChange={(e) => {
+                      const person = officePersonnel.find((p) => p.name === e.target.value);
+                      setCoopBrokerName(e.target.value);
+                      if (person?.phone) setCoopBrokerPhone(person.phone);
+                      markDirty();
+                    }}
+                    className={INPUT_CLS}
+                  >
+                    <option value="">اختر الشخص...</option>
+                    {officePersonnel.map((p, i) => (
+                      <option key={i} value={p.name}>{p.name} ({p.role})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={coopBrokerName}
+                    onChange={(e) => { setCoopBrokerName(e.target.value); markDirty(); }}
+                    placeholder="اسم المسؤول في المكتب"
+                    className={INPUT_CLS}
+                  />
+                )}
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الهاتف (قابل للتعديل)</label>
+                <input
+                  type="text"
+                  disabled={!isEditMode}
+                  value={coopBrokerPhone}
+                  onChange={(e) => { setCoopBrokerPhone(sanitizePhoneInput(e.target.value)); markDirty(); }}
+                  placeholder="8 أرقام"
+                  className={`${INPUT_CLS} font-mono`}
+                  dir="ltr"
+                />
+              </div>
+            </div>
+          )}
+
+          {sourceType === 'external_broker' && (
+            <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-700">المسوق العقاري الخارجي</label>
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => setShowNewBrokerBox(!showNewBrokerBox)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 hover:text-amber-900"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        إضافة مسوق جديد
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    disabled={!isEditMode}
+                    value={externalBrokerId}
+                    onChange={(e) => { setExternalBrokerId(e.target.value); markDirty(); }}
+                    className={INPUT_CLS}
+                  >
+                    <option value="">اختر المسوق الخارجي...</option>
+                    {externalBrokers.map((b) => (
+                      <option key={b.id} value={b.id}>{b.full_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>رقم هاتف المسوق الخارجي</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={selectedExternalBroker?.phone || '—'}
+                    className={`${INPUT_CLS} bg-slate-100 font-mono`}
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              {showNewBrokerBox && (
+                <div className="p-3 bg-white border border-amber-300 rounded-xl flex flex-wrap items-end gap-2">
+                  <div className="flex-1 min-w-[160px]">
+                    <label className={LABEL_CLS}>اسم المسوق الخارجي</label>
+                    <input
+                      type="text"
+                      value={newBrokerName}
+                      onChange={(e) => setNewBrokerName(e.target.value)}
+                      className={INPUT_CLS}
+                      placeholder="الاسم الكامل"
+                    />
+                  </div>
+                  <div className="w-40">
+                    <label className={LABEL_CLS}>رقم الهاتف (8 أرقام)</label>
+                    <input
+                      type="text"
+                      value={newBrokerPhone}
+                      onChange={(e) => setNewBrokerPhone(sanitizePhoneInput(e.target.value))}
+                      className={`${INPUT_CLS} font-mono`}
+                      dir="ltr"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddExternalBroker}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-amber-400 text-xs font-bold"
+                  >
+                    حفظ وإضافة
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className={LABEL_CLS}>ملاحظات المصدر (اختياري — مثلاً المكاتب المشاركة أو تفاصيل الإحالة)</label>
+            <textarea
+              disabled={!isEditMode}
+              value={sourceNotes}
+              onChange={(e) => { setSourceNotes(e.target.value); markDirty(); }}
+              rows={2}
+              placeholder="أي ملاحظات داخلية تخص مصدر العقار..."
+              className={INPUT_CLS}
+            />
           </div>
         </div>
       </div>
 
-      {/* القسم المستقل الثاني: وصف القسيمة */}
-      <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">
-          {propertyType === 'land' ? 'وصف القسيمة / البيانات التنظيمية' : `وصف القسيمة (${typeInfo?.label})`}
+      {/* Group 2: عنوان العقار والموقع والصور والفيديو */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_CLS}>
+          <span className="font-extrabold text-sm">المجموعة 2: عنوان العقار والموقع والصور والفيديو</span>
+          <span className="text-xs text-slate-300">اختيار المنطقة يحدد المحافظة تلقائياً</span>
         </div>
-        <div className="p-4 space-y-3">
-          {propertyType === 'land' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <TechInput label="الاستخدام التنظيمي" value={technicalSpecs.land_use} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, land_use: v })} placeholder="سكن خاص" />
-              <TechInput label="فحص التربة" value={technicalSpecs.soil_test} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, soil_test: v })} placeholder="منجز" />
-              <TechInput label="حالة الأرض" value={technicalSpecs.build_status} onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, build_status: v })} placeholder="أرض فضاء" />
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div>
+              <label className={LABEL_CLS}>المنطقة *</label>
+              <select
+                disabled={!isEditMode}
+                value={area}
+                onChange={(e) => handleAreaChange(e.target.value)}
+                className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
+              >
+                <option value="">اختر المنطقة...</option>
+                {GOVERNORATES.map((gov) => (
+                  <optgroup key={gov} label={gov}>
+                    {((KUWAIT_LOCATIONS as any)[gov] || []).map((ar: string) => (
+                      <option key={ar} value={ar}>{ar}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-              <TechInput
-                label="عدد الأدوار"
-                value={generalSpecs.floors}
-                onChange={(v) => setGeneralSpecs({ ...generalSpecs, floors: v })}
-                placeholder="مثال: 3 أدوار"
+            <div>
+              <label className={LABEL_CLS}>المحافظة *</label>
+              <select
+                disabled={!isEditMode}
+                value={governorate}
+                onChange={(e) => { setGovernorate(e.target.value); markDirty(); }}
+                className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-red-500' : ''}`}
+              >
+                <option value="">اختر المحافظة...</option>
+                {GOVERNORATES.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={LABEL_CLS}>القطعة</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={block}
+                onChange={(e) => { setBlock(e.target.value); markDirty(); }}
+                placeholder="مثال: 4"
+                className={INPUT_CLS}
               />
-              <TechInput
-                label="عمر البناء"
-                value={technicalSpecs.building_age}
-                onChange={(v) => setTechnicalSpecs({ ...technicalSpecs, building_age: v })}
-                placeholder="مثال: 5 سنوات"
+            </div>
+            <div>
+              <label className={LABEL_CLS}>الشارع</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={street}
+                onChange={(e) => { setStreet(e.target.value); markDirty(); }}
+                placeholder="رقم أو اسم الشارع"
+                className={INPUT_CLS}
               />
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">يوجد سرداب</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setGeneralSpecs({ ...generalSpecs, has_basement: true })}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
-                      generalSpecs.has_basement === true
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
-                    }`}
-                  >
-                    نعم
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGeneralSpecs({ ...generalSpecs, has_basement: false })}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
-                      !generalSpecs.has_basement
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
-                    }`}
-                  >
-                    لا
-                  </button>
+            </div>
+            <div>
+              <label className={LABEL_CLS}>رقم العقار / القسيمة / المبنى</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={plotNumber}
+                onChange={(e) => { setPlotNumber(e.target.value); markDirty(); }}
+                placeholder="رقم العقار"
+                className={INPUT_CLS}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex-1 min-w-[240px]">
+              <label className={LABEL_CLS}>رابط الموقع أو الإحداثيات (اختياري)</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={mapUrl}
+                onChange={(e) => { setMapUrl(e.target.value); markDirty(); }}
+                placeholder="https://maps.google.com/?q=..."
+                className={INPUT_CLS}
+                dir="ltr"
+              />
+            </div>
+            {isEditMode && (
+              <button
+                type="button"
+                onClick={handleSmartMapCoords}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-100"
+              >
+                <MapPin className="w-4 h-4 text-amber-700" />
+                تحديد الموقع على الخريطة
+              </button>
+            )}
+          </div>
+
+          {/* Photos & Videos (Optional) */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-800">صور وفيديو العقار (اختياري)</div>
+              {isEditMode && (
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-amber-400 text-xs font-bold cursor-pointer hover:bg-slate-800">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    رفع صور
+                    <input type="file" multiple accept="image/*" className="hidden" onChange={(e) => handleFilesSelected(e.target.files, 'image')} />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer hover:bg-slate-100">
+                    <Video className="w-3.5 h-3.5" />
+                    رفع فيديو
+                    <input type="file" multiple accept="video/*" className="hidden" onChange={(e) => handleFilesSelected(e.target.files, 'video')} />
+                  </label>
                 </div>
+              )}
+            </div>
+
+            {(mediaList.length > 0 || pendingFiles.length > 0) ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                {mediaList.map((m) => (
+                  <div key={m.id} className="relative group rounded-xl overflow-hidden border border-slate-200 bg-white aspect-square">
+                    {m.media_type === 'video' ? (
+                      <video src={m.file_path} controls className="w-full h-full object-cover" />
+                    ) : (
+                      <img src={m.file_path} alt="" className="w-full h-full object-cover" />
+                    )}
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMedia(m.id)}
+                        className="absolute top-1.5 left-1.5 p-1 rounded-full bg-red-600 text-white opacity-90 hover:opacity-100"
+                        title="حذف"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {pendingFiles.map((pf, idx) => (
+                  <div key={idx} className="relative rounded-xl overflow-hidden border border-amber-300 bg-white aspect-square">
+                    {pf.media_type === 'video' ? (
+                      <video src={pf.preview} className="w-full h-full object-cover" />
+                    ) : (
+                      <img src={pf.preview} alt="" className="w-full h-full object-cover" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="absolute top-1.5 left-1.5 p-1 rounded-full bg-red-600 text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">لا توجد صور أو فيديوهات مرفقة حالياً (يمكن الحفظ بدون صور).</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Group 3: خصائص موقع العقار (hidden for apartment, shop, office) */}
+      {showGroup3 && (
+        <div className={CARD_CLS}>
+          <div className={CARD_HDR_CLS}>
+            <span className="font-extrabold text-sm">المجموعة 3: خصائص موقع العقار</span>
+          </div>
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div>
+              <label className={LABEL_CLS}>المساحة (م²)</label>
+              <input
+                type="number"
+                disabled={!isEditMode}
+                value={areaSqm}
+                onChange={(e) => { setAreaSqm(e.target.value); markDirty(); }}
+                placeholder="مثال: 400"
+                className={INPUT_CLS}
+              />
+            </div>
+            <div>
+              <label className={LABEL_CLS}>عرض الواجهة (م)</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={frontage}
+                onChange={(e) => { setFrontage(e.target.value); markDirty(); }}
+                placeholder="مثال: 20"
+                className={INPUT_CLS}
+              />
+            </div>
+            <div>
+              <label className={LABEL_CLS}>عمق الأرض (م)</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={landDepth}
+                onChange={(e) => { setLandDepth(e.target.value); markDirty(); }}
+                placeholder="مثال: 20"
+                className={INPUT_CLS}
+              />
+            </div>
+            <div>
+              <label className={LABEL_CLS}>طبيعة الموقع</label>
+              <select
+                disabled={!isEditMode}
+                value={siteNature}
+                onChange={(e) => { setSiteNature(e.target.value); markDirty(); }}
+                className={INPUT_CLS}
+              >
+                <option value="">اختر طبيعة الموقع...</option>
+                {siteNatures.map((sn) => (
+                  <option key={sn} value={sn}>{sn}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={LABEL_CLS}>ملاحظات الموقع</label>
+              <input
+                type="text"
+                disabled={!isEditMode}
+                value={siteNatureDetails}
+                onChange={(e) => { setSiteNatureDetails(e.target.value); markDirty(); }}
+                placeholder="ارتداد، ساحة، شارع رئيسي..."
+                className={INPUT_CLS}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Group 4: مواصفات العقار (Dynamic per type) */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_CLS}>
+          <span className="font-extrabold text-sm">المجموعة 4: مواصفات العقار ({currentTypeObj?.label})</span>
+        </div>
+        <div className="p-5 space-y-5">
+          {propertyType === 'land' && (
+            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              أرض فضاء: تم الاكتفاء بخصائص الموقع أعلاه. يمكنك إضافة أي تفاصيل إضافية في الملاحظات أدناه.
+            </p>
+          )}
+
+          {propertyType === 'villa' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div>
+                <label className={LABEL_CLS}>عدد الأدوار</label>
+                <select disabled={!isEditMode} value={floors} onChange={(e) => { setFloors(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {VILLA_FLOORS.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+                {floors === 'أخرى' && (
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={customFloors}
+                    onChange={(e) => { setCustomFloors(e.target.value); markDirty(); }}
+                    placeholder="حدد عدد الأدوار"
+                    className={`${INPUT_CLS} mt-2`}
+                  />
+                )}
+              </div>
+              <div>
+                <label className={LABEL_CLS}>وجود سرداب</label>
+                <select disabled={!isEditMode} value={hasBasement} onChange={(e) => { setHasBasement(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                  <option value="لا">لا</option>
+                  <option value="نعم">نعم</option>
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>مصعد</label>
+                <select disabled={!isEditMode} value={hasElevator} onChange={(e) => { setHasElevator(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                  <option value="لا">لا</option>
+                  <option value="نعم">نعم</option>
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عمر البناء (سنوات)</label>
+                <input type="number" disabled={!isEditMode} value={buildingAge} onChange={(e) => { setBuildingAge(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>مسطح البناء (م²)</label>
+                <input type="number" disabled={!isEditMode} value={buildingAreaSqm} onChange={(e) => { setBuildingAreaSqm(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد مواقف السيارات</label>
+                <input type="number" disabled={!isEditMode} value={parking} onChange={(e) => { setParking(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>حالة العقار</label>
+                <select disabled={!isEditMode} value={buildingCondition} onChange={(e) => { setBuildingCondition(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {BUILDING_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>نظام السكن</label>
+                <select disabled={!isEditMode} value={housingSystem} onChange={(e) => { setHousingSystem(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {HOUSING_SYSTEMS.map((h) => <option key={h} value={h}>{h}</option>)}
+                </select>
               </div>
             </div>
           )}
 
           {isIncomeBuilding && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1">
-                  <Calculator className="w-4 h-4 text-emerald-700" />
-                  الوحدات وحساب الدخل والعائد تلقائياً
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {(UNIT_CATEGORY_OPTIONS[propertyType] || []).map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => addIncomeUnit(opt.value)}
-                      className="bg-emerald-700 text-white text-[10px] font-bold px-2 py-1 rounded-lg cursor-pointer"
-                    >
-                      + {opt.label}
-                    </button>
-                  ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {propertyType === 'commercial_complex' && (
+                <div>
+                  <label className={LABEL_CLS}>نوع المجمع</label>
+                  <select disabled={!isEditMode} value={complexType} onChange={(e) => { setComplexType(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                    {COMPLEX_TYPES.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
+                  </select>
                 </div>
+              )}
+              <div>
+                <label className={LABEL_CLS}>عدد الأدوار (بدون السرداب)</label>
+                <select disabled={!isEditMode} value={floors} onChange={(e) => { setFloors(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {Array.from({ length: 50 }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{n}</option>)}
+                  <option value="أخرى">أخرى</option>
+                </select>
+                {floors === 'أخرى' && (
+                  <input type="text" disabled={!isEditMode} value={customFloors} onChange={(e) => { setCustomFloors(e.target.value); markDirty(); }} placeholder="حدد الأدوار" className={`${INPUT_CLS} mt-2`} />
+                )}
               </div>
-              {incomeUnits.map((u, idx) => (
-                <div key={idx} className="grid grid-cols-4 gap-2 items-center bg-white p-2 rounded-lg border border-emerald-100 text-xs">
-                  <input value={u.model_name} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, model_name: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="النموذج" />
-                  <input type="number" value={u.unit_count} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, unit_count: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="العدد" />
-                  <input type="number" value={u.monthly_rent} onChange={(e) => setIncomeUnits(incomeUnits.map((x, i) => i === idx ? { ...x, monthly_rent: e.target.value } : x))} className="px-2 py-1 border rounded" placeholder="الإيجار" />
-                  <button type="button" onClick={() => setIncomeUnits(incomeUnits.filter((_, i) => i !== idx))} className="text-red-500 justify-self-end cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              <div>
+                <label className={LABEL_CLS}>وجود سرداب</label>
+                <select disabled={!isEditMode} value={hasBasement} onChange={(e) => { setHasBasement(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                  <option value="لا">لا</option>
+                  <option value="نعم">نعم</option>
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عمر المبنى (سنوات)</label>
+                <input type="number" disabled={!isEditMode} value={buildingAge} onChange={(e) => { setBuildingAge(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>حالة العقار</label>
+                <select disabled={!isEditMode} value={buildingCondition} onChange={(e) => { setBuildingCondition(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {BUILDING_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد المصاعد</label>
+                <input type="number" disabled={!isEditMode} value={elevatorsCount} onChange={(e) => { setElevatorsCount(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              {propertyType === 'commercial_complex' && (
+                <div>
+                  <label className={LABEL_CLS}>مواقف خاصة</label>
+                  <select disabled={!isEditMode} value={hasPrivateParking} onChange={(e) => { setHasPrivateParking(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                    <option value="لا">لا</option>
+                    <option value="نعم">نعم</option>
+                  </select>
                 </div>
-              ))}
-              <div className="grid grid-cols-3 gap-2 bg-emerald-800 text-white p-2 rounded-lg text-center text-[11px]">
-                <div>الشهري: <b>{incomeMetrics.monthly.toLocaleString('en-US')} د.ك</b></div>
-                <div>السنوي: <b>{incomeMetrics.annual.toLocaleString('en-US')} د.ك</b></div>
-                <div>العائد: <b>{incomeMetrics.roi}%</b></div>
+              )}
+              <div>
+                <label className={LABEL_CLS}>عدد مواقف السيارات</label>
+                <input type="number" disabled={!isEditMode} value={parking} onChange={(e) => { setParking(e.target.value); markDirty(); }} className={INPUT_CLS} />
               </div>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Bottom 3 Cards: وصف العقار + الصور والمخطط + مصدر العرض وبيانات الإدخال */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* 10. وصف العقار */}
-        <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">وصف العقار</div>
-          <div className="p-3 space-y-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-emerald-900 mb-1">وصف عام منقّح للنشر (واتساب و A4)</label>
-              <textarea
-                rows={2}
-                value={publicDescription}
-                onChange={(e) => setPublicDescription(e.target.value)}
-                placeholder="وصف تسويقي للنشر بدون أي بيانات سرية أو رقم قسيمة..."
-                className="w-full px-3 py-1.5 rounded-xl border border-emerald-200 text-xs bg-emerald-50/30 outline-none"
-              />
+          {propertyType === 'ownership_apartment' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div>
+                <label className={LABEL_CLS}>الدور</label>
+                <input type="text" disabled={!isEditMode} value={floorNumber} onChange={(e) => { setFloorNumber(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الشقة</label>
+                <input type="text" disabled={!isEditMode} value={unitNumber} onChange={(e) => { setUnitNumber(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>المساحة (م²)</label>
+                <input type="number" disabled={!isEditMode} value={areaSqm} onChange={(e) => { setAreaSqm(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد الغرف</label>
+                <input type="number" disabled={!isEditMode} value={bedrooms} onChange={(e) => { setBedrooms(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد الصالات</label>
+                <input type="number" disabled={!isEditMode} value={halls} onChange={(e) => { setHalls(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد الحمامات</label>
+                <input type="number" disabled={!isEditMode} value={bathrooms} onChange={(e) => { setBathrooms(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>عدد المواقف</label>
+                <input type="number" disabled={!isEditMode} value={parking} onChange={(e) => { setParking(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>حالة الشقة</label>
+                <select disabled={!isEditMode} value={buildingCondition} onChange={(e) => { setBuildingCondition(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                  <option value="">اختر...</option>
+                  {APARTMENT_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">وصف شامل للعقار وتفاصيله ومميزاته</label>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="اكتب وصفاً شاملاً للعقار وتفاصيله ومميزاته..."
-                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50 outline-none"
-              />
-            </div>
-          </div>
-        </div>
+          )}
 
-        {/* 11. إرفاق صور العقار وصورة المخطط (الكروكي) */}
-        <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">صور العقار والمخطط (الكروكي)</div>
-          <div className="p-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="border-2 border-dashed border-emerald-300 rounded-xl p-2.5 text-center cursor-pointer hover:bg-emerald-50">
-                <Upload className="w-5 h-5 text-emerald-700 mx-auto mb-1" />
-                <span className="text-[11px] font-bold text-emerald-900 block">صور العقار</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,video/*"
-                  onChange={(e) => setPendingFiles([...pendingFiles, ...Array.from(e.target.files || [])])}
-                  className="hidden"
-                />
-              </label>
-              <label className="border-2 border-dashed border-amber-400 rounded-xl p-2.5 text-center cursor-pointer hover:bg-amber-50">
-                <Upload className="w-5 h-5 text-amber-700 mx-auto mb-1" />
-                <span className="text-[11px] font-bold text-amber-900 block">صورة المخطط (الكروكي)</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  onChange={(e) => setPendingFloorplans([...pendingFloorplans, ...Array.from(e.target.files || [])])}
-                  className="hidden"
-                />
-              </label>
+          {propertyType === 'shop' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className={LABEL_CLS}>المساحة (م²)</label>
+                <input type="number" disabled={!isEditMode} value={areaSqm} onChange={(e) => { setAreaSqm(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم المحل</label>
+                <input type="text" disabled={!isEditMode} value={unitNumber} onChange={(e) => { setUnitNumber(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>النشاط</label>
+                <input type="text" disabled={!isEditMode} value={activityType} onChange={(e) => { setActivityType(e.target.value); markDirty(); }} placeholder="نشاط المحل" className={INPUT_CLS} />
+              </div>
             </div>
-            {(pendingFiles.length > 0 || pendingFloorplans.length > 0) && (
-              <div className="text-[11px] text-emerald-800 font-bold text-center">
-                جاهز للرفع: {pendingFiles.length} صور عقار • {pendingFloorplans.length} مخطط
-              </div>
-            )}
-            {media.length > 0 && (
-              <div className="grid grid-cols-3 gap-1.5">
-                {media.map((m) => (
-                  <div key={m.id} className="relative">
-                    <img src={m.file_path} alt="" className="h-14 w-full object-cover rounded-lg border" />
-                    {m.media_category === 'floorplan' && (
-                      <span className="absolute bottom-0.5 right-0.5 bg-amber-600 text-white text-[9px] px-1 rounded">مخطط</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+          )}
 
-        {/* 9 & 12. مصدر العرض وبيانات الإدخال */}
-        <div className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="bg-emerald-900 text-white px-4 py-2 text-xs font-extrabold">مصدر العرض وبيانات الإدخال</div>
-          <div className="p-3 space-y-2.5 text-xs">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSourceType('direct_owner')}
-                className={`flex-1 py-2 rounded-lg border font-bold cursor-pointer ${
-                  sourceType === 'direct_owner' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                مباشر
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceType('cooperating_office')}
-                className={`flex-1 py-2 rounded-lg border font-bold cursor-pointer ${
-                  sourceType === 'cooperating_office' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                غير مباشر
-              </button>
+          {propertyType === 'office' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className={LABEL_CLS}>المساحة (م²)</label>
+                <input type="number" disabled={!isEditMode} value={areaSqm} onChange={(e) => { setAreaSqm(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الدور</label>
+                <input type="text" disabled={!isEditMode} value={floorNumber} onChange={(e) => { setFloorNumber(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم المكتب</label>
+                <input type="text" disabled={!isEditMode} value={unitNumber} onChange={(e) => { setUnitNumber(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
             </div>
+          )}
 
-            {ownerDetailsHidden ? (
-              <div className="bg-amber-50 border border-amber-200 p-2 rounded-lg text-[11px] font-bold text-amber-900 flex items-center gap-1">
-                <ShieldAlert className="w-4 h-4" />
-                بيانات المالك محجوبة للمدير فقط
-              </div>
-            ) : sourceType === 'direct_owner' ? (
-              <div className="space-y-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    اسم المالك / صاحب العقار <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    required
-                    placeholder="الاسم الثنائي للمالك (مثال: محمد العتيبي)"
-                    value={ownerNameOverride}
-                    onChange={(e) => { markTouched('owner_name'); setOwnerNameOverride(e.target.value); }}
-                    onBlur={() => markTouched('owner_name')}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border ${
-                      getFieldError('owner_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                    }`}
-                  />
-                  {getFieldError('owner_name') && (
-                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('owner_name')}</p>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    رقم هاتف المالك <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    required
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]{8}"
-                    dir="ltr"
-                    maxLength={8}
-                    placeholder="8 أرقام فقط (مثال: 99887766)"
-                    value={ownerPhoneOverride}
-                    onChange={(e) => { markTouched('owner_phone'); setOwnerPhoneOverride(sanitizePhoneInput(e.target.value)); }}
-                    onBlur={() => markTouched('owner_phone')}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-right ${
-                      getFieldError('owner_phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                    }`}
-                  />
-                  {getFieldError('owner_phone') && (
-                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('owner_phone')}</p>
-                  )}
-                  {phoneRecognizedName && sourceType === 'direct_owner' && (
-                    <p className="text-[11px] font-bold text-emerald-700 mt-1">{phoneRecognizedName}</p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    اسم المكتب المتعاون / الوسيط <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    minLength={2}
-                    placeholder="اسم المكتب المتعاون / الوسيط (يُحفظ تلقائياً)"
-                    value={coopBrokerName}
-                    onChange={(e) => { markTouched('coop_broker_name'); setCoopBrokerName(e.target.value); }}
-                    onBlur={() => markTouched('coop_broker_name')}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border ${
-                      getFieldError('coop_broker_name') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                    }`}
-                  />
-                  {getFieldError('coop_broker_name') && (
-                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('coop_broker_name')}</p>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    رقم هاتف المكتب / الوسيط <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]{8}"
-                    dir="ltr"
-                    maxLength={8}
-                    placeholder="8 أرقام فقط (مثال: 99887766)"
-                    value={coopBrokerPhone}
-                    onChange={(e) => { markTouched('coop_broker_phone'); setCoopBrokerPhone(sanitizePhoneInput(e.target.value)); }}
-                    onBlur={() => markTouched('coop_broker_phone')}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-right ${
-                      getFieldError('coop_broker_phone') ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                    }`}
-                  />
-                  {getFieldError('coop_broker_phone') && (
-                    <p className="text-[11px] font-bold text-rose-600 mt-1">{getFieldError('coop_broker_phone')}</p>
-                  )}
-                  {phoneRecognizedName && sourceType === 'cooperating_office' && (
-                    <p className="text-[11px] font-bold text-emerald-700 mt-1">{phoneRecognizedName}</p>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">صفة الوسيط / القرب من المالك</label>
+          {/* Custom Type Dynamic Fields */}
+          {currentTypeObj && !currentTypeObj.is_system && currentTypeObj.custom_fields_config?.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {currentTypeObj.custom_fields_config.map((cf: any) => (
+                <div key={cf.key}>
+                  <label className={LABEL_CLS}>{cf.label}{cf.required ? ' *' : ''}</label>
+                  {cf.type === 'select' ? (
                     <select
-                      value={brokerTier}
-                      onChange={(e) => setBrokerTier(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white font-bold"
+                      disabled={!isEditMode}
+                      value={customFieldValues[cf.key] || ''}
+                      onChange={(e) => { setCustomFieldValues((prev) => ({ ...prev, [cf.key]: e.target.value })); markDirty(); }}
+                      className={INPUT_CLS}
                     >
-                      <option value="مباشر مع المالك">مباشر مع المالك</option>
-                      <option value="طرف أول">طرف أول</option>
-                      <option value="طرف ثاني">طرف ثاني</option>
-                      <option value="طرف ثالث">طرف ثالث</option>
+                      <option value="">اختر...</option>
+                      {(cf.options || []).map((o: string) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  ) : cf.type === 'boolean' ? (
+                    <select
+                      disabled={!isEditMode}
+                      value={customFieldValues[cf.key] || 'لا'}
+                      onChange={(e) => { setCustomFieldValues((prev) => ({ ...prev, [cf.key]: e.target.value })); markDirty(); }}
+                      className={INPUT_CLS}
+                    >
+                      <option value="لا">لا</option>
+                      <option value="نعم">نعم</option>
+                    </select>
+                  ) : (
+                    <input
+                      type={cf.type === 'number' ? 'number' : 'text'}
+                      disabled={!isEditMode}
+                      value={customFieldValues[cf.key] || ''}
+                      onChange={(e) => { setCustomFieldValues((prev) => ({ ...prev, [cf.key]: e.target.value })); markDirty(); }}
+                      className={INPUT_CLS}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Revenue Section */}
+          {showRevenueSection && (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                  <Calculator className="w-4 h-4 text-amber-600" />
+                  <span>بيانات الإيرادات والعائد</span>
+                </div>
+                {isIncomeBuilding && (
+                  <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 text-xs">
+                    <button
+                      type="button"
+                      disabled={!isEditMode}
+                      onClick={() => { setRevenueMode('total'); markDirty(); }}
+                      className={`px-3 py-1 rounded-lg font-bold ${revenueMode === 'total' ? 'bg-slate-900 text-amber-400' : 'text-slate-600'}`}
+                    >
+                      إدخال إجمالي
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isEditMode}
+                      onClick={() => { setRevenueMode('detailed'); markDirty(); }}
+                      className={`px-3 py-1 rounded-lg font-bold ${revenueMode === 'detailed' ? 'bg-slate-900 text-amber-400' : 'text-slate-600'}`}
+                    >
+                      إدخال تفصيلي
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {isSingleUnitIncome ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className={LABEL_CLS}>حالة التأجير</label>
+                    <select disabled={!isEditMode} value={rentalStatus} onChange={(e) => { setRentalStatus(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                      <option value="مؤجر">{propertyType === 'ownership_apartment' ? 'مؤجرة' : 'مؤجر'}</option>
+                      <option value="شاغر">{propertyType === 'ownership_apartment' ? 'شاغرة' : 'شاغر'}</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">تقييم المصداقية والتعامل</label>
-                    <select
-                      value={brokerRating}
-                      onChange={(e) => setBrokerRating(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white font-bold"
-                    >
-                      <option value="جاد وموثوق">جاد وموثوق</option>
-                      <option value="متعاون">متعاون</option>
-                      <option value="بطيء الاستجابة">بطيء الاستجابة</option>
-                      <option value="غير متجاوب">غير متجاوب</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                  <label className="block text-[10px] font-bold text-slate-700">
-                    اتفاق تقسيم العمولة مع الطرف الخارجي <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: '50% لنا / 50% للوسيط', our: '50', broker: '50' },
-                      { label: '60% لنا / 40% للوسيط', our: '60', broker: '40' },
-                      { label: 'نسبة مخصصة', our: ourSplitPct, broker: brokerSplitPct },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setCommissionSplitPreset(preset.label);
-                          if (preset.label !== 'نسبة مخصصة') {
-                            setOurSplitPct(preset.our);
-                            setBrokerSplitPct(preset.broker);
-                          }
-                        }}
-                        className={`flex-1 py-1.5 px-2 rounded-lg border text-[10px] font-bold cursor-pointer ${
-                          commissionSplitPreset === preset.label
-                            ? 'bg-emerald-700 text-white border-emerald-700'
-                            : 'bg-slate-50 border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                  {commissionSplitPreset === 'نسبة مخصصة' && (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <input
-                        type="number"
-                        min={1}
-                        max={99}
-                        placeholder="نسبتنا %"
-                        value={ourSplitPct}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setOurSplitPct(v);
-                          if (Number(v) >= 0 && Number(v) <= 100) setBrokerSplitPct(String(100 - Number(v)));
-                        }}
-                        className="px-2 py-1 rounded-lg border border-slate-200 text-[11px]"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={99}
-                        placeholder="نسبة الوسيط %"
-                        value={brokerSplitPct}
-                        onChange={(e) => setBrokerSplitPct(e.target.value)}
-                        className="px-2 py-1 rounded-lg border border-slate-200 text-[11px]"
-                      />
+                  {rentalStatus === 'مؤجر' ? (
+                    <div>
+                      <label className={LABEL_CLS}>الإيجار الشهري الفعلي (د.ك)</label>
+                      <input type="text" disabled={!isEditMode} value={manualMonthlyIncome} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className={LABEL_CLS}>الإيجار الشهري المتوقع (د.ك)</label>
+                      <input type="text" disabled={!isEditMode} value={manualExpectedMonthlyIncome} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
                     </div>
                   )}
-                  {validationResult.fieldErrors.commission_split && (
-                    <p className="text-[11px] font-bold text-rose-600">{validationResult.fieldErrors.commission_split}</p>
+                </div>
+              ) : revenueMode === 'total' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className={LABEL_CLS}>إجمالي الإيجار الشهري الفعلي (د.ك)</label>
+                    <input type="text" disabled={!isEditMode} value={manualMonthlyIncome} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>إجمالي الإيجار الشهري المتوقع (د.ك)</label>
+                    <input type="text" disabled={!isEditMode} value={manualExpectedMonthlyIncome} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {isEditMode && (
+                    <div className="flex flex-wrap gap-2">
+                      {propertyType === 'investment_building' && (
+                        <button type="button" onClick={() => addIncomeRow('apartment_model')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-amber-400 text-xs font-bold">
+                          <Plus className="w-3.5 h-3.5" /> إضافة شقة / مجموعة شقق
+                        </button>
+                      )}
+                      <button type="button" onClick={() => addIncomeRow('shop')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">
+                        <Plus className="w-3.5 h-3.5" /> إضافة محل
+                      </button>
+                      <button type="button" onClick={() => addIncomeRow('office')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">
+                        <Plus className="w-3.5 h-3.5" /> إضافة مكتب
+                      </button>
+                      <button type="button" onClick={() => addIncomeRow('basement')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">
+                        <Plus className="w-3.5 h-3.5" /> إضافة سرداب
+                      </button>
+                    </div>
                   )}
-                  <input
-                    placeholder="ملاحظات الاتفاق (مثال: السعي من المشتري فقط أو تقسيم سعي الطرفين)"
-                    value={officeCommissionAgreement}
-                    onChange={(e) => setOfficeCommissionAgreement(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]"
-                  />
+
+                  {incomeUnits.map((u, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 bg-white p-3 rounded-xl border border-slate-200 items-end">
+                      <div className="sm:col-span-2">
+                        <label className={LABEL_CLS}>
+                          {u.unit_category === 'apartment_model' ? 'نوع الشقة / الوصف' : u.unit_category === 'shop' ? 'رقم المحل' : u.unit_category === 'office' ? 'رقم المكتب' : 'السرداب'}
+                        </label>
+                        <input type="text" disabled={!isEditMode} value={u.model_name} onChange={(e) => updateIncomeRow(idx, { model_name: e.target.value })} className={INPUT_CLS} />
+                      </div>
+                      {u.unit_category === 'apartment_model' && (
+                        <div>
+                          <label className={LABEL_CLS}>العدد</label>
+                          <input type="number" min={1} disabled={!isEditMode} value={u.unit_count} onChange={(e) => updateIncomeRow(idx, { unit_count: Number(e.target.value) || 1 })} className={INPUT_CLS} />
+                        </div>
+                      )}
+                      <div>
+                        <label className={LABEL_CLS}>الحالة</label>
+                        <select disabled={!isEditMode} value={u.rental_status} onChange={(e) => updateIncomeRow(idx, { rental_status: e.target.value as any })} className={INPUT_CLS}>
+                          <option value="مؤجر">مؤجر</option>
+                          <option value="شاغر">شاغر</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={LABEL_CLS}>{u.rental_status === 'مؤجر' ? 'الإيجار الشهري' : 'المتوقع شهرياً'}</label>
+                        <input
+                          type="text"
+                          disabled={!isEditMode}
+                          value={u.rental_status === 'مؤجر' ? u.monthly_rent : u.expected_rent}
+                          onChange={(e) => updateIncomeRow(idx, u.rental_status === 'مؤجر' ? { monthly_rent: sanitizeWholeAmountInput(e.target.value) } : { expected_rent: sanitizeWholeAmountInput(e.target.value) })}
+                          className={INPUT_CLS}
+                          dir="ltr"
+                        />
+                      </div>
+                      {isEditMode && (
+                        <button type="button" onClick={() => removeIncomeRow(idx)} className="p-2 text-red-500 hover:bg-red-50 rounded-xl justify-self-start">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Auto-Calculated Summary Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                <div className="bg-white border border-slate-200 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 font-bold">الدخل الشهري الفعلي</div>
+                  <div className="text-base font-extrabold text-slate-900">{liveIncome.actualMonthly.toLocaleString('en-US')} د.ك</div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 font-bold">الدخل السنوي الفعلي</div>
+                  <div className="text-base font-extrabold text-emerald-700">{liveIncome.actualAnnual.toLocaleString('en-US')} د.ك</div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 font-bold">الدخل السنوي المتوقع</div>
+                  <div className="text-base font-extrabold text-amber-700">{liveIncome.expectedAnnual.toLocaleString('en-US')} د.ك</div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 font-bold">نسبة العائد السنوي</div>
+                  <div className="text-base font-extrabold text-slate-900">
+                    {liveIncome.actualRoi !== null ? `${liveIncome.actualRoi}%` : '—'}
+                    {liveIncome.expectedRoi !== null && liveIncome.expectedRoi !== liveIncome.actualRoi && (
+                      <span className="text-[11px] text-amber-700 mr-1">(متوقع {liveIncome.expectedRoi}%)</span>
+                    )}
+                  </div>
                 </div>
               </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
-              <span className="font-semibold">الموظف: {createdByName}</span>
-              <span dir="ltr" className="font-semibold">{createdAt ? createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)}</span>
             </div>
+          )}
 
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer pt-1">
-              <input type="checkbox" checked={hideOwnerFromStaff} onChange={(e) => setHideOwnerFromStaff(e.target.checked)} className="rounded text-emerald-700" />
-              <span>إخفاء بيانات المالك عن الموظفين</span>
-            </label>
+          <div>
+            <label className={LABEL_CLS}>ملاحظات إضافية / الوصف العام للعقار (اختياري)</label>
+            <textarea
+              disabled={!isEditMode}
+              value={publicDescription}
+              onChange={(e) => { setPublicDescription(e.target.value); markDirty(); }}
+              rows={2}
+              placeholder="أي مواصفات عامة إضافية قابلة للعرض..."
+              className={INPUT_CLS}
+            />
           </div>
         </div>
       </div>
 
-      {!isPropertyFormValid && (
-        <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+      {/* Group 5: بيانات العرض والبيع */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_CLS}>
+          <span className="font-extrabold text-sm">المجموعة 5: بيانات العرض والبيع والسوم</span>
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className={LABEL_CLS}>طريقة البيع</label>
+              <select
+                disabled={!isEditMode}
+                value={saleMethod}
+                onChange={(e) => { setSaleMethod(e.target.value as any); markDirty(); }}
+                className={INPUT_CLS}
+              >
+                {SALE_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {['limit', 'final'].includes(saleMethod) && (
+              <div>
+                <label className={LABEL_CLS}>السعر المطلوب ({saleMethod === 'limit' ? 'حد' : 'نهائي'}) د.ك (اختياري)</label>
+                <input
+                  type="text"
+                  disabled={!isEditMode}
+                  value={askingPrice}
+                  onChange={(e) => { setAskingPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }}
+                  placeholder="مثال: 350000"
+                  className={`${INPUT_CLS} font-mono`}
+                  dir="ltr"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className={LABEL_CLS}>حالة العقار</label>
+              <select
+                disabled={!isEditMode}
+                value={followupStatus}
+                onChange={(e) => { setFollowupStatus(e.target.value); markDirty(); }}
+                className={INPUT_CLS}
+              >
+                {FOLLOW_UP_STATUSES.map((s) => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {followupStatus === 'sold' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
+              <div>
+                <label className={LABEL_CLS}>سعر البيع الفعلي (د.ك)</label>
+                <input type="text" disabled={!isEditMode} value={soldPrice} onChange={(e) => { setSoldPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>تاريخ البيع</label>
+                <input type="date" disabled={!isEditMode} value={soldDate} onChange={(e) => { setSoldDate(e.target.value); markDirty(); }} className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>جهة البيع</label>
+                <input type="text" disabled={!isEditMode} value={soldSource} onChange={(e) => { setSoldSource(e.target.value); markDirty(); }} placeholder="مباشر / مكتب متعاون..." className={INPUT_CLS} />
+              </div>
+            </div>
+          )}
+
+          {/* Independent Somo section */}
+          <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+              <div>
+                <label className={LABEL_CLS}>تسجيل السوم — هل توجد سومة حالية؟</label>
+                <select disabled={!isEditMode} value={hasOffer} onChange={(e) => { setHasOffer(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                  <option value="لا">لا</option>
+                  <option value="نعم">نعم</option>
+                </select>
+              </div>
+              {hasOffer === 'نعم' && (
+                <>
+                  <div>
+                    <label className={LABEL_CLS}>قيمة السوم (د.ك)</label>
+                    <input type="text" disabled={!isEditMode} value={currentOfferPrice} onChange={(e) => { setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={`${INPUT_CLS} font-mono`} dir="ltr" />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>تاريخ السوم</label>
+                    <input type="date" disabled={!isEditMode} value={offerDate} onChange={(e) => { setOfferDate(e.target.value); markDirty(); }} className={INPUT_CLS} />
+                  </div>
+                </>
+              )}
+            </div>
+            {offerHistory.length > 0 && (
+              <div className="text-xs text-slate-600 pt-2 border-t border-amber-200/70">
+                <div className="font-bold mb-1">سجل السومات السابقة:</div>
+                <div className="flex flex-wrap gap-2">
+                  {offerHistory.map((o: any, i: number) => (
+                    <span key={i} className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 font-bold">
+                      {Number(o.offer_amount).toLocaleString('en-US')} د.ك ({o.offer_date})
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div>
-            <div>لا يمكن حفظ العقار قبل استكمال الحقول الإلزامية (*) بشكل صحيح:</div>
-            <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px]">
-              {validationResult.errors.map((errMsg, idx) => (
-                <li key={idx}>{errMsg}</li>
-              ))}
-            </ul>
+            <label className={LABEL_CLS}>ملاحظات داخلية خاصة بالمكتب (لا تظهر في المشاركة)</label>
+            <textarea
+              disabled={!isEditMode}
+              value={notes}
+              onChange={(e) => { setNotes(e.target.value); markDirty(); }}
+              rows={2}
+              className={INPUT_CLS}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Audit log history if existing */}
+      {auditLogs.length > 0 && (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600">
+          <div className="font-bold text-slate-800 mb-2">سجل التعديلات:</div>
+          <div className="space-y-1 max-h-32 overflow-y-auto">
+            {auditLogs.map((l: any) => (
+              <div key={l.id} className="flex justify-between">
+                <span>{l.user_name}: {l.details}</span>
+                <span dir="ltr">{new Date(l.created_at).toLocaleString('en-GB')}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* Bottom 5-Button Action Bar matching Mockup */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+      {/* Bottom Control Bar */}
+      <div className="sticky bottom-3 z-20 bg-slate-900 text-white rounded-2xl p-3.5 shadow-xl border border-amber-500/40 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isEditMode && (
+            <>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave(false)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                {saving ? 'جاري الحفظ...' : 'حفظ العقار'}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-600 cursor-pointer disabled:opacity-60"
+              >
+                <FileText className="w-4 h-4" />
+                حفظ كمسودة
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => { setA4Visibility({}); setShowA4Modal(true); }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-sm border border-slate-700 cursor-pointer"
+          >
+            <Eye className="w-4 h-4" />
+            معاينة PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer"
+          >
+            <Share2 className="w-4 h-4" />
+            مشاركة العقار
+          </button>
+          {propertyId && !isEditMode && (
+            <button
+              type="button"
+              onClick={() => setIsEditMode(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm cursor-pointer"
+            >
+              <Edit3 className="w-4 h-4" />
+              تعديل البيانات
+            </button>
+          )}
+        </div>
+
         <button
           type="button"
-          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
-          onClick={() => handleSave(false, true)}
-          className="bg-lime-200 hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-950 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-lime-400 cursor-pointer"
+          onClick={handleCancelClick}
+          className="px-4 py-2.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/40 font-bold text-sm cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          حفظ وإضافة عقار آخر
-        </button>
-        <button
-          type="button"
-          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
-          onClick={() => handleSave(false, false)}
-          className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'جاري الحفظ...' : 'حفظ العقار'}
-        </button>
-        <button
-          type="button"
-          disabled={saving || !isPropertyFormValid || hasBlockingDuplicate}
-          onClick={() => handleSave(true, false)}
-          className="bg-slate-200 hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <FileText className="w-4 h-4" />
-          مسودة
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowPreview(true)}
-          className="bg-white hover:bg-emerald-50 text-emerald-900 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-emerald-300 cursor-pointer"
-        >
-          <Eye className="w-4 h-4" />
-          معاينة (A4)
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowBrochure(true)}
-          className="bg-[#D4B48E]/25 hover:bg-[#D4B48E]/45 text-slate-900 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-[#D4B48E] cursor-pointer"
-        >
-          <ImageIcon className="w-4 h-4" />
-          توليد بروشور مصوّر (PNG/JPG)
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
           إلغاء
         </button>
       </div>
 
-      {/* Add Offer Modal */}
-      {showOfferModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-5 w-full max-w-md space-y-3 shadow-xl border border-emerald-200">
-            <div className="flex justify-between items-center">
-              <h3 className="font-extrabold text-emerald-950 text-sm">إضافة سومة جديدة</h3>
-              <button onClick={() => setShowOfferModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <input type="text" inputMode="numeric" placeholder="مبلغ السومة (د.ك بدون أفلاس) *" value={newOfferAmount} onChange={(e) => setNewOfferAmount(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="text" minLength={2} placeholder="اسم صاحب السومة (حرفين على الأقل)" value={newOfferBidder} onChange={(e) => setNewOfferBidder(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="tel" inputMode="numeric" pattern="\d{8}" maxLength={8} placeholder="رقم الهاتف (8 أرقام)" value={newOfferPhone} onChange={(e) => setNewOfferPhone(sanitizePhoneInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <input type="text" placeholder="ملاحظات" value={newOfferNotes} onChange={(e) => setNewOfferNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-xs" />
-            <button onClick={handleAddOffer} className="w-full bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold cursor-pointer">
-              إضافة للسجل
-            </button>
-          </div>
-        </div>
+      {showTypeBuilder && (
+        <PropertyTypeBuilderModal
+          onClose={() => setShowTypeBuilder(false)}
+          onCreated={(created) => {
+            setPropertyTypes((prev) => [...prev, created]);
+            setPropertyType(created.value_key || created.code);
+            setShowTypeBuilder(false);
+            markDirty();
+          }}
+        />
       )}
 
-      {showPreview && (
+      {showA4Modal && (
         <A4PreviewModal
           property={previewPropertyObj}
           user={user}
           companySettings={companySettings}
-          onClose={() => setShowPreview(false)}
+          initialVisibility={a4Visibility}
+          onClose={() => setShowA4Modal(false)}
         />
       )}
 
-      {showBrochure && (
-        <BrochureGeneratorModal
+      {showShareModal && (
+        <SharePropertyModal
           property={previewPropertyObj}
-          user={user}
           companySettings={companySettings}
-          onClose={() => setShowBrochure(false)}
+          onClose={() => setShowShareModal(false)}
+          onOpenPdf={(vis) => {
+            setShowShareModal(false);
+            setA4Visibility(vis);
+            setShowA4Modal(true);
+          }}
         />
-      )}
-
-      {priceDropMatches.length > 0 && (
-        <div className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-emerald-400 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
-            <div className="bg-emerald-800 text-white px-5 py-3 flex items-center justify-between">
-              <span className="font-extrabold text-sm">فرص مطابقة جديدة بعد تخفيض السعر ({priceDropMatches.length})</span>
-              <button type="button" onClick={() => { setPriceDropMatches([]); onSaved(); }} className="text-emerald-200 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
-              <p className="text-xs text-slate-600 font-bold">
-                أصبح سعر العقار الجديد ({Number(askingPrice).toLocaleString('en-US')} د.ك) ضمن ميزانية العملاء التاليين:
-              </p>
-              {priceDropMatches.map((m) => (
-                <div key={m.request_id} className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-extrabold text-emerald-950">
-                      {m.client_name}
-                      {m.newly_unlocked && (
-                        <span className="mr-2 bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full text-[10px]">
-                          دخل ضمن الميزانية الآن
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-600">
-                      أقصى ميزانية: {Number(m.budget_max).toLocaleString('en-US')} د.ك
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      let shareLink = window.location.origin;
-                      if (propertyId) {
-                        try {
-                          const offer = await apiFetch('/api/shared-offers', {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              client_id: m.client_id,
-                              property_ids: [propertyId],
-                              title: `تخفيض سعر: ${PROPERTY_TYPE_MAP[propertyType]?.label || ''} - ${area}`,
-                            }),
-                          });
-                          shareLink = `${window.location.origin}/?offer=${offer.token}`;
-                        } catch {
-                          // fallback
-                        }
-                      }
-                      const msg = `مرحباً ${m.client_name}، تم تخفيض سعر العقار [${PROPERTY_TYPE_MAP[propertyType]?.label || ''} - ${area}] ليصبح ضمن ميزانيتك (${Number(askingPrice).toLocaleString('en-US')} د.ك)، للاطلاع على التفاصيل: ${shareLink}`;
-                      window.open(`https://wa.me/965${m.client_phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
-                    }}
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    إرسال تنبيه واتساب / رابط
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => { setPriceDropMatches([]); onSaved(); }}
-                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold cursor-pointer"
-              >
-                إغلاق والعودة للقائمة
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {inspectDupProperty && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-emerald-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
-            <div className="bg-emerald-900 text-white px-5 py-3 flex items-center justify-between">
-              <span className="font-extrabold text-sm">
-                تفاصيل العقار المسجل ({inspectDupProperty.property_code || `#${inspectDupProperty.id}`})
-              </span>
-              <button type="button" onClick={() => setInspectDupProperty(null)} className="text-emerald-200 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">نوع العقار</div>
-                  <div className="font-extrabold text-slate-900">{PROPERTY_TYPE_MAP[inspectDupProperty.property_type]?.label || inspectDupProperty.property_type}</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">الحالة الحالية</div>
-                  <div className="font-extrabold text-slate-900">{FOLLOW_UP_STATUSES.find((s) => s.value === inspectDupProperty.followup_status)?.label || inspectDupProperty.followup_status}</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">المحافظة / المنطقة</div>
-                  <div className="font-extrabold text-slate-900">{inspectDupProperty.governorate} — {inspectDupProperty.area}</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">المساحة / الموقع</div>
-                  <div className="font-extrabold text-slate-900">
-                    {inspectDupProperty.area_sqm ? `${inspectDupProperty.area_sqm} م²` : '-'} {inspectDupProperty.site_nature ? `• ${inspectDupProperty.site_nature}` : ''}
-                  </div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">السعر المطلوب</div>
-                  <div className="font-extrabold text-emerald-900">
-                    {inspectDupProperty.asking_price ? `${Number(inspectDupProperty.asking_price).toLocaleString('en-US')} د.ك` : 'على السوم'}
-                  </div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl">
-                  <div className="text-[10px] text-slate-500">الموظف المسؤول</div>
-                  <div className="font-extrabold text-slate-900">{inspectDupProperty.created_by_name || 'غير محدد'}</div>
-                </div>
-              </div>
-              {inspectDupProperty.owner_details_hidden ? (
-                <div className="bg-amber-50 border border-amber-200 text-amber-900 p-2.5 rounded-xl font-bold flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>بيانات المالك ورقم القسيمة الدقيق محجوبة وفق صلاحيات الخصوصية.</span>
-                </div>
-              ) : (
-                <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 p-2.5 rounded-xl font-bold">
-                  قطعة {inspectDupProperty.block || '-'} • قسيمة {inspectDupProperty.plot_number || '-'} • آلي {inspectDupProperty.paci_number || '-'}
-                </div>
-              )}
-              {inspectDupProperty.public_description && (
-                <div className="bg-slate-50 p-2.5 rounded-xl text-slate-700">{inspectDupProperty.public_description}</div>
-              )}
-              <button
-                type="button"
-                onClick={() => setInspectDupProperty(null)}
-                className="w-full bg-emerald-700 text-white py-2 rounded-xl font-bold cursor-pointer"
-              >
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
 };
-
-const TechInput: React.FC<{
-  label: string;
-  value: any;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}> = ({ label, value, onChange, placeholder }) => (
-  <div>
-    <label className="block text-[11px] font-bold text-slate-600 mb-1">{label}</label>
-    <input
-      type="text"
-      value={value || ''}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-    />
-  </div>
-);

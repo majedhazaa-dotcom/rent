@@ -397,6 +397,64 @@ export function initSchema() {
   addPropCol('broker_tier', "TEXT DEFAULT ''");
   addPropCol('broker_rating', "TEXT DEFAULT ''");
   addPropCol('commission_split_preset', "TEXT DEFAULT ''");
+  addPropCol('assigned_agent_id', 'INTEGER REFERENCES users(id)');
+  addPropCol('external_broker_id', 'INTEGER');
+  addPropCol('source_notes', "TEXT DEFAULT ''");
+  addPropCol('building_area_sqm', 'REAL');
+  addPropCol('housing_system', "TEXT DEFAULT ''");
+  addPropCol('complex_type', "TEXT DEFAULT ''");
+  addPropCol('has_private_parking', 'INTEGER DEFAULT 0');
+  addPropCol('revenue_mode', "TEXT DEFAULT 'total'");
+  addPropCol('expected_monthly_income', 'REAL');
+  addPropCol('expected_annual_income', 'REAL');
+  addPropCol('expected_roi_percent', 'REAL');
+  addPropCol('sold_price', 'REAL');
+  addPropCol('sold_date', "TEXT DEFAULT ''");
+  addPropCol('sold_source', "TEXT DEFAULT ''");
+  addPropCol('custom_fields_json', "TEXT DEFAULT '{}'");
+  addPropCol('floor_number', "TEXT DEFAULT ''");
+  addPropCol('unit_number', "TEXT DEFAULT ''");
+  addPropCol('activity_type', "TEXT DEFAULT ''");
+  addPropCol('rental_status', "TEXT DEFAULT ''");
+  addPropCol('sale_method', "TEXT DEFAULT ''");
+
+  // External brokers & configurable site natures
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS external_brokers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      notes TEXT DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS site_natures (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  if (db.prepare('SELECT COUNT(*) AS cnt FROM site_natures').get().cnt === 0) {
+    const insSn = db.prepare('INSERT OR IGNORE INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)');
+    ['شارع واحد', 'زاوية', 'رأس', 'بطن وظهر', 'أخرى'].forEach((name, idx) => insSn.run(name, idx + 1));
+  }
+
+  // Safe migrations for property_types (custom types builder & ordering)
+  const ptCols = db.prepare(`PRAGMA table_info(property_types)`).all().map((c) => c.name);
+  if (!ptCols.includes('value_key')) db.exec(`ALTER TABLE property_types ADD COLUMN value_key TEXT DEFAULT '';`);
+  if (!ptCols.includes('icon_name')) db.exec(`ALTER TABLE property_types ADD COLUMN icon_name TEXT DEFAULT 'Building2';`);
+  if (!ptCols.includes('sort_order')) db.exec(`ALTER TABLE property_types ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`);
+  if (!ptCols.includes('is_active')) db.exec(`ALTER TABLE property_types ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;`);
+  if (!ptCols.includes('is_system')) db.exec(`ALTER TABLE property_types ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0;`);
+  if (!ptCols.includes('show_group3')) db.exec(`ALTER TABLE property_types ADD COLUMN show_group3 INTEGER NOT NULL DEFAULT 1;`);
+  if (!ptCols.includes('show_group4')) db.exec(`ALTER TABLE property_types ADD COLUMN show_group4 INTEGER NOT NULL DEFAULT 1;`);
+  if (!ptCols.includes('enable_revenue')) db.exec(`ALTER TABLE property_types ADD COLUMN enable_revenue INTEGER NOT NULL DEFAULT 0;`);
+  if (!ptCols.includes('custom_fields_config')) db.exec(`ALTER TABLE property_types ADD COLUMN custom_fields_config TEXT DEFAULT '[]';`);
 
   // Seed default locations & property_types if empty
   if (db.prepare('SELECT COUNT(*) AS cnt FROM locations').get().cnt === 0) {
@@ -408,20 +466,33 @@ export function initSchema() {
     insLoc.run('العاصمة', 'قرطبة', 'QRT');
     insLoc.run('مبارك الكبير', 'أبو فطيرة', 'ABF');
   }
-  if (db.prepare('SELECT COUNT(*) AS cnt FROM property_types').get().cnt === 0) {
-    const insType = db.prepare('INSERT OR IGNORE INTO property_types (name, code, short_code) VALUES (?, ?, ?)');
-    insType.run('أرض', 'L', 'LND');
-    insType.run('بيت حكومي', 'H', 'GOV');
-    insType.run('قسيمة', 'V', 'RES');
-    insType.run('عمارة استثمارية', 'B', 'INV');
-    insType.run('برج تجاري', 'CB', 'CBL');
-    insType.run('مجمع تجاري', 'CC', 'CMP');
-    insType.run('شقة تمليك', 'A', 'APT');
-    insType.run('قسيمة صناعية', 'I', 'IND');
-    insType.run('عقار تجاري', 'CP', 'COM');
-    insType.run('محل تجاري', 'S', 'SHP');
+
+  const coreTypes = [
+    { name: 'أرض فضاء', code: 'L', short_code: 'LND', value_key: 'land', icon_name: 'Map', sort_order: 1, show_group3: 1, show_group4: 1, enable_revenue: 0 },
+    { name: 'قسيمة سكنية', code: 'V', short_code: 'RES', value_key: 'villa', icon_name: 'Home', sort_order: 2, show_group3: 1, show_group4: 1, enable_revenue: 0 },
+    { name: 'عمارة استثمارية', code: 'B', short_code: 'INV', value_key: 'investment_building', icon_name: 'Building2', sort_order: 3, show_group3: 1, show_group4: 1, enable_revenue: 1 },
+    { name: 'مجمع تجاري', code: 'CC', short_code: 'CMP', value_key: 'commercial_complex', icon_name: 'Building', sort_order: 4, show_group3: 1, show_group4: 1, enable_revenue: 1 },
+    { name: 'شقة تمليك', code: 'A', short_code: 'APT', value_key: 'ownership_apartment', icon_name: 'DoorOpen', sort_order: 5, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'محل تجاري', code: 'S', short_code: 'SHP', value_key: 'shop', icon_name: 'Store', sort_order: 6, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'مكتب تجاري', code: 'O', short_code: 'OFC', value_key: 'office', icon_name: 'Briefcase', sort_order: 7, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+  ];
+  for (const ct of coreTypes) {
+    const existingByCode = db.prepare('SELECT id FROM property_types WHERE code = ?').get(ct.code);
+    if (existingByCode) {
+      db.prepare(`
+        UPDATE property_types
+        SET name = ?, short_code = ?, value_key = ?, icon_name = ?, sort_order = ?, is_active = 1, is_system = 1,
+            show_group3 = ?, show_group4 = ?, enable_revenue = ?
+        WHERE id = ?
+      `).run(ct.name, ct.short_code, ct.value_key, ct.icon_name, ct.sort_order, ct.show_group3, ct.show_group4, ct.enable_revenue, existingByCode.id);
+    } else {
+      db.prepare(`
+        INSERT OR IGNORE INTO property_types (name, code, short_code, value_key, icon_name, sort_order, is_active, is_system, show_group3, show_group4, enable_revenue)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+      `).run(ct.name, ct.code, ct.short_code, ct.value_key, ct.icon_name, ct.sort_order, ct.show_group3, ct.show_group4, ct.enable_revenue);
+    }
   }
-  db.exec(`UPDATE property_types SET name = 'برج تجاري' WHERE code = 'CB' AND name = 'عمارة تجارية';`);
+  db.exec(`UPDATE property_types SET is_active = 0 WHERE code IN ('H', 'CB', 'I', 'CP') AND is_system = 0;`);
 
   // Database-level Mandatory Validation Triggers (CHECK Constraints on INSERT/UPDATE)
   db.exec(`
@@ -453,21 +524,18 @@ export function initSchema() {
       END;
     END;
 
+    DROP TRIGGER IF EXISTS trg_properties_validate_insert;
+    DROP TRIGGER IF EXISTS trg_properties_validate_update;
+
     CREATE TRIGGER IF NOT EXISTS trg_properties_validate_insert
     BEFORE INSERT ON properties
     FOR EACH ROW
     BEGIN
       SELECT CASE
-        WHEN NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
-        WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.area IS NULL OR length(trim(NEW.area)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
-        WHEN NEW.is_draft = 0 AND (NEW.block IS NULL OR length(trim(NEW.block)) = 0)
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
-        WHEN NEW.is_draft = 0 AND (NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0)
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
-        WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
-          THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
              AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
           THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
@@ -479,16 +547,10 @@ export function initSchema() {
     FOR EACH ROW
     BEGIN
       SELECT CASE
-        WHEN NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.governorate IS NULL OR length(trim(NEW.governorate)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المحافظة مطلوبة')
-        WHEN NEW.area IS NULL OR length(trim(NEW.area)) = 0
+        WHEN NEW.is_draft = 0 AND (NEW.area IS NULL OR length(trim(NEW.area)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
-        WHEN NEW.is_draft = 0 AND (NEW.block IS NULL OR length(trim(NEW.block)) = 0)
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القطعة مطلوب')
-        WHEN NEW.is_draft = 0 AND (NEW.plot_number IS NULL OR length(trim(NEW.plot_number)) = 0)
-          THEN RAISE(ABORT, 'DB_VALIDATION: رقم القسيمة مطلوب')
-        WHEN NEW.site_nature IS NULL OR length(trim(NEW.site_nature)) = 0
-          THEN RAISE(ABORT, 'DB_VALIDATION: الموقع مطلوب')
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
              AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
           THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')

@@ -455,20 +455,166 @@ router.delete('/locations/:id', requireAuth, requireAdmin, (req, res) => {
   res.json({ message: 'تم حذف المنطقة' });
 });
 
-router.get('/property-types', requireAuth, (_, res) => {
-  res.json(db.prepare('SELECT * FROM property_types WHERE is_active = 1 ORDER BY id').all());
+router.get('/property-types', requireAuth, (req, res) => {
+  const includeInactive = req.query.include_inactive === '1';
+  const rows = db.prepare(`
+    SELECT * FROM property_types
+    ${includeInactive ? '' : 'WHERE is_active = 1'}
+    ORDER BY sort_order ASC, id ASC
+  `).all();
+  res.json(rows.map((r) => ({
+    ...r,
+    custom_fields_config: (() => { try { return JSON.parse(r.custom_fields_config || '[]'); } catch { return []; } })(),
+  })));
 });
 
 router.post('/property-types', requireAuth, requireAdmin, (req, res) => {
-  const { name, code, short_code } = req.body || {};
-  if (!name || !code || !short_code) return res.status(400).json({ error: 'اسم النوع والرمز والرمز المختصر مطلوبة' });
-  const info = db.prepare('INSERT INTO property_types (name, code, short_code) VALUES (?, ?, ?)').run(name.trim(), code.trim().toUpperCase(), short_code.trim().toUpperCase());
-  res.status(201).json({ id: info.lastInsertRowid, message: 'تمت إضافة نوع العقار بنجاح' });
+  const {
+    name, code, short_code, value_key, icon_name = 'Building2',
+    sort_order = 50, show_group3 = 1, show_group4 = 1, enable_revenue = 0,
+    custom_fields_config = [],
+  } = req.body || {};
+  if (!name || !String(name).trim()) {
+    return res.status(400).json({ error: 'اسم نوع العقار مطلوب' });
+  }
+  const cleanCode = String(code || `C${Date.now().toString().slice(-4)}`).trim().toUpperCase().slice(0, 6);
+  const cleanShort = String(short_code || cleanCode).trim().toUpperCase().slice(0, 6);
+  const cleanKey = String(value_key || `custom_${cleanCode.toLowerCase()}_${Date.now().toString().slice(-4)}`).trim();
+  const existing = db.prepare('SELECT id FROM property_types WHERE code = ? OR name = ?').get(cleanCode, String(name).trim());
+  if (existing) {
+    return res.status(400).json({ error: 'اسم أو رمز نوع العقار مستخدم مسبقاً' });
+  }
+  const info = db.prepare(`
+    INSERT INTO property_types (
+      name, code, short_code, value_key, icon_name, sort_order,
+      is_active, is_system, show_group3, show_group4, enable_revenue, custom_fields_config
+    ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)
+  `).run(
+    String(name).trim(),
+    cleanCode,
+    cleanShort,
+    cleanKey,
+    String(icon_name || 'Building2'),
+    Number(sort_order) || 50,
+    show_group3 ? 1 : 0,
+    show_group4 ? 1 : 0,
+    enable_revenue ? 1 : 0,
+    JSON.stringify(Array.isArray(custom_fields_config) ? custom_fields_config : [])
+  );
+  const created = db.prepare('SELECT * FROM property_types WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({
+    ...created,
+    custom_fields_config: (() => { try { return JSON.parse(created.custom_fields_config || '[]'); } catch { return []; } })(),
+    message: 'تمت إضافة نوع العقار بنجاح',
+  });
+});
+
+router.put('/property-types/:id', requireAuth, requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM property_types WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'نوع العقار غير موجود' });
+  const {
+    name, icon_name, sort_order, is_active, show_group3, show_group4, enable_revenue, custom_fields_config,
+  } = req.body || {};
+  db.prepare(`
+    UPDATE property_types
+    SET name = COALESCE(?, name),
+        icon_name = COALESCE(?, icon_name),
+        sort_order = COALESCE(?, sort_order),
+        is_active = COALESCE(?, is_active),
+        show_group3 = COALESCE(?, show_group3),
+        show_group4 = COALESCE(?, show_group4),
+        enable_revenue = COALESCE(?, enable_revenue),
+        custom_fields_config = COALESCE(?, custom_fields_config)
+    WHERE id = ?
+  `).run(
+    name !== undefined ? String(name).trim() : null,
+    icon_name !== undefined ? String(icon_name) : null,
+    sort_order !== undefined ? Number(sort_order) : null,
+    is_active !== undefined ? (is_active ? 1 : 0) : null,
+    show_group3 !== undefined ? (show_group3 ? 1 : 0) : null,
+    show_group4 !== undefined ? (show_group4 ? 1 : 0) : null,
+    enable_revenue !== undefined ? (enable_revenue ? 1 : 0) : null,
+    custom_fields_config !== undefined ? JSON.stringify(custom_fields_config) : null,
+    id
+  );
+  res.json({ message: 'تم تحديث نوع العقار بنجاح' });
 });
 
 router.delete('/property-types/:id', requireAuth, requireAdmin, (req, res) => {
-  db.prepare('DELETE FROM property_types WHERE id = ?').run(Number(req.params.id));
-  res.json({ message: 'تم حذف نوع العقار' });
+  // Soft-disable to preserve historical property records
+  db.prepare('UPDATE property_types SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم تعطيل نوع العقار مع الحفاظ على السجلات السابقة' });
+});
+
+// Configurable Site Natures (طبيعة الموقع)
+router.get('/site-natures', requireAuth, (req, res) => {
+  const includeInactive = req.query.include_inactive === '1';
+  const rows = db.prepare(`
+    SELECT * FROM site_natures
+    ${includeInactive ? '' : 'WHERE is_active = 1'}
+    ORDER BY sort_order ASC, id ASC
+  `).all();
+  res.json(rows);
+});
+
+router.post('/site-natures', requireAuth, requireAdmin, (req, res) => {
+  const { name, sort_order = 50 } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'اسم طبيعة الموقع مطلوب' });
+  const info = db.prepare('INSERT INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)').run(String(name).trim(), Number(sort_order) || 50);
+  res.status(201).json({ id: info.lastInsertRowid, name: String(name).trim(), sort_order: Number(sort_order) || 50, is_active: 1 });
+});
+
+router.put('/site-natures/:id', requireAuth, requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const { name, sort_order, is_active } = req.body || {};
+  db.prepare(`
+    UPDATE site_natures
+    SET name = COALESCE(?, name),
+        sort_order = COALESCE(?, sort_order),
+        is_active = COALESCE(?, is_active)
+    WHERE id = ?
+  `).run(
+    name !== undefined ? String(name).trim() : null,
+    sort_order !== undefined ? Number(sort_order) : null,
+    is_active !== undefined ? (is_active ? 1 : 0) : null,
+    id
+  );
+  res.json({ message: 'تم التحديث بنجاح' });
+});
+
+router.delete('/site-natures/:id', requireAuth, requireAdmin, (req, res) => {
+  db.prepare('UPDATE site_natures SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم تعطيل طبيعة الموقع' });
+});
+
+// Marketers / Office Agents list for property source selection
+router.get('/agents-list', requireAuth, (_, res) => {
+  const rows = db.prepare('SELECT id, full_name, phone, role FROM users WHERE is_active = 1 ORDER BY full_name ASC').all();
+  res.json(rows);
+});
+
+// External Brokers (مسوق عقاري خارجي)
+router.get('/external-brokers', requireAuth, (_, res) => {
+  const rows = db.prepare('SELECT * FROM external_brokers WHERE is_active = 1 ORDER BY full_name ASC, id DESC').all();
+  res.json(rows);
+});
+
+router.post('/external-brokers', requireAuth, (req, res) => {
+  const { full_name, phone = '', notes = '' } = req.body || {};
+  if (!full_name || String(full_name).trim().length < 2) {
+    return res.status(400).json({ error: 'يرجى إدخال اسم المسوق الخارجي' });
+  }
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
+  if (cleanPhone && cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  }
+  const info = db.prepare(`
+    INSERT INTO external_brokers (full_name, phone, notes, is_active, created_by)
+    VALUES (?, ?, ?, 1, ?)
+  `).run(String(full_name).trim(), cleanPhone, String(notes || '').trim(), req.user.id);
+  const row = db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json(row);
 });
 
 export default router;

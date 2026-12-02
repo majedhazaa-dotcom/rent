@@ -93,8 +93,48 @@ function enrichProperty(row, user) {
     hide_owner_from_staff: Boolean(row.hide_owner_from_staff),
     general_specs: JSON.parse(row.general_specs || '{}'),
     technical_specs: JSON.parse(row.technical_specs || '{}'),
+    custom_fields_json: (() => { try { return JSON.parse(row.custom_fields_json || '{}'); } catch { return {}; } })(),
   };
   return maskPropertyOwner(parsed, user);
+}
+
+function computePropertyIncome(body, incomeUnits) {
+  const type = body.property_type;
+  const isBuiltinIncome = [
+    'investment_building', 'commercial_building', 'commercial_complex',
+    'ownership_apartment', 'shop', 'office',
+  ].includes(type);
+  const customType = !isBuiltinIncome
+    ? db.prepare('SELECT enable_revenue FROM property_types WHERE value_key = ? OR code = ?').get(type, type)
+    : null;
+  const shouldCalc = isBuiltinIncome || Boolean(customType?.enable_revenue);
+  if (!shouldCalc) {
+    return {
+      monthly_income: 0,
+      annual_income: 0,
+      roi_percent: 0,
+      expected_monthly_income: 0,
+      expected_annual_income: 0,
+      expected_roi_percent: 0,
+    };
+  }
+  const mode = body.revenue_mode === 'detailed' ? 'detailed' : 'total';
+  // For single-unit types (apartment, shop, office), derive monthly_income from unit rent if detailed units aren't passed
+  if (['ownership_apartment', 'shop', 'office'].includes(type) && incomeUnits.length === 0) {
+    const isRented = (body.rental_status || 'مؤجر') !== 'شاغر' && (body.rental_status || '') !== 'شاغرة';
+    const actual = isRented ? (Number(body.monthly_income) || 0) : 0;
+    const expected = isRented ? actual : (Number(body.expected_monthly_income ?? body.monthly_income) || 0);
+    return calculateIncomeMetrics([], body.asking_price, {
+      revenueMode: 'total',
+      manualMonthlyIncome: actual,
+      manualExpectedMonthlyIncome: expected,
+    });
+  }
+  return calculateIncomeMetrics(incomeUnits, body.asking_price, {
+    revenueMode: mode,
+    manualMonthlyIncome: body.monthly_income,
+    manualExpectedMonthlyIncome: body.expected_monthly_income,
+  });
 }
 
 router.get('/check-duplicate', requireAuth, (req, res) => {
@@ -159,6 +199,9 @@ router.get('/', requireAuth, (req, res) => {
     conditions.push('p.followup_status = ?');
     params.push(followup_status);
   }
+  if (req.query.available_only === '1') {
+    conditions.push(`p.followup_status NOT IN ('sold', 'rented', 'withdrawn', 'stopped', 'archived')`);
+  }
   if (stale_only === '1') {
     conditions.push(`julianday('now') - julianday(p.last_followup_at) >= ?`);
     conditions.push(`p.followup_status IN ('available', 'negotiating', 'reserved')`);
@@ -176,6 +219,10 @@ router.get('/', requireAuth, (req, res) => {
   const rows = db.prepare(`
     SELECT p.*,
       u.full_name AS created_by_name,
+      ua.full_name AS assigned_agent_name,
+      ua.phone AS assigned_agent_phone,
+      eb.full_name AS external_broker_name,
+      eb.phone AS external_broker_phone,
       c.full_name AS owner_client_name,
       c.phone AS owner_client_phone,
       co.office_name AS cooperating_office_name,
@@ -183,6 +230,8 @@ router.get('/', requireAuth, (req, res) => {
       (SELECT file_path FROM property_media pm WHERE pm.property_id = p.id AND pm.media_type = 'image' ORDER BY pm.is_cover DESC, pm.sort_order ASC LIMIT 1) AS cover_image
     FROM properties p
     LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN users ua ON ua.id = p.assigned_agent_id
+    LEFT JOIN external_brokers eb ON eb.id = p.external_broker_id
     LEFT JOIN clients c ON c.id = p.owner_client_id
     LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
     WHERE ${conditions.join(' AND ')}
@@ -312,9 +361,7 @@ router.post('/', requireAuth, (req, res) => {
   }
 
   const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
-  const incomeMetrics = ['investment_building', 'commercial_building', 'commercial_complex'].includes(body.property_type)
-    ? calculateIncomeMetrics(incomeUnits, body.asking_price)
-    : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
+  const incomeMetrics = computePropertyIncome(body, incomeUnits);
 
   let propertyId;
   let assignedCode = null;
@@ -323,7 +370,7 @@ router.post('/', requireAuth, (req, res) => {
     db.exec('BEGIN IMMEDIATE');
 
     let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
-    if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+    if (body.source_type === 'cooperating_office' && !resolvedCoopOfficeId && body.coop_broker_name && body.coop_broker_phone) {
       resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
         name: body.coop_broker_name,
         phone: body.coop_broker_phone,
@@ -353,19 +400,29 @@ router.post('/', requireAuth, (req, res) => {
         area_sqm, dimensions, frontage, setback, land_depth, land_shape,
         site_nature, site_nature_details,
         general_specs, technical_specs,
-        sale_method, asking_price, current_offer_price, monthly_income, annual_income, roi_percent,
-        source_type, owner_client_id, owner_name_override, owner_phone_override,
+        sale_method, asking_price, current_offer_price,
+        monthly_income, annual_income, roi_percent,
+        revenue_mode, expected_monthly_income, expected_annual_income, expected_roi_percent,
+        source_type, assigned_agent_id, external_broker_id, source_notes,
+        owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
         broker_tier, broker_rating, commission_split_preset,
+        building_area_sqm, housing_system, complex_type, has_private_parking,
+        floor_number, unit_number, activity_type, rental_status,
+        sold_price, sold_date, sold_source, custom_fields_json,
         notes, public_description, created_by, next_followup_date, followup_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      )
     `).run(
       assignedCode,
       isDraft ? 1 : 0,
-      body.operation_type,
-      body.property_type,
-      body.governorate,
-      body.area,
+      body.operation_type || 'sale',
+      body.property_type || 'land',
+      body.governorate || '',
+      body.area || '',
       body.block || '',
       body.street || '',
       body.avenue || '',
@@ -383,13 +440,20 @@ router.post('/', requireAuth, (req, res) => {
       body.site_nature_details || '',
       JSON.stringify(body.general_specs || {}),
       JSON.stringify(body.technical_specs || {}),
-      body.sale_method || 'fixed_price',
+      body.sale_method || 'limit',
       body.asking_price ? Number(body.asking_price) : null,
       body.current_offer_price ? Number(body.current_offer_price) : null,
       incomeMetrics.monthly_income,
       incomeMetrics.annual_income,
       incomeMetrics.roi_percent,
-      body.source_type || 'direct_owner',
+      body.revenue_mode || 'total',
+      incomeMetrics.expected_monthly_income,
+      incomeMetrics.expected_annual_income,
+      incomeMetrics.expected_roi_percent,
+      body.source_type || 'direct_office',
+      body.assigned_agent_id ? Number(body.assigned_agent_id) : req.user.id,
+      body.external_broker_id ? Number(body.external_broker_id) : null,
+      body.source_notes || '',
       body.owner_client_id ? Number(body.owner_client_id) : null,
       body.owner_name_override || '',
       body.owner_phone_override || '',
@@ -399,6 +463,18 @@ router.post('/', requireAuth, (req, res) => {
       body.broker_tier || '',
       body.broker_rating || '',
       body.commission_split_preset || '',
+      body.building_area_sqm ? Number(body.building_area_sqm) : null,
+      body.housing_system || '',
+      body.complex_type || '',
+      body.has_private_parking ? 1 : 0,
+      body.floor_number || '',
+      body.unit_number || '',
+      body.activity_type || '',
+      body.rental_status || '',
+      body.sold_price ? Number(body.sold_price) : null,
+      body.sold_date || '',
+      body.sold_source || '',
+      JSON.stringify(body.custom_fields_json || {}),
       body.notes || '',
       body.public_description || '',
       req.user.id,
@@ -424,7 +500,11 @@ router.post('/', requireAuth, (req, res) => {
           u.area_sqm ? Number(u.area_sqm) : null,
           u.rooms_count ? Number(u.rooms_count) : null,
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
-          u.notes || ''
+          JSON.stringify({
+            rental_status: u.rental_status || 'مؤجر',
+            expected_rent: u.expected_rent ?? null,
+            note: u.notes || '',
+          })
         );
       }
     }
@@ -433,10 +513,11 @@ router.post('/', requireAuth, (req, res) => {
     if (body.current_offer_price && Number(body.current_offer_price) > 0) {
       db.prepare(`
         INSERT INTO property_offers (property_id, offer_amount, offer_date, bidder_name, notes, recorded_by)
-        VALUES (?, ?, date('now'), ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
       `).run(
         propertyId,
         Number(body.current_offer_price),
+        body.offer_date || new Date().toISOString().slice(0, 10),
         body.initial_bidder_name || 'سوم عند الإدخال',
         'تم تسجيله عند إدخال العقار',
         req.user.id
@@ -564,9 +645,7 @@ router.put('/:id', requireAuth, (req, res) => {
   }
 
   const incomeUnits = Array.isArray(body.income_units) ? body.income_units : [];
-  const incomeMetrics = ['investment_building', 'commercial_building', 'commercial_complex'].includes(body.property_type)
-    ? calculateIncomeMetrics(incomeUnits, body.asking_price)
-    : { monthly_income: 0, annual_income: 0, roi_percent: 0 };
+  const incomeMetrics = computePropertyIncome(body, incomeUnits);
 
   let nextCode = existing.property_code;
 
@@ -574,7 +653,7 @@ router.put('/:id', requireAuth, (req, res) => {
     db.exec('BEGIN IMMEDIATE');
 
     let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
-    if (body.source_type === 'cooperating_office' && body.coop_broker_name && body.coop_broker_phone) {
+    if (body.source_type === 'cooperating_office' && !resolvedCoopOfficeId && body.coop_broker_name && body.coop_broker_phone) {
       resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
         name: body.coop_broker_name,
         phone: body.coop_broker_phone,
@@ -626,13 +705,35 @@ router.put('/:id', requireAuth, (req, res) => {
         monthly_income = ?,
         annual_income = ?,
         roi_percent = ?,
+        revenue_mode = ?,
+        expected_monthly_income = ?,
+        expected_annual_income = ?,
+        expected_roi_percent = ?,
         source_type = ?,
+        assigned_agent_id = ?,
+        external_broker_id = ?,
+        source_notes = ?,
         owner_client_id = ?,
         owner_name_override = ?,
         owner_phone_override = ?,
         hide_owner_from_staff = ?,
         cooperating_office_id = ?,
         office_commission_agreement = ?,
+        broker_tier = ?,
+        broker_rating = ?,
+        commission_split_preset = ?,
+        building_area_sqm = ?,
+        housing_system = ?,
+        complex_type = ?,
+        has_private_parking = ?,
+        floor_number = ?,
+        unit_number = ?,
+        activity_type = ?,
+        rental_status = ?,
+        sold_price = ?,
+        sold_date = ?,
+        sold_source = ?,
+        custom_fields_json = ?,
         notes = ?,
         public_description = ?,
         updated_at = datetime('now'),
@@ -643,10 +744,10 @@ router.put('/:id', requireAuth, (req, res) => {
     `).run(
       isDraft ? null : nextCode,
       isDraft ? 1 : 0,
-      body.operation_type,
-      body.property_type,
-      body.governorate,
-      body.area,
+      body.operation_type || existing.operation_type || 'sale',
+      body.property_type || existing.property_type,
+      body.governorate ?? existing.governorate ?? '',
+      body.area ?? existing.area ?? '',
       body.block || '',
       body.street || '',
       body.avenue || '',
@@ -664,13 +765,20 @@ router.put('/:id', requireAuth, (req, res) => {
       body.site_nature_details || '',
       JSON.stringify(body.general_specs || {}),
       JSON.stringify(body.technical_specs || {}),
-      body.sale_method || 'fixed_price',
+      body.sale_method || existing.sale_method || 'limit',
       body.asking_price ? Number(body.asking_price) : null,
       body.current_offer_price ? Number(body.current_offer_price) : null,
       incomeMetrics.monthly_income,
       incomeMetrics.annual_income,
       incomeMetrics.roi_percent,
-      body.source_type || 'direct_owner',
+      body.revenue_mode || 'total',
+      incomeMetrics.expected_monthly_income,
+      incomeMetrics.expected_annual_income,
+      incomeMetrics.expected_roi_percent,
+      body.source_type || existing.source_type || 'direct_office',
+      body.assigned_agent_id ? Number(body.assigned_agent_id) : existing.assigned_agent_id,
+      body.external_broker_id ? Number(body.external_broker_id) : null,
+      body.source_notes || '',
       body.owner_client_id ? Number(body.owner_client_id) : null,
       body.owner_name_override || '',
       body.owner_phone_override || '',
@@ -680,6 +788,18 @@ router.put('/:id', requireAuth, (req, res) => {
       body.broker_tier || '',
       body.broker_rating || '',
       body.commission_split_preset || '',
+      body.building_area_sqm ? Number(body.building_area_sqm) : null,
+      body.housing_system || '',
+      body.complex_type || '',
+      body.has_private_parking ? 1 : 0,
+      body.floor_number || '',
+      body.unit_number || '',
+      body.activity_type || '',
+      body.rental_status || '',
+      body.sold_price ? Number(body.sold_price) : null,
+      body.sold_date || '',
+      body.sold_source || '',
+      JSON.stringify(body.custom_fields_json || {}),
       body.notes || '',
       body.public_description || '',
       body.next_followup_date || null,
@@ -703,9 +823,27 @@ router.put('/:id', requireAuth, (req, res) => {
           u.area_sqm ? Number(u.area_sqm) : null,
           u.rooms_count ? Number(u.rooms_count) : null,
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
-          u.notes || ''
+          JSON.stringify({
+            rental_status: u.rental_status || 'مؤجر',
+            expected_rent: u.expected_rent ?? null,
+            note: u.notes || '',
+          })
         );
       }
+    }
+
+    if (body.current_offer_price && Number(body.current_offer_price) > 0 && Number(body.current_offer_price) !== Number(existing.current_offer_price || 0)) {
+      db.prepare(`
+        INSERT INTO property_offers (property_id, offer_amount, offer_date, bidder_name, notes, recorded_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        Number(body.current_offer_price),
+        body.offer_date || new Date().toISOString().slice(0, 10),
+        body.initial_bidder_name || 'سوم محدّث',
+        'تم تسجيله عند تعديل العقار',
+        req.user.id
+      );
     }
 
     db.exec('COMMIT');

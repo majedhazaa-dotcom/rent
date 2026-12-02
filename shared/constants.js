@@ -6,41 +6,55 @@ export const OPERATION_TYPES = [
 ];
 
 export const PROPERTY_TYPES = [
-  { value: 'land', label: 'أرض', code: 'L', category: 'standard' },
-  { value: 'gov_house', label: 'بيت حكومي', code: 'H', category: 'standard' },
-  { value: 'villa', label: 'قسيمة', code: 'V', category: 'standard' },
+  { value: 'land', label: 'أرض فضاء', code: 'L', category: 'land' },
+  { value: 'villa', label: 'قسيمة سكنية', code: 'V', category: 'villa' },
   { value: 'investment_building', label: 'عمارة استثمارية', code: 'B', category: 'income_building' },
-  { value: 'commercial_building', label: 'برج تجاري', code: 'CB', category: 'income_building' },
   { value: 'commercial_complex', label: 'مجمع تجاري', code: 'CC', category: 'income_building' },
-  { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'standard' },
-  { value: 'industrial_plot', label: 'قسيمة صناعية', code: 'I', category: 'standard' },
-  { value: 'commercial_property', label: 'عقار تجاري', code: 'CP', category: 'standard' },
-  { value: 'shop', label: 'محل تجاري', code: 'S', category: 'standard' },
+  { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'unit' },
+  { value: 'shop', label: 'محل تجاري', code: 'S', category: 'unit' },
+  { value: 'office', label: 'مكتب تجاري', code: 'O', category: 'unit' },
 ];
 
-export const PROPERTY_TYPE_MAP = Object.fromEntries(
-  PROPERTY_TYPES.map((t) => [t.value, t])
-);
+export const LEGACY_PROPERTY_TYPE_LABELS = {
+  gov_house: { value: 'gov_house', label: 'بيت حكومي', code: 'H', category: 'villa' },
+  commercial_building: { value: 'commercial_building', label: 'برج تجاري', code: 'CB', category: 'income_building' },
+  industrial_plot: { value: 'industrial_plot', label: 'قسيمة صناعية', code: 'I', category: 'standard' },
+  commercial_property: { value: 'commercial_property', label: 'عقار تجاري', code: 'CP', category: 'standard' },
+};
+
+export const PROPERTY_TYPE_MAP = {
+  ...LEGACY_PROPERTY_TYPE_LABELS,
+  ...Object.fromEntries(PROPERTY_TYPES.map((t) => [t.value, t])),
+};
 
 export const SITE_NATURES = [
   'شارع واحد',
-  'زاوية شارعين',
-  'شارع وسكة جانبية',
-  'شارع وسكة خلفية',
-  'زاوية محول',
-  'شارع وساحة',
-  'ثلاث واجهات',
-  'ثلاث شوارع',
+  'زاوية',
+  'رأس',
   'بطن وظهر',
+  'أخرى',
+];
+
+export const SOURCE_TYPES = [
+  { value: 'direct_office', label: 'عقار مباشر لمكتبنا' },
+  { value: 'cooperating_office', label: 'مكتب عقاري متعاون' },
+  { value: 'external_broker', label: 'مسوق عقاري خارجي' },
+];
+
+export const SALE_METHODS = [
+  { value: 'limit', label: 'حد' },
+  { value: 'on_offer', label: 'على السوم' },
+  { value: 'final', label: 'نهائي' },
+  { value: 'review', label: 'مراجعة' },
 ];
 
 export const FOLLOW_UP_STATUSES = [
   { value: 'available', label: 'متاح', color: 'emerald' },
   { value: 'negotiating', label: 'قيد التفاوض', color: 'amber' },
-  { value: 'reserved', label: 'محجوز', color: 'blue' },
-  { value: 'sold', label: 'مباع', color: 'slate' },
-  { value: 'rented', label: 'مؤجر', color: 'teal' },
-  { value: 'archived', label: 'مؤرشف', color: 'gray' },
+  { value: 'sold', label: 'تم البيع', color: 'slate' },
+  { value: 'rented', label: 'تم التأجير', color: 'teal' },
+  { value: 'withdrawn', label: 'مسحوب', color: 'gray' },
+  { value: 'stopped', label: 'مجمد', color: 'gray' },
 ];
 
 export const KUWAIT_LOCATIONS = {

@@ -97,35 +97,26 @@ const VALID_SITE_NATURE_SET = new Set(SITE_NATURES);
  * @returns {{ errors: string[], fieldErrors: Record<string, string> }}
  */
 export function validatePropertyFields(body = {}, options = {}) {
-  const { isDraft = false, skipOwnerValidation = false, linkedOwner = null } = options;
+  const { isDraft = false, allowCustomType = true } = options;
   const fieldErrors = {};
 
-  if (!body.operation_type || !VALID_OP_SET.has(body.operation_type)) {
+  if (body.operation_type && !VALID_OP_SET.has(body.operation_type)) {
     fieldErrors.operation_type = 'يرجى اختيار نوع العملية الصحيح (بيع، شراء، إيجار، بدل)';
   }
-  if (!body.property_type || !PROPERTY_TYPE_MAP[body.property_type]) {
-    fieldErrors.property_type = 'يرجى اختيار نوع العقار';
-  }
-  if (!body.governorate || !KUWAIT_LOCATIONS[body.governorate]) {
-    fieldErrors.governorate = 'يرجى اختيار المحافظة الكويتية';
-  }
-  if (!body.area || !String(body.area).trim()) {
-    fieldErrors.area = 'يرجى اختيار المنطقة';
-  }
-
-  const blockVal = body.block ?? body.block_number ?? '';
-  if (!String(blockVal).trim()) {
-    fieldErrors.block = 'يرجى إدخال رقم القطعة';
-  }
-
-  const plotVal = body.plot_number ?? '';
-  if (!String(plotVal).trim()) {
-    fieldErrors.plot_number = 'يرجى إدخال رقم القسيمة';
-  }
-
-  const locationTypeVal = body.site_nature ?? body.location_type ?? '';
-  if (!String(locationTypeVal).trim() || !VALID_SITE_NATURE_SET.has(String(locationTypeVal).trim())) {
-    fieldErrors.site_nature = 'يرجى اختيار الموقع من القائمة المعتمدة';
+  if (!isDraft) {
+    if (!body.property_type || (!allowCustomType && !PROPERTY_TYPE_MAP[body.property_type])) {
+      fieldErrors.property_type = 'يرجى اختيار نوع العقار';
+    }
+    if (!body.governorate || !KUWAIT_LOCATIONS[body.governorate]) {
+      fieldErrors.governorate = 'يرجى اختيار المحافظة الكويتية';
+    }
+    if (!body.area || !String(body.area).trim()) {
+      fieldErrors.area = 'يرجى اختيار المنطقة';
+    }
+  } else {
+    if (body.governorate && !KUWAIT_LOCATIONS[body.governorate]) {
+      fieldErrors.governorate = 'يرجى اختيار المحافظة الكويتية';
+    }
   }
 
   if (!isDraft && body.area_sqm !== undefined && body.area_sqm !== null && body.area_sqm !== '' && Number(body.area_sqm) <= 0) {
@@ -142,48 +133,18 @@ export function validatePropertyFields(body = {}, options = {}) {
     fieldErrors.paci_number = 'الرقم الآلي يجب أن يتكون من 8 أرقام صحيحة';
   }
 
-  const sourceType = body.source_type || 'direct_owner';
-  const ownerName = String(body.owner_name_override ?? body.owner_name ?? linkedOwner?.full_name ?? '').trim();
-  const ownerPhone = String(body.owner_phone_override ?? body.owner_phone ?? linkedOwner?.phone ?? '').trim();
-
-  if (!skipOwnerValidation) {
-    if (sourceType === 'direct_owner') {
-      if (!isValidFullName(ownerName)) {
-        fieldErrors.owner_name = 'يرجى إدخال الاسم الثنائي للمالك بشكل صحيح (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
-      }
-      if (!isValidPhone(ownerPhone)) {
-        fieldErrors.owner_phone = 'يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط';
-      }
-    } else {
-      // Cooperating office: validate owner override if provided, and require valid broker details if no office selected
-      if (ownerName && !isValidFullName(ownerName)) {
-        fieldErrors.owner_name = 'يرجى إدخال الاسم الثنائي للمالك بشكل صحيح بدون أرقام أو رموز';
-      }
-      if (ownerPhone && !isValidPhone(ownerPhone)) {
-        fieldErrors.owner_phone = 'يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط';
-      }
-      if (!body.cooperating_office_id) {
-        if (!isValidName(body.coop_broker_name)) {
-          fieldErrors.coop_broker_name = 'يرجى إدخال اسم المكتب/الوسيط المتعاون (حرفين على الأقل)';
-        }
-        if (!isValidPhone(body.coop_broker_phone)) {
-          fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
-        }
-      } else {
-        if (body.coop_broker_name && !isValidName(body.coop_broker_name)) {
-          fieldErrors.coop_broker_name = 'اسم المكتب/الوسيط يجب ألا يقل عن حرفين';
-        }
-        if (body.coop_broker_phone && !isValidPhone(body.coop_broker_phone)) {
-          fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
-        }
-      }
-      if (body.commission_split_preset === 'نسبة مخصصة') {
-        const ourPct = Number(body.our_split_pct);
-        const brokerPct = Number(body.broker_split_pct);
-        if (!Number.isFinite(ourPct) || !Number.isFinite(brokerPct) || ourPct <= 0 || brokerPct <= 0 || ourPct + brokerPct !== 100) {
-          fieldErrors.commission_split = 'النسبة المخصصة لتقسيم العمولة يجب أن يكون مجموعها 100% (مثال: 70% و 30%)';
-        }
-      }
+  const ownerPhone = String(body.owner_phone_override ?? body.owner_phone ?? '').trim();
+  if (ownerPhone && !isValidPhone(ownerPhone)) {
+    fieldErrors.owner_phone = 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط';
+  }
+  if (body.coop_broker_phone && !isValidPhone(body.coop_broker_phone)) {
+    fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
+  }
+  if (body.commission_split_preset === 'نسبة مخصصة') {
+    const ourPct = Number(body.our_split_pct);
+    const brokerPct = Number(body.broker_split_pct);
+    if (!Number.isFinite(ourPct) || !Number.isFinite(brokerPct) || ourPct <= 0 || brokerPct <= 0 || ourPct + brokerPct !== 100) {
+      fieldErrors.commission_split = 'النسبة المخصصة لتقسيم العمولة يجب أن يكون مجموعها 100% (مثال: 70% و 30%)';
     }
   }
 

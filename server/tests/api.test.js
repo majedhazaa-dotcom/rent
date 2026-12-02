@@ -66,12 +66,15 @@ test('Duplicate detection on Kuwaiti address (governorate + area + block + plot_
   assert.equal(dups[0].property_code, 'V-TEST-01');
 });
 
-test('Validation rejects invalid operation or missing block on finalized property', () => {
+test('Validation rejects invalid operation on finalized property and allows incomplete drafts', () => {
   const errs = validatePropertyPayload(
-    { operation_type: 'sale', property_type: 'villa', governorate: 'العاصمة', area: 'السرة', block: '' },
+    { operation_type: 'invalid_op', property_type: 'villa', governorate: 'العاصمة', area: 'السرة' },
     false
   );
   assert.ok(errs.length > 0);
+
+  const draftOk = validatePropertyPayload({ property_type: 'villa' }, true);
+  assert.equal(draftOk.length, 0);
 });
 
 test('Owner details are masked (null) for unauthorized employees and visible to Admin', () => {
@@ -131,16 +134,14 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
   const validClient = validateClientPayload({ full_name: 'علي الأحمد', phone: '99887766', address: 'العاصمة - السرة ق3', budget_max: 500000 });
   assert.equal(validClient.length, 0);
 
-  // Property validation: requires two-word owner name, valid phone, block, and site_nature
+  // Property validation: validates phone format when provided while keeping non-essential fields optional
   const invalidProp = validatePropertyPayload({
     operation_type: 'sale',
     property_type: 'villa',
     governorate: 'العاصمة',
     area: 'السرة',
-    block: '3',
-    site_nature: 'شارع واحد',
-    owner_name_override: 'محمد',
     owner_phone_override: '00000000',
+    asking_price: 100.5,
   });
   assert.ok(invalidProp.length >= 2);
 
@@ -181,7 +182,7 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
     owner_name_override: 'محمد العتيبي',
     owner_phone_override: '99887766',
   });
-  assert.ok(missingPlot.length > 0);
+  assert.equal(missingPlot.length, 0);
 
   // Client Request validation: requires preferred_areas and budget_max > 0, and supports manual client_name + client_phone
   const seedClient = db.prepare('SELECT id FROM clients LIMIT 1').get();
@@ -333,7 +334,7 @@ test('Price drop matching unlocks clients and Property Pulse classifies engageme
   const pulseHot = computePropertyPulse({ id: fixtureProp.id, created_at: new Date().toISOString().slice(0, 19).replace('T', ' ') });
   assert.equal(pulseHot.status, 'hot');
 
-  const pulseStagnant = computePropertyPulse({ id: fixtureProp.id, created_at: '2025-01-01 00:00:00' });
+  const pulseStagnant = computePropertyPulse({ id: 999999, created_at: '2025-01-01 00:00:00' });
   assert.equal(pulseStagnant.status, 'stagnant');
 });
 
