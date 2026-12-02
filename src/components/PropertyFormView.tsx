@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Save, FileText, Eye, Plus, Trash2, AlertTriangle, Upload, CheckCircle2,
+  Save, FileText, Eye, Plus, Trash2, AlertTriangle, CheckCircle2,
   Building2, Calculator, MapPin, ArrowRight, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, Share2, Edit3, X,
-  Image as ImageIcon, Video, Star, UserPlus
+  Image as ImageIcon, Video, UserPlus, ChevronUp, ChevronDown, Check, FolderOpen, Tag
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -67,8 +67,10 @@ const COMPLEX_TYPES = ['مجمع محلات', 'مجمع مكاتب', 'مجمع �
 
 const INPUT_CLS = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none disabled:bg-slate-100 disabled:text-slate-500';
 const LABEL_CLS = 'block text-xs font-bold text-slate-700 mb-1.5';
-const CARD_CLS = 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden';
-const CARD_HDR_CLS = 'bg-slate-900 text-white px-5 py-3 flex items-center justify-between border-b-2 border-amber-500';
+const CARD_CLS = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden';
+const CARD_HDR_BLUE = 'bg-sky-50/80 text-slate-900 px-5 py-2.5 flex items-center justify-between border-b border-sky-100 cursor-pointer select-none';
+const CARD_HDR_GREEN = 'bg-emerald-50/80 text-emerald-950 px-5 py-2.5 flex items-center justify-between border-b border-emerald-100 cursor-pointer select-none';
+const CARD_HDR_GOLD = 'bg-amber-50/80 text-amber-950 px-5 py-2.5 flex items-center justify-between border-b border-amber-100 cursor-pointer select-none';
 
 export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   propertyId,
@@ -103,6 +105,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [showNewBrokerBox, setShowNewBrokerBox] = useState(false);
   const [newBrokerName, setNewBrokerName] = useState('');
   const [newBrokerPhone, setNewBrokerPhone] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const toggleGroup = (key: string) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   // Form fields
   const [propertyCode, setPropertyCode] = useState('');
@@ -655,38 +659,33 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   }
 
   return (
-    <div className="space-y-6 pb-12" dir="rtl">
-      {/* Top Header */}
-      <div className="bg-slate-900 text-white rounded-2xl p-5 border-b-4 border-amber-500 shadow-md flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleCancelClick}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400"
-            title="رجوع"
-          >
-            <ArrowRight className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-xl font-extrabold flex items-center gap-2">
-              {propertyId ? `ملف العقار ${propertyCode || `#${propertyId}`}` : 'إضافة عقار جديد'}
-              {currentTypeObj && (
-                <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                  {currentTypeObj.label}
-                </span>
-              )}
-            </h1>
-            <p className="text-xs text-slate-300 mt-0.5">
-              شركة فيلا لأعمال السمسرة العقارية — نموذج الإدخال المعتمد
-            </p>
-          </div>
+    <div className="space-y-4 pb-10" dir="rtl">
+      {/* Top Header (Reference Layout Style) */}
+      <div className="bg-white rounded-2xl px-5 py-3.5 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={handleCancelClick}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+        >
+          <ArrowRight className="w-4 h-4" />
+          رجوع
+        </button>
+
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-extrabold text-slate-900">
+            {propertyId ? `ملف العقار ${propertyCode || `#${propertyId}`}` : 'إدخال عقار جديد'}
+          </h1>
+          <span className="w-6 h-6 rounded-full bg-slate-900 text-amber-400 inline-flex items-center justify-center">
+            <Plus className="w-4 h-4" />
+          </span>
         </div>
+
         <div className="flex items-center gap-2 text-xs">
-          <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
-            مدخل البيانات: <strong className="text-white">{createdByName || user?.full_name}</strong>
+          <span className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600">
+            مدخل البيانات: <strong className="text-slate-900">{createdByName || user?.full_name}</strong>
           </span>
           {createdAt && (
-            <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300" dir="ltr">
+            <span className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600" dir="ltr">
               {new Date(createdAt).toLocaleDateString('en-GB')}
             </span>
           )}
@@ -708,10 +707,14 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       {/* First: Property Type Grid (RTL 7 + 1) */}
       <div className={CARD_CLS}>
-        <div className={CARD_HDR_CLS}>
-          <span className="font-extrabold text-sm">أولاً: اختيار نوع العقار</span>
-          <span className="text-xs text-amber-300">تتغير حقول المواصفات تلقائياً حسب النوع المختار</span>
+        <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('types')}>
+          <div className="flex items-center gap-2">
+            <span className="w-5 h-5 rounded-full bg-amber-600 text-white text-xs font-extrabold inline-flex items-center justify-center">1</span>
+            <span className="font-extrabold text-sm">اختيار نوع العقار</span>
+          </div>
+          {collapsedGroups.types ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
+        {!collapsedGroups.types && (
         <div className="p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           {activeTypeCards.map((t) => {
             const active = propertyType === t.value;
@@ -721,13 +724,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 type="button"
                 disabled={!isEditMode}
                 onClick={() => { setPropertyType(t.value); markDirty(); }}
-                className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center gap-2 p-3 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-amber-400 border-amber-500 shadow-md'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-amber-300 hover:bg-amber-50/40'
+                    ? 'bg-sky-50/90 text-slate-950 border-sky-600 shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300 hover:bg-amber-50/30'
                 }`}
               >
-                {TYPE_ICON_MAP[t.icon_name] || <Building2 className="w-6 h-6" />}
+                {active && (
+                  <span className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-sky-600 text-white inline-flex items-center justify-center">
+                    <Check className="w-3 h-3" />
+                  </span>
+                )}
+                <span className={`p-2 rounded-xl ${active ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'}`}>
+                  {TYPE_ICON_MAP[t.icon_name] || <Building2 className="w-6 h-6" />}
+                </span>
                 <span className="text-center leading-tight">{t.label}</span>
               </button>
             );
@@ -736,21 +746,28 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <button
               type="button"
               onClick={() => setShowTypeBuilder(true)}
-              className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/50 text-amber-900 hover:bg-amber-100 text-xs font-extrabold transition cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 text-slate-700 hover:border-amber-400 hover:bg-amber-50/40 text-xs font-extrabold transition cursor-pointer"
             >
-              <Plus className="w-6 h-6 text-amber-600" />
+              <span className="p-2 rounded-full border border-slate-400 text-slate-600">
+                <Plus className="w-5 h-5" />
+              </span>
               <span className="text-center leading-tight">إضافة نوع عقار جديد</span>
             </button>
           )}
         </div>
+        )}
       </div>
 
       {/* Group 1: مصدر العقار */}
       <div className={CARD_CLS}>
-        <div className={CARD_HDR_CLS}>
-          <span className="font-extrabold text-sm">المجموعة 1: مصدر العقار</span>
-          <span className="text-xs text-slate-300">مصدر واحد فقط لكل عقار</span>
+        <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g1')}>
+          <div className="flex items-center gap-2">
+            <FolderOpen className="w-4 h-4 text-amber-600" />
+            <span className="font-extrabold text-sm">مجموعة (1): مصدر العقار</span>
+          </div>
+          {collapsedGroups.g1 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
+        {!collapsedGroups.g1 && (
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
@@ -960,14 +977,19 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             />
           </div>
         </div>
+        )}
       </div>
 
       {/* Group 2: عنوان العقار والموقع والصور والفيديو */}
       <div className={CARD_CLS}>
-        <div className={CARD_HDR_CLS}>
-          <span className="font-extrabold text-sm">المجموعة 2: عنوان العقار والموقع والصور والفيديو</span>
-          <span className="text-xs text-slate-300">اختيار المنطقة يحدد المحافظة تلقائياً</span>
+        <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g2')}>
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-amber-600" />
+            <span className="font-extrabold text-sm">مجموعة (2): عنوان العقار والموقع والصور والفيديو</span>
+          </div>
+          {collapsedGroups.g2 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
+        {!collapsedGroups.g2 && (
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             <div>
@@ -1125,14 +1147,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Group 3: خصائص موقع العقار (hidden for apartment, shop, office) */}
       {showGroup3 && (
         <div className={CARD_CLS}>
-          <div className={CARD_HDR_CLS}>
-            <span className="font-extrabold text-sm">المجموعة 3: خصائص موقع العقار</span>
+          <div className={CARD_HDR_GREEN} onClick={() => toggleGroup('g3')}>
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-emerald-700" />
+              <span className="font-extrabold text-sm">مجموعة (3): خصائص موقع العقار</span>
+            </div>
+            {collapsedGroups.g3 ? <ChevronDown className="w-4 h-4 text-emerald-700" /> : <ChevronUp className="w-4 h-4 text-emerald-700" />}
           </div>
+          {!collapsedGroups.g3 && (
           <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             <div>
               <label className={LABEL_CLS}>المساحة (م²)</label>
@@ -1193,14 +1221,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               />
             </div>
           </div>
+          )}
         </div>
       )}
 
       {/* Group 4: مواصفات العقار (Dynamic per type) */}
       <div className={CARD_CLS}>
-        <div className={CARD_HDR_CLS}>
-          <span className="font-extrabold text-sm">المجموعة 4: مواصفات العقار ({currentTypeObj?.label})</span>
+        <div className={CARD_HDR_BLUE} onClick={() => toggleGroup('g4')}>
+          <div className="flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-amber-600" />
+            <span className="font-extrabold text-sm">مجموعة (4): مواصفات العقار ({currentTypeObj?.label})</span>
+          </div>
+          {collapsedGroups.g4 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
         </div>
+        {!collapsedGroups.g4 && (
         <div className="p-5 space-y-5">
           {propertyType === 'land' && (
             <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
@@ -1607,13 +1641,19 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             />
           </div>
         </div>
+        )}
       </div>
 
       {/* Group 5: بيانات العرض والبيع */}
       <div className={CARD_CLS}>
-        <div className={CARD_HDR_CLS}>
-          <span className="font-extrabold text-sm">المجموعة 5: بيانات العرض والبيع والسوم</span>
+        <div className={CARD_HDR_GOLD} onClick={() => toggleGroup('g5')}>
+          <div className="flex items-center gap-2">
+            <Tag className="w-4 h-4 text-amber-700" />
+            <span className="font-extrabold text-sm">مجموعة (5): بيانات العرض والبيع والسوم</span>
+          </div>
+          {collapsedGroups.g5 ? <ChevronDown className="w-4 h-4 text-amber-700" /> : <ChevronUp className="w-4 h-4 text-amber-700" />}
         </div>
+        {!collapsedGroups.g5 && (
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -1725,6 +1765,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             />
           </div>
         </div>
+        )}
       </div>
 
       {/* Audit log history if existing */}
@@ -1742,8 +1783,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       )}
 
-      {/* Bottom Control Bar */}
-      <div className="sticky bottom-3 z-20 bg-slate-900 text-white rounded-2xl p-3.5 shadow-xl border border-amber-500/40 flex flex-wrap items-center justify-between gap-3">
+      {/* Bottom Control Bar (Reference Design Style) */}
+      <div className="sticky bottom-3 z-20 bg-white rounded-2xl p-3.5 shadow-lg border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           {isEditMode && (
             <>
@@ -1751,7 +1792,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={() => handleSave(false)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm cursor-pointer disabled:opacity-60 shadow-xs"
               >
                 <Save className="w-4 h-4" />
                 {saving ? 'جاري الحفظ...' : 'حفظ العقار'}
@@ -1760,9 +1801,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={() => handleSave(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-600 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-sm border border-amber-300 cursor-pointer disabled:opacity-60"
               >
-                <FileText className="w-4 h-4" />
+                <FileText className="w-4 h-4 text-amber-700" />
                 حفظ كمسودة
               </button>
             </>
@@ -1770,15 +1811,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <button
             type="button"
             onClick={() => { setA4Visibility({}); setShowA4Modal(true); }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-sm border border-slate-700 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-slate-800 font-bold text-sm border border-sky-200 cursor-pointer"
           >
-            <Eye className="w-4 h-4" />
+            <Eye className="w-4 h-4 text-sky-700" />
             معاينة PDF
           </button>
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-sm cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
             مشاركة العقار
@@ -1787,7 +1828,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <button
               type="button"
               onClick={() => setIsEditMode(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-extrabold text-sm cursor-pointer"
             >
               <Edit3 className="w-4 h-4" />
               تعديل البيانات
@@ -1798,8 +1839,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <button
           type="button"
           onClick={handleCancelClick}
-          className="px-4 py-2.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/40 font-bold text-sm cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-sm cursor-pointer"
         >
+          <X className="w-4 h-4" />
           إلغاء
         </button>
       </div>
