@@ -158,7 +158,7 @@ export const PropertyTypeBuilderModal: React.FC<PropertyTypeBuilderModalProps> =
             <div className="text-sm font-bold text-slate-800 mb-1">المجموعات المفعّلة لهذا النوع</div>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={showGroup3} onChange={(e) => setShowGroup3(e.target.checked)} className="w-4 h-4 accent-slate-900" />
-              <span>إظهار مجموعة خصائص موقع العقار (المساحة، الواجهة، العمق، طبيعة الموقع)</span>
+              <span>إظهار مجموعة المساحة و طبيعة الموقع (المساحة، الواجهة، العمق، طبيعة الموقع)</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={showGroup4} onChange={(e) => setShowGroup4(e.target.checked)} className="w-4 h-4 accent-slate-900" />

@@ -1403,7 +1403,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <div className={CARD_HDR_GREEN} onClick={() => toggleGroup('g3')}>
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-emerald-700" />
-              <span className="font-extrabold text-sm">مجموعة (3): خصائص موقع العقار</span>
+              <span className="font-extrabold text-sm">مجموعة (3): المساحة و طبيعة الموقع</span>
             </div>
             {collapsedGroups.g3 ? <ChevronDown className="w-4 h-4 text-emerald-700" /> : <ChevronUp className="w-4 h-4 text-emerald-700" />}
           </div>
