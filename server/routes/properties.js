@@ -608,30 +608,15 @@ router.post('/', requireAuth, (req, res) => {
 
     db.exec('COMMIT');
 
-    if (body.asking_price !== undefined && Number(body.asking_price) !== Number(existing.asking_price)) {
-      logAudit(
-        req.user.id,
-        'price_change',
-        'property',
-        id,
-        `تعديل سعر العقار (${existing.property_code || `#${id}`})`,
-        existing.asking_price ?? '',
-        body.asking_price ?? ''
-      );
-    }
-    if (body.followup_status && body.followup_status !== existing.followup_status) {
-      logAudit(
-        req.user.id,
-        'status_change',
-        'property',
-        id,
-        `تغيير حالة العقار (${existing.property_code || `#${id}`})`,
-        existing.followup_status,
-        body.followup_status
-      );
-    }
+    logAudit(
+      req.user.id,
+      isDraft ? 'create_draft' : 'create_property',
+      'property',
+      propertyId,
+      isDraft ? `حفظ مسودة عقار (#${propertyId})` : `إضافة عقار جديد (${assignedCode || `#${propertyId}`})`
+    );
   } catch (err) {
-    db.exec('ROLLBACK');
+    try { db.exec('ROLLBACK'); } catch {}
     return res.status(400).json({ error: err.message || 'تعذر حفظ العقار' });
   }
 
@@ -963,7 +948,7 @@ router.put('/:id', requireAuth, (req, res) => {
       );
     }
   } catch (err) {
-    db.exec('ROLLBACK');
+    try { db.exec('ROLLBACK'); } catch {}
     return res.status(400).json({ error: err.message || 'تعذر تحديث العقار' });
   }
 
@@ -1177,7 +1162,7 @@ router.post('/import-commit', requireAuth, requireManagerOrAdmin, (req, res) => 
       String(inserted)
     );
   } catch (err) {
-    db.exec('ROLLBACK');
+    try { db.exec('ROLLBACK'); } catch {}
     return res.status(400).json({ error: err.message || 'تعذر استيراد العقارات' });
   }
 
