@@ -418,8 +418,23 @@ export function initSchema() {
   addPropCol('rental_status', "TEXT DEFAULT ''");
   addPropCol('sale_method', "TEXT DEFAULT ''");
 
-  // External brokers & configurable site natures
+  addPropCol('coop_broker_name', "TEXT DEFAULT ''");
+  addPropCol('coop_broker_phone', "TEXT DEFAULT ''");
+  addPropCol('location_provider', "TEXT DEFAULT 'google'");
+  addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
+  addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
+
+  // Our Staff (موظفينا), External brokers & configurable site natures
   db.exec(`
+    CREATE TABLE IF NOT EXISTS our_staff (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS external_brokers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       full_name TEXT NOT NULL,
@@ -442,6 +457,14 @@ export function initSchema() {
   if (db.prepare('SELECT COUNT(*) AS cnt FROM site_natures').get().cnt === 0) {
     const insSn = db.prepare('INSERT OR IGNORE INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)');
     ['شارع واحد', 'زاوية', 'رأس', 'بطن وظهر', 'أخرى'].forEach((name, idx) => insSn.run(name, idx + 1));
+  }
+
+  if (db.prepare('SELECT COUNT(*) AS cnt FROM our_staff').get().cnt === 0) {
+    const activeUsers = db.prepare('SELECT full_name, phone FROM users WHERE is_active = 1').all();
+    const insStaff = db.prepare('INSERT INTO our_staff (full_name, phone, is_active) VALUES (?, ?, 1)');
+    for (const u of activeUsers) {
+      if (u.full_name) insStaff.run(u.full_name, u.phone || '');
+    }
   }
 
   // Safe migrations for property_types (custom types builder & ordering)

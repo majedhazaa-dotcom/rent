@@ -12,11 +12,12 @@ import { PropertyFormView } from './components/PropertyFormView';
 import { ClientsAndMatchingView } from './components/ClientsAndMatchingView';
 import { OfficesAndDealsView } from './components/OfficesAndDealsView';
 import { BrokersDirectoryView } from './components/BrokersDirectoryView';
+import { OurStaffView } from './components/OurStaffView';
 import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
 import { PublicOfferView } from './components/PublicOfferView';
 import { MorningBriefModal } from './components/MorningBriefModal';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'brokers' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'our_staff' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
@@ -111,7 +112,8 @@ export function App() {
     { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
     { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
     { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
-    { key: 'brokers', label: 'المكاتب والوسطاء', icon: <Building className="w-4 h-4" /> },
+    { key: 'our_staff', label: 'موظفينا', icon: <Users className="w-4 h-4" /> },
+    { key: 'brokers', label: 'المكاتب المتعاونة والوسطاء', icon: <Building className="w-4 h-4" /> },
     { key: 'reports', label: 'التقارير والتحليلات', icon: <BarChart3 className="w-4 h-4" /> },
     { key: 'settings', label: 'الإعدادات والصلاحيات', icon: <Settings className="w-4 h-4" />, adminOnly: true },
   ];
@@ -297,6 +299,7 @@ export function App() {
             <ClientsAndMatchingView onOpenProperty={openEditProperty} />
           )}
           {view === 'deals' && <OfficesAndDealsView user={user} />}
+          {view === 'our_staff' && <OurStaffView />}
           {view === 'brokers' && <BrokersDirectoryView />}
           {view === 'reports' && (
             <ReportsAndSettingsView

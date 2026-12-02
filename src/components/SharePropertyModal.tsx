@@ -47,10 +47,10 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    apiFetch('/agents-list').then(setAgents).catch(() => {});
-    apiFetch('/offices').then(setOffices).catch(() => {});
-    apiFetch('/external-brokers').then(setExternalBrokers).catch(() => {});
-    apiFetch('/clients').then(setClients).catch(() => {});
+    apiFetch('/api/reports/agents-list').then(setAgents).catch(() => {});
+    apiFetch('/api/offices').then(setOffices).catch(() => {});
+    apiFetch('/api/reports/external-brokers').then(setExternalBrokers).catch(() => {});
+    apiFetch('/api/clients').then(setClients).catch(() => {});
   }, []);
 
   const typeLabel = PROPERTY_TYPE_MAP[property.property_type]?.label || property.property_type_name || property.property_type;
@@ -101,7 +101,7 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
       for (const officeId of selectedOfficeIds) {
         const office = offices.find((o) => o.id === officeId);
         const phones = Array.isArray(office?.phones) ? office.phones : [];
-        await apiFetch(`/offices/${officeId}/dispatch`, {
+        await apiFetch(`/api/offices/${officeId}/send-properties`, {
           method: 'POST',
           body: JSON.stringify({
             property_ids: [property.id],
@@ -123,7 +123,7 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
     setSending(true);
     setStatusMsg('');
     try {
-      const share = await apiFetch('/shares', {
+      const share = await apiFetch('/api/shared-offers', {
         method: 'POST',
         body: JSON.stringify({
           client_id: Number(selectedClientId),

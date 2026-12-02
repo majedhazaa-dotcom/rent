@@ -70,7 +70,7 @@ export const PropertyTypeBuilderModal: React.FC<PropertyTypeBuilderModalProps> =
           options: f.type === 'select' ? (f.options || []).map((o) => o.trim()).filter(Boolean) : [],
         }));
 
-      const created = await apiFetch('/property-types', {
+      const created = await apiFetch('/api/reports/property-types', {
         method: 'POST',
         body: JSON.stringify({
           name: name.trim(),

@@ -27,7 +27,13 @@ const EMPTY_BROKERS = (): BrokerSlot[] =>
 const JOB_TITLE_OPTIONS = ['مدير', 'مسوق', 'موظف', 'مندوب', 'أخرى'];
 
 export const BrokersDirectoryView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'offices' | 'external'>('offices');
   const [offices, setOffices] = useState<any[]>([]);
+  const [externalBrokers, setExternalBrokers] = useState<any[]>([]);
+  const [extName, setExtName] = useState('');
+  const [extPhone, setExtPhone] = useState('');
+  const [extEditId, setExtEditId] = useState<number | null>(null);
+  const [extError, setExtError] = useState('');
   const [properties, setProperties] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [ratingFilter, setRatingFilter] = useState('');
@@ -59,6 +65,7 @@ export const BrokersDirectoryView: React.FC = () => {
       ...(ratingFilter ? { rating: ratingFilter } : {}),
     });
     apiFetch(`/api/offices?${qs.toString()}`).then(setOffices).catch(() => {});
+    apiFetch('/api/reports/external-brokers').then(setExternalBrokers).catch(() => {});
     apiFetch('/api/properties?is_draft=0').then(setProperties).catch(() => {});
   };
 
@@ -238,19 +245,158 @@ export const BrokersDirectoryView: React.FC = () => {
         <div>
           <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
             <Building className="w-5 h-5 text-emerald-700" />
-            المكاتب والوسطاء المتعاونون
+            المكاتب المتعاونة والوسطاء
           </h1>
-          <p className="text-xs text-slate-500">إدارة بيانات المكاتب العقارية، طاقم العمل، الوسطاء، وإرسال العقارات المتاحة إليهم بأمان</p>
+          <p className="text-xs text-slate-500">إدارة قائمة المكاتب المتعاونة وموظفيها، وقائمة الوسطاء الخارجيين</p>
         </div>
+        {activeTab === 'offices' && (
         <button
           type="button"
           onClick={() => (showForm && !editingId ? setShowForm(false) : openNewForm())}
           className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          إضافة مكتب / وسيط جديد
+          إضافة مكتب متعاون
+        </button>
+        )}
+      </div>
+
+      {/* Two Lists Tabs: المكاتب المتعاونة / الوسطاء الخارجيون */}
+      <div className="flex flex-wrap gap-2 border-b border-emerald-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('offices')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+            activeTab === 'offices' ? 'bg-emerald-900 text-amber-300 shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          المكاتب المتعاونة ({offices.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('external')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+            activeTab === 'external' ? 'bg-emerald-900 text-amber-300 shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          الوسطاء الخارجيون ({externalBrokers.length})
         </button>
       </div>
+
+      {activeTab === 'external' ? (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!extName.trim() || extName.trim().length < 2) {
+                setExtError('يرجى إدخال اسم الوسيط الخارجي');
+                return;
+              }
+              const clean = sanitizePhoneInput(extPhone);
+              if (clean && clean.length !== 8) {
+                setExtError('يجب أن يتكون رقم التلفون من 8 أرقام');
+                return;
+              }
+              setExtError('');
+              try {
+                if (extEditId) {
+                  await apiFetch(`/api/reports/external-brokers/${extEditId}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ full_name: extName.trim(), phone: clean }),
+                  });
+                } else {
+                  await apiFetch('/api/reports/external-brokers', {
+                    method: 'POST',
+                    body: JSON.stringify({ full_name: extName.trim(), phone: clean }),
+                  });
+                }
+                setExtEditId(null);
+                setExtName('');
+                setExtPhone('');
+                loadAll();
+              } catch (err: any) {
+                setExtError(err.message || 'تعذر حفظ الوسيط الخارجي');
+              }
+            }}
+            className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3 shadow-xs"
+          >
+            <div className="text-sm font-extrabold text-emerald-950">
+              {extEditId ? 'تعديل وسيط خارجي' : 'إضافة وسيط خارجي جديد'}
+            </div>
+            {extError && <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold">{extError}</div>}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">اسم الوسيط *</label>
+                <input
+                  type="text"
+                  value={extName}
+                  onChange={(e) => setExtName(e.target.value)}
+                  placeholder="الاسم الكامل للوسيط"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام)</label>
+                <input
+                  type="text"
+                  value={extPhone}
+                  onChange={(e) => setExtPhone(sanitizePhoneInput(e.target.value))}
+                  placeholder="99887766"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+                  dir="ltr"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer">
+                  {extEditId ? 'حفظ التعديل' : 'إضافة وسيط'}
+                </button>
+                {extEditId && (
+                  <button type="button" onClick={() => { setExtEditId(null); setExtName(''); setExtPhone(''); }} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
+                    إلغاء
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+
+          <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
+            {externalBrokers.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">لا يوجد وسطاء خارجيون مسجلون بعد.</div>
+            ) : (
+              externalBrokers.map((b) => (
+                <div key={b.id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">{b.full_name}</div>
+                    <div className="text-xs text-slate-500 font-mono" dir="ltr">{b.phone || 'بدون رقم'}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setExtEditId(b.id); setExtName(b.full_name || ''); setExtPhone(b.phone || ''); }}
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-700"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm('هل تريد حذف هذا الوسيط الخارجي؟')) return;
+                        await apiFetch(`/api/reports/external-brokers/${b.id}`, { method: 'DELETE' });
+                        loadAll();
+                      }}
+                      className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Search & Filter */}
       <div className="bg-white border border-emerald-100 rounded-2xl p-3 flex flex-wrap items-center gap-2.5 shadow-xs">
@@ -714,6 +860,8 @@ export const BrokersDirectoryView: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

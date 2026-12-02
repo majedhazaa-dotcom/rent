@@ -588,13 +588,55 @@ router.delete('/site-natures/:id', requireAuth, requireAdmin, (req, res) => {
   res.json({ message: 'تم تعطيل طبيعة الموقع' });
 });
 
-// Marketers / Office Agents list for property source selection
-router.get('/agents-list', requireAuth, (_, res) => {
-  const rows = db.prepare('SELECT id, full_name, phone, role FROM users WHERE is_active = 1 ORDER BY full_name ASC').all();
+// Our Staff (موظفينا)
+router.get('/our-staff', requireAuth, (_, res) => {
+  const rows = db.prepare('SELECT id, full_name, phone, is_active, created_at FROM our_staff WHERE is_active = 1 ORDER BY id ASC').all();
   res.json(rows);
 });
 
-// External Brokers (مسوق عقاري خارجي)
+router.post('/our-staff', requireAuth, (req, res) => {
+  const { full_name, phone = '' } = req.body || {};
+  if (!full_name || String(full_name).trim().length < 2) {
+    return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
+  }
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
+  if (cleanPhone && cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  }
+  const info = db.prepare(`
+    INSERT INTO our_staff (full_name, phone, is_active, created_by)
+    VALUES (?, ?, 1, ?)
+  `).run(String(full_name).trim(), cleanPhone, req.user.id);
+  const row = db.prepare('SELECT * FROM our_staff WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json(row);
+});
+
+router.put('/our-staff/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const { full_name, phone = '' } = req.body || {};
+  if (!full_name || String(full_name).trim().length < 2) {
+    return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
+  }
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
+  if (cleanPhone && cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  }
+  db.prepare('UPDATE our_staff SET full_name = ?, phone = ? WHERE id = ?').run(String(full_name).trim(), cleanPhone, id);
+  res.json(db.prepare('SELECT * FROM our_staff WHERE id = ?').get(id));
+});
+
+router.delete('/our-staff/:id', requireAuth, (req, res) => {
+  db.prepare('UPDATE our_staff SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم حذف الموظف من القائمة' });
+});
+
+// Marketers / Office Agents list for property source selection
+router.get('/agents-list', requireAuth, (_, res) => {
+  const rows = db.prepare('SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 ORDER BY full_name ASC, id ASC').all();
+  res.json(rows);
+});
+
+// External Brokers (الوسطاء الخارجيون)
 router.get('/external-brokers', requireAuth, (_, res) => {
   const rows = db.prepare('SELECT * FROM external_brokers WHERE is_active = 1 ORDER BY full_name ASC, id DESC').all();
   res.json(rows);
@@ -615,6 +657,30 @@ router.post('/external-brokers', requireAuth, (req, res) => {
   `).run(String(full_name).trim(), cleanPhone, String(notes || '').trim(), req.user.id);
   const row = db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(row);
+});
+
+router.put('/external-brokers/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const { full_name, phone = '', notes = '' } = req.body || {};
+  if (!full_name || String(full_name).trim().length < 2) {
+    return res.status(400).json({ error: 'يرجى إدخال اسم الوسيط الخارجي' });
+  }
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
+  if (cleanPhone && cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  }
+  db.prepare('UPDATE external_brokers SET full_name = ?, phone = ?, notes = ? WHERE id = ?').run(
+    String(full_name).trim(),
+    cleanPhone,
+    String(notes || '').trim(),
+    id
+  );
+  res.json(db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(id));
+});
+
+router.delete('/external-brokers/:id', requireAuth, (req, res) => {
+  db.prepare('UPDATE external_brokers SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
+  res.json({ message: 'تم حذف الوسيط الخارجي' });
 });
 
 export default router;

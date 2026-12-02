@@ -137,6 +137,55 @@ function computePropertyIncome(body, incomeUnits) {
   });
 }
 
+router.get('/kuwait-finder/:paci', requireAuth, async (req, res) => {
+  const cleanPaci = normalizePhone(req.params.paci || '');
+  if (!/^\d{8}$/.test(cleanPaci)) {
+    return res.status(400).json({ error: 'الرقم الآلي للعنوان يجب أن يتكون من 8 أرقام صحيحة' });
+  }
+  const apiUrl = process.env.KUWAIT_FINDER_API_URL || getSetting('kuwait_finder_api_url', '');
+  if (!apiUrl) {
+    return res.json({
+      available: false,
+      found: false,
+      paci_number: cleanPaci,
+      message: 'التكامل الرسمي مع خدمة كويت فايندر غير مفعل حالياً. يمكنك حفظ الرقم الآلي للعنوان وإدخال العنوان يدوياً.',
+    });
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const resp = await fetch(`${apiUrl.replace(/\/$/, '')}/${cleanPaci}`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!resp.ok) {
+      return res.json({
+        available: true,
+        found: false,
+        paci_number: cleanPaci,
+        message: 'تعذر العثور على عنوان مطابق للرقم الآلي المدخل. يمكنك حفظ الرقم الآلي وإدخال العنوان يدوياً.',
+      });
+    }
+    const data = await resp.json();
+    return res.json({
+      available: true,
+      found: true,
+      paci_number: cleanPaci,
+      governorate: data.governorate || '',
+      area: data.area || '',
+      block: data.block || '',
+      street: data.street || '',
+      plot_number: data.plot_number || '',
+      map_url: data.map_url || '',
+    });
+  } catch {
+    return res.json({
+      available: false,
+      found: false,
+      paci_number: cleanPaci,
+      message: 'تعذر الاتصال بخدمة كويت فايندر حالياً. يمكنك حفظ الرقم الآلي للعنوان وإدخال العنوان يدوياً.',
+    });
+  }
+});
+
 router.get('/check-duplicate', requireAuth, (req, res) => {
   const { governorate, area, block, plot_number, paci_number, phone, property_type, exclude_id } = req.query;
   const duplicates = findDuplicateProperties({
@@ -219,8 +268,8 @@ router.get('/', requireAuth, (req, res) => {
   const rows = db.prepare(`
     SELECT p.*,
       u.full_name AS created_by_name,
-      ua.full_name AS assigned_agent_name,
-      ua.phone AS assigned_agent_phone,
+      COALESCE(NULLIF(p.assigned_agent_name, ''), os.full_name, ua.full_name) AS assigned_agent_name,
+      COALESCE(NULLIF(p.assigned_agent_phone, ''), os.phone, ua.phone) AS assigned_agent_phone,
       eb.full_name AS external_broker_name,
       eb.phone AS external_broker_phone,
       c.full_name AS owner_client_name,
@@ -230,6 +279,7 @@ router.get('/', requireAuth, (req, res) => {
       (SELECT file_path FROM property_media pm WHERE pm.property_id = p.id AND pm.media_type = 'image' ORDER BY pm.is_cover DESC, pm.sort_order ASC LIMIT 1) AS cover_image
     FROM properties p
     LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN our_staff os ON os.id = p.assigned_agent_id
     LEFT JOIN users ua ON ua.id = p.assigned_agent_id
     LEFT JOIN external_brokers eb ON eb.id = p.external_broker_id
     LEFT JOIN clients c ON c.id = p.owner_client_id
@@ -256,6 +306,8 @@ router.get('/:id', requireAuth, (req, res) => {
   const row = db.prepare(`
     SELECT p.*,
       u.full_name AS created_by_name,
+      eb.full_name AS external_broker_name,
+      eb.phone AS external_broker_phone,
       c.full_name AS owner_client_name,
       c.phone AS owner_client_phone,
       co.office_name AS cooperating_office_name,
@@ -264,6 +316,7 @@ router.get('/:id', requireAuth, (req, res) => {
       CAST(julianday('now') - julianday(p.last_followup_at) AS INTEGER) AS days_since_followup
     FROM properties p
     LEFT JOIN users u ON u.id = p.created_by
+    LEFT JOIN external_brokers eb ON eb.id = p.external_broker_id
     LEFT JOIN clients c ON c.id = p.owner_client_id
     LEFT JOIN cooperating_offices co ON co.id = p.cooperating_office_id
     WHERE p.id = ?
@@ -403,7 +456,9 @@ router.post('/', requireAuth, (req, res) => {
         sale_method, asking_price, current_offer_price,
         monthly_income, annual_income, roi_percent,
         revenue_mode, expected_monthly_income, expected_annual_income, expected_roi_percent,
-        source_type, assigned_agent_id, external_broker_id, source_notes,
+        source_type, assigned_agent_id, assigned_agent_name, assigned_agent_phone,
+        external_broker_id, coop_broker_name, coop_broker_phone, source_notes,
+        location_provider,
         owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
         broker_tier, broker_rating, commission_split_preset,
@@ -414,7 +469,7 @@ router.post('/', requireAuth, (req, res) => {
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
     `).run(
       assignedCode,
@@ -451,9 +506,14 @@ router.post('/', requireAuth, (req, res) => {
       incomeMetrics.expected_annual_income,
       incomeMetrics.expected_roi_percent,
       body.source_type || 'direct_office',
-      body.assigned_agent_id ? Number(body.assigned_agent_id) : req.user.id,
+      body.assigned_agent_id ? Number(body.assigned_agent_id) : null,
+      body.assigned_agent_name || '',
+      body.assigned_agent_phone || '',
       body.external_broker_id ? Number(body.external_broker_id) : null,
+      body.coop_broker_name || '',
+      body.coop_broker_phone || '',
       body.source_notes || '',
+      body.location_provider || 'google',
       body.owner_client_id ? Number(body.owner_client_id) : null,
       body.owner_name_override || '',
       body.owner_phone_override || '',
@@ -711,8 +771,13 @@ router.put('/:id', requireAuth, (req, res) => {
         expected_roi_percent = ?,
         source_type = ?,
         assigned_agent_id = ?,
+        assigned_agent_name = ?,
+        assigned_agent_phone = ?,
         external_broker_id = ?,
+        coop_broker_name = ?,
+        coop_broker_phone = ?,
         source_notes = ?,
+        location_provider = ?,
         owner_client_id = ?,
         owner_name_override = ?,
         owner_phone_override = ?,
@@ -776,9 +841,14 @@ router.put('/:id', requireAuth, (req, res) => {
       incomeMetrics.expected_annual_income,
       incomeMetrics.expected_roi_percent,
       body.source_type || existing.source_type || 'direct_office',
-      body.assigned_agent_id ? Number(body.assigned_agent_id) : existing.assigned_agent_id,
+      body.assigned_agent_id ? Number(body.assigned_agent_id) : null,
+      body.assigned_agent_name || '',
+      body.assigned_agent_phone || '',
       body.external_broker_id ? Number(body.external_broker_id) : null,
+      body.coop_broker_name || '',
+      body.coop_broker_phone || '',
       body.source_notes || '',
+      body.location_provider || existing.location_provider || 'google',
       body.owner_client_id ? Number(body.owner_client_id) : null,
       body.owner_name_override || '',
       body.owner_phone_override || '',

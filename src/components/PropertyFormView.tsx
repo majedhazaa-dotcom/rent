@@ -129,6 +129,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [block, setBlock] = useState('');
   const [street, setStreet] = useState('');
   const [plotNumber, setPlotNumber] = useState('');
+  const [locationProvider, setLocationProvider] = useState<'google' | 'kuwait_finder'>('google');
+  const [paciNumber, setPaciNumber] = useState('');
+  const [kuwaitFinderMsg, setKuwaitFinderMsg] = useState('');
+  const [kuwaitFinderLoading, setKuwaitFinderLoading] = useState(false);
   const [mapUrl, setMapUrl] = useState('');
   const [mediaList, setMediaList] = useState<any[]>([]);
   const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; media_type: 'image' | 'video'; preview: string }>>([]);
@@ -185,26 +189,26 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   // Load reference data
   useEffect(() => {
-    apiFetch('/property-types')
+    apiFetch('/api/reports/property-types')
       .then((rows) => {
         if (Array.isArray(rows) && rows.length > 0) setPropertyTypes(rows);
       })
       .catch(() => {});
-    apiFetch('/site-natures')
+    apiFetch('/api/reports/site-natures')
       .then((rows) => {
         if (Array.isArray(rows) && rows.length > 0) setSiteNatures(rows.map((r: any) => r.name));
       })
       .catch(() => {});
-    apiFetch('/agents-list').then(setAgents).catch(() => {});
-    apiFetch('/offices').then(setOffices).catch(() => {});
-    apiFetch('/external-brokers').then(setExternalBrokers).catch(() => {});
+    apiFetch('/api/reports/agents-list').then(setAgents).catch(() => {});
+    apiFetch('/api/offices').then(setOffices).catch(() => {});
+    apiFetch('/api/reports/external-brokers').then(setExternalBrokers).catch(() => {});
   }, []);
 
   // Load existing property if editing/viewing
   useEffect(() => {
     if (!propertyId) return;
     setLoading(true);
-    apiFetch(`/properties/${propertyId}`)
+    apiFetch(`/api/properties/${propertyId}`)
       .then((p) => {
         setPropertyCode(p.property_code || '');
         setCreatedByName(p.created_by_name || user?.full_name || '');
@@ -213,10 +217,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
         const mappedSource = p.source_type === 'direct_owner' ? 'direct_office' : (p.source_type || 'direct_office');
         setSourceType(mappedSource as any);
-        setAssignedAgentId(p.assigned_agent_id ? String(p.assigned_agent_id) : (p.created_by ? String(p.created_by) : ''));
+        setAssignedAgentId(p.assigned_agent_id ? String(p.assigned_agent_id) : '');
         setCooperatingOfficeId(p.cooperating_office_id ? String(p.cooperating_office_id) : '');
-        setCoopBrokerName(p.cooperating_office_name || '');
-        setCoopBrokerPhone(p.owner_phone_override || '');
+        setCoopBrokerName(p.coop_broker_name || '');
+        setCoopBrokerPhone(p.coop_broker_phone || p.owner_phone_override || '');
         setExternalBrokerId(p.external_broker_id ? String(p.external_broker_id) : '');
         setSourceNotes(p.source_notes || '');
 
@@ -225,6 +229,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setBlock(p.block || '');
         setStreet(p.street || '');
         setPlotNumber(p.plot_number || '');
+        setLocationProvider(p.location_provider === 'kuwait_finder' ? 'kuwait_finder' : 'google');
+        setPaciNumber(p.paci_number || '');
         setMapUrl(p.map_url || '');
         setMediaList(Array.isArray(p.media) ? p.media : []);
 
@@ -437,10 +443,39 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     markDirty();
   };
 
+  const handleKuwaitFinderLookup = async () => {
+    const cleanPaci = paciNumber.replace(/\D/g, '').slice(0, 8);
+    if (cleanPaci.length !== 8) {
+      setKuwaitFinderMsg('يرجى إدخال الرقم الآلي للعنوان مكوّناً من 8 أرقام صحيحة.');
+      return;
+    }
+    setKuwaitFinderLoading(true);
+    setKuwaitFinderMsg('');
+    try {
+      const res = await apiFetch(`/api/properties/kuwait-finder/${cleanPaci}`);
+      if (res.found) {
+        if (res.governorate) setGovernorate(res.governorate);
+        if (res.area) setArea(res.area);
+        if (res.block) setBlock(res.block);
+        if (res.street) setStreet(res.street);
+        if (res.plot_number) setPlotNumber(res.plot_number);
+        if (res.map_url) setMapUrl(res.map_url);
+        setKuwaitFinderMsg('تم جلب بيانات العنوان بنجاح. يرجى مراجعتها قبل الحفظ.');
+        markDirty();
+      } else {
+        setKuwaitFinderMsg(res.message || 'تعذر جلب العنوان تلقائياً. يمكنك حفظ الرقم الآلي وإدخال العنوان يدوياً.');
+      }
+    } catch (err: any) {
+      setKuwaitFinderMsg(err.message || 'تعذر جلب العنوان. يمكنك حفظ الرقم الآلي وإدخال العنوان يدوياً.');
+    } finally {
+      setKuwaitFinderLoading(false);
+    }
+  };
+
   const handleAddExternalBroker = async () => {
     if (!newBrokerName.trim()) return;
     try {
-      const created = await apiFetch('/external-brokers', {
+      const created = await apiFetch('/api/reports/external-brokers', {
         method: 'POST',
         body: JSON.stringify({
           full_name: newBrokerName.trim(),
@@ -492,7 +527,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       arr.forEach((f) => form.append('files', f));
       form.append('media_type', mediaType);
       try {
-        const uploaded = await apiFetch(`/properties/${propertyId}/media`, {
+        const uploaded = await apiFetch(`/api/properties/${propertyId}/media`, {
           method: 'POST',
           body: form,
         });
@@ -514,7 +549,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const handleDeleteMedia = async (mediaId: number) => {
     if (!propertyId) return;
     try {
-      await apiFetch(`/properties/${propertyId}/media/${mediaId}`, { method: 'DELETE' });
+      await apiFetch(`/api/properties/${propertyId}/media/${mediaId}`, { method: 'DELETE' });
       setMediaList((prev) => prev.filter((m) => m.id !== mediaId));
     } catch (err: any) {
       setErrorMsg(err.message || 'تعذر حذف الملف');
@@ -526,7 +561,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     operation_type: 'sale',
     property_type: propertyType,
     source_type: sourceType,
-    assigned_agent_id: assignedAgentId ? Number(assignedAgentId) : user?.id,
+    assigned_agent_id: sourceType === 'direct_office' && assignedAgentId ? Number(assignedAgentId) : null,
+    assigned_agent_name: sourceType === 'direct_office' ? (selectedAgent?.full_name || '') : '',
+    assigned_agent_phone: sourceType === 'direct_office' ? (selectedAgent?.phone || '') : '',
     cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
     coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
     coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
@@ -537,6 +574,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     block,
     street,
     plot_number: plotNumber,
+    location_provider: locationProvider,
+    paci_number: locationProvider === 'kuwait_finder' ? paciNumber : paciNumber,
     map_url: mapUrl,
     area_sqm: showGroup3 ? (areaSqm ? Number(areaSqm) : null) : (areaSqm ? Number(areaSqm) : null),
     frontage: showGroup3 ? frontage : '',
@@ -582,7 +621,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       notes: u.notes,
     })),
     sale_method: saleMethod,
-    asking_price: ['limit', 'final'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
+    asking_price: (propertyType === 'land' ? ['limit', 'final', 'on_offer'].includes(saleMethod) : ['limit', 'final'].includes(saleMethod)) && askingPrice ? Number(askingPrice) : null,
     current_offer_price: hasOffer === 'نعم' && currentOfferPrice ? Number(currentOfferPrice) : null,
     offer_date: hasOffer === 'نعم' ? offerDate : undefined,
     followup_status: followupStatus,
@@ -607,8 +646,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     setSaving(true);
     try {
       const saved = propertyId
-        ? await apiFetch(`/properties/${propertyId}`, { method: 'PUT', body: JSON.stringify(payload) })
-        : await apiFetch('/properties', { method: 'POST', body: JSON.stringify(payload) });
+        ? await apiFetch(`/api/properties/${propertyId}`, { method: 'PUT', body: JSON.stringify(payload) })
+        : await apiFetch('/api/properties', { method: 'POST', body: JSON.stringify(payload) });
 
       const targetId = saved.id || propertyId;
       if (targetId && pendingFiles.length > 0) {
@@ -616,7 +655,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           const fd = new FormData();
           fd.append('files', item.file);
           fd.append('media_type', item.media_type);
-          await apiFetch(`/properties/${targetId}/media`, { method: 'POST', body: fd });
+          await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd });
         }
         setPendingFiles([]);
       }
@@ -779,7 +818,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 key={opt.value}
                 type="button"
                 disabled={!isEditMode}
-                onClick={() => { setSourceType(opt.value as any); markDirty(); }}
+                onClick={() => {
+                  const next = opt.value as any;
+                  setSourceType(next);
+                  if (propertyType === 'land') {
+                    if (next !== 'direct_office') setAssignedAgentId('');
+                    if (next !== 'cooperating_office') {
+                      setCooperatingOfficeId('');
+                      setCoopBrokerName('');
+                      setCoopBrokerPhone('');
+                    }
+                    if (next !== 'external_broker') setExternalBrokerId('');
+                  }
+                  markDirty();
+                }}
                 className={`py-2.5 px-4 rounded-xl border-2 text-sm font-bold transition cursor-pointer ${
                   sourceType === opt.value
                     ? 'bg-slate-900 text-amber-400 border-amber-500'
@@ -794,25 +846,26 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           {sourceType === 'direct_office' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div>
-                <label className={LABEL_CLS}>المسوق المسؤول في مكتبنا</label>
+                <label className={LABEL_CLS}>المسوق المسؤول</label>
                 <select
                   disabled={!isEditMode}
                   value={assignedAgentId}
                   onChange={(e) => { setAssignedAgentId(e.target.value); markDirty(); }}
                   className={INPUT_CLS}
                 >
-                  <option value="">اختر المسوق...</option>
+                  <option value="">اختر الموظف من قائمة موظفينا...</option>
                   {agents.map((a) => (
                     <option key={a.id} value={a.id}>{a.full_name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className={LABEL_CLS}>رقم هاتف المسوق (تلقائي)</label>
+                <label className={LABEL_CLS}>رقم التلفون (تلقائي)</label>
                 <input
                   type="text"
                   readOnly
-                  value={selectedAgent?.phone || 'غير مسجل'}
+                  value={selectedAgent?.phone || ''}
+                  placeholder="يظهر تلقائياً عند اختيار الموظف"
                   className={`${INPUT_CLS} bg-slate-100 font-mono`}
                   dir="ltr"
                 />
@@ -830,10 +883,18 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   onChange={(e) => {
                     const oid = e.target.value;
                     setCooperatingOfficeId(oid);
-                    const off = offices.find((o) => String(o.id) === oid);
-                    if (off) {
-                      setCoopBrokerName(off.contact_person || off.office_name);
-                      setCoopBrokerPhone((off.phones || [])[0] || '');
+                    if (propertyType === 'land') {
+                      setCoopBrokerName('');
+                      setCoopBrokerPhone('');
+                    } else {
+                      const off = offices.find((o) => String(o.id) === oid);
+                      if (off) {
+                        setCoopBrokerName(off.contact_person || off.office_name);
+                        setCoopBrokerPhone((off.phones || [])[0] || '');
+                      } else {
+                        setCoopBrokerName('');
+                        setCoopBrokerPhone('');
+                      }
                     }
                     markDirty();
                   }}
@@ -846,44 +907,50 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 </select>
               </div>
               <div>
-                <label className={LABEL_CLS}>الشخص المسؤول في المكتب</label>
-                {officePersonnel.length > 0 ? (
-                  <select
-                    disabled={!isEditMode}
-                    value={coopBrokerName}
-                    onChange={(e) => {
-                      const person = officePersonnel.find((p) => p.name === e.target.value);
-                      setCoopBrokerName(e.target.value);
-                      if (person?.phone) setCoopBrokerPhone(person.phone);
-                      markDirty();
-                    }}
-                    className={INPUT_CLS}
-                  >
-                    <option value="">اختر الشخص...</option>
-                    {officePersonnel.map((p, i) => (
-                      <option key={i} value={p.name}>{p.name} ({p.role})</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    disabled={!isEditMode}
-                    value={coopBrokerName}
-                    onChange={(e) => { setCoopBrokerName(e.target.value); markDirty(); }}
-                    placeholder="اسم المسؤول في المكتب"
-                    className={INPUT_CLS}
-                  />
-                )}
+                <label className={LABEL_CLS}>المسوق المسؤول</label>
+                {(() => {
+                  const staffList = propertyType === 'land'
+                    ? (Array.isArray(selectedOffice?.staff_members) ? selectedOffice.staff_members : []).filter((s: any) => s?.name).map((s: any) => ({ name: s.name, phone: s.phone || '', role: s.title || 'موظف' }))
+                    : officePersonnel;
+                  return staffList.length > 0 ? (
+                    <select
+                      disabled={!isEditMode || !cooperatingOfficeId}
+                      value={coopBrokerName}
+                      onChange={(e) => {
+                        const person = staffList.find((p: any) => p.name === e.target.value);
+                        setCoopBrokerName(e.target.value);
+                        setCoopBrokerPhone(person?.phone || '');
+                        markDirty();
+                      }}
+                      className={INPUT_CLS}
+                    >
+                      <option value="">{cooperatingOfficeId ? 'اختر الموظف من المكتب...' : 'اختر المكتب أولاً'}</option>
+                      {staffList.map((p: any, i: number) => (
+                        <option key={i} value={p.name}>{p.name}{p.role ? ` (${p.role})` : ''}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      disabled={!isEditMode || (propertyType === 'land' && !cooperatingOfficeId)}
+                      value={coopBrokerName}
+                      onChange={(e) => { setCoopBrokerName(e.target.value); markDirty(); }}
+                      placeholder={cooperatingOfficeId ? 'لا يوجد موظفون مسجلون في هذا المكتب' : 'اختر المكتب أولاً'}
+                      className={INPUT_CLS}
+                    />
+                  );
+                })()}
               </div>
               <div>
-                <label className={LABEL_CLS}>رقم الهاتف (قابل للتعديل)</label>
+                <label className={LABEL_CLS}>رقم التلفون</label>
                 <input
                   type="text"
+                  readOnly={propertyType === 'land'}
                   disabled={!isEditMode}
                   value={coopBrokerPhone}
                   onChange={(e) => { setCoopBrokerPhone(sanitizePhoneInput(e.target.value)); markDirty(); }}
-                  placeholder="8 أرقام"
-                  className={`${INPUT_CLS} font-mono`}
+                  placeholder="يظهر تلقائياً عند اختيار الموظف"
+                  className={`${INPUT_CLS} font-mono ${propertyType === 'land' ? 'bg-slate-100' : ''}`}
                   dir="ltr"
                 />
               </div>
@@ -895,7 +962,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-slate-700">المسوق العقاري الخارجي</label>
+                    <label className="text-xs font-bold text-slate-700">المسوق المسؤول (الوسطاء الخارجيون)</label>
                     {isEditMode && (
                       <button
                         type="button"
@@ -991,98 +1058,267 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
         {!collapsedGroups.g2 && (
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div>
-              <label className={LABEL_CLS}>المنطقة *</label>
-              <select
-                disabled={!isEditMode}
-                value={area}
-                onChange={(e) => handleAreaChange(e.target.value)}
-                className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
-              >
-                <option value="">اختر المنطقة...</option>
-                {GOVERNORATES.map((gov) => (
-                  <optgroup key={gov} label={gov}>
-                    {((KUWAIT_LOCATIONS as any)[gov] || []).map((ar: string) => (
+          {propertyType === 'land' ? (
+            <>
+              {/* Land Order: المحافظة -> المنطقة -> القطعة -> الشارع -> رقم العقار */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div>
+                  <label className={LABEL_CLS}>المحافظة *</label>
+                  <select
+                    disabled={!isEditMode}
+                    value={governorate}
+                    onChange={(e) => {
+                      const nextGov = e.target.value;
+                      setGovernorate(nextGov);
+                      const validAreas = (KUWAIT_LOCATIONS as any)[nextGov] || [];
+                      if (area && !validAreas.includes(area)) {
+                        setArea('');
+                      }
+                      markDirty();
+                    }}
+                    className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-red-500' : ''}`}
+                  >
+                    <option value="">اختر المحافظة...</option>
+                    {GOVERNORATES.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>المنطقة *</label>
+                  <select
+                    disabled={!isEditMode || !governorate}
+                    value={area}
+                    onChange={(e) => { setArea(e.target.value); markDirty(); }}
+                    className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
+                  >
+                    <option value="">{governorate ? 'اختر المنطقة...' : 'اختر المحافظة أولاً'}</option>
+                    {((KUWAIT_LOCATIONS as any)[governorate] || []).map((ar: string) => (
                       <option key={ar} value={ar}>{ar}</option>
                     ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={LABEL_CLS}>المحافظة *</label>
-              <select
-                disabled={!isEditMode}
-                value={governorate}
-                onChange={(e) => { setGovernorate(e.target.value); markDirty(); }}
-                className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-red-500' : ''}`}
-              >
-                <option value="">اختر المحافظة...</option>
-                {GOVERNORATES.map((g) => (
-                  <option key={g} value={g}>{g}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={LABEL_CLS}>القطعة</label>
-              <input
-                type="text"
-                disabled={!isEditMode}
-                value={block}
-                onChange={(e) => { setBlock(e.target.value); markDirty(); }}
-                placeholder="مثال: 4"
-                className={INPUT_CLS}
-              />
-            </div>
-            <div>
-              <label className={LABEL_CLS}>الشارع</label>
-              <input
-                type="text"
-                disabled={!isEditMode}
-                value={street}
-                onChange={(e) => { setStreet(e.target.value); markDirty(); }}
-                placeholder="رقم أو اسم الشارع"
-                className={INPUT_CLS}
-              />
-            </div>
-            <div>
-              <label className={LABEL_CLS}>رقم العقار / القسيمة / المبنى</label>
-              <input
-                type="text"
-                disabled={!isEditMode}
-                value={plotNumber}
-                onChange={(e) => { setPlotNumber(e.target.value); markDirty(); }}
-                placeholder="رقم العقار"
-                className={INPUT_CLS}
-              />
-            </div>
-          </div>
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>القطعة</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={block}
+                    onChange={(e) => { setBlock(e.target.value); markDirty(); }}
+                    placeholder="مثال: 4"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>الشارع</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={street}
+                    onChange={(e) => { setStreet(e.target.value); markDirty(); }}
+                    placeholder="رقم أو اسم الشارع"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>رقم العقار</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={plotNumber}
+                    onChange={(e) => { setPlotNumber(e.target.value); markDirty(); }}
+                    placeholder="رقم العقار"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[240px]">
-              <label className={LABEL_CLS}>رابط الموقع أو الإحداثيات (اختياري)</label>
-              <input
-                type="text"
-                disabled={!isEditMode}
-                value={mapUrl}
-                onChange={(e) => { setMapUrl(e.target.value); markDirty(); }}
-                placeholder="https://maps.google.com/?q=..."
-                className={INPUT_CLS}
-                dir="ltr"
-              />
-            </div>
-            {isEditMode && (
-              <button
-                type="button"
-                onClick={handleSmartMapCoords}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-100"
-              >
-                <MapPin className="w-4 h-4 text-amber-700" />
-                تحديد الموقع على الخريطة
-              </button>
-            )}
-          </div>
+              {/* Google Maps / Kuwait Finder Toggle */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700 ml-2">أداة تحديد الموقع:</span>
+                  <button
+                    type="button"
+                    disabled={!isEditMode}
+                    onClick={() => { setLocationProvider('google'); setKuwaitFinderMsg(''); markDirty(); }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                      locationProvider === 'google'
+                        ? 'bg-slate-900 text-amber-400 border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    خرائط Google
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isEditMode}
+                    onClick={() => { setLocationProvider('kuwait_finder'); markDirty(); }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                      locationProvider === 'kuwait_finder'
+                        ? 'bg-slate-900 text-amber-400 border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    كويت فايندر
+                  </button>
+                </div>
+
+                {locationProvider === 'kuwait_finder' && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <div className="w-56">
+                        <label className={LABEL_CLS}>الرقم الآلي للعنوان</label>
+                        <input
+                          type="text"
+                          disabled={!isEditMode}
+                          value={paciNumber}
+                          onChange={(e) => { setPaciNumber(sanitizePhoneInput(e.target.value)); markDirty(); }}
+                          placeholder="8 أرقام"
+                          className={`${INPUT_CLS} font-mono`}
+                          dir="ltr"
+                        />
+                      </div>
+                      {isEditMode && (
+                        <button
+                          type="button"
+                          disabled={kuwaitFinderLoading}
+                          onClick={handleKuwaitFinderLookup}
+                          className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          {kuwaitFinderLoading ? 'جاري الجلب...' : 'جلب العنوان'}
+                        </button>
+                      )}
+                    </div>
+                    {kuwaitFinderMsg && (
+                      <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        {kuwaitFinderMsg}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[240px]">
+                    <label className={LABEL_CLS}>رابط الموقع أو الإحداثيات (اختياري)</label>
+                    <input
+                      type="text"
+                      disabled={!isEditMode}
+                      value={mapUrl}
+                      onChange={(e) => { setMapUrl(e.target.value); markDirty(); }}
+                      placeholder="https://maps.google.com/?q=..."
+                      className={INPUT_CLS}
+                      dir="ltr"
+                    />
+                  </div>
+                  {isEditMode && (
+                    <button
+                      type="button"
+                      onClick={handleSmartMapCoords}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-100"
+                    >
+                      <MapPin className="w-4 h-4 text-amber-700" />
+                      تحديد الموقع على الخريطة
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div>
+                  <label className={LABEL_CLS}>المنطقة *</label>
+                  <select
+                    disabled={!isEditMode}
+                    value={area}
+                    onChange={(e) => handleAreaChange(e.target.value)}
+                    className={`${INPUT_CLS} ${fieldErrors.area ? 'border-red-500' : ''}`}
+                  >
+                    <option value="">اختر المنطقة...</option>
+                    {GOVERNORATES.map((gov) => (
+                      <optgroup key={gov} label={gov}>
+                        {((KUWAIT_LOCATIONS as any)[gov] || []).map((ar: string) => (
+                          <option key={ar} value={ar}>{ar}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>المحافظة *</label>
+                  <select
+                    disabled={!isEditMode}
+                    value={governorate}
+                    onChange={(e) => { setGovernorate(e.target.value); markDirty(); }}
+                    className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-red-500' : ''}`}
+                  >
+                    <option value="">اختر المحافظة...</option>
+                    {GOVERNORATES.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>القطعة</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={block}
+                    onChange={(e) => { setBlock(e.target.value); markDirty(); }}
+                    placeholder="مثال: 4"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>الشارع</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={street}
+                    onChange={(e) => { setStreet(e.target.value); markDirty(); }}
+                    placeholder="رقم أو اسم الشارع"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>رقم العقار / القسيمة / المبنى</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={plotNumber}
+                    onChange={(e) => { setPlotNumber(e.target.value); markDirty(); }}
+                    placeholder="رقم العقار"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[240px]">
+                  <label className={LABEL_CLS}>رابط الموقع أو الإحداثيات (اختياري)</label>
+                  <input
+                    type="text"
+                    disabled={!isEditMode}
+                    value={mapUrl}
+                    onChange={(e) => { setMapUrl(e.target.value); markDirty(); }}
+                    placeholder="https://maps.google.com/?q=..."
+                    className={INPUT_CLS}
+                    dir="ltr"
+                  />
+                </div>
+                {isEditMode && (
+                  <button
+                    type="button"
+                    onClick={handleSmartMapCoords}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-100"
+                  >
+                    <MapPin className="w-4 h-4 text-amber-700" />
+                    تحديد الموقع على الخريطة
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Photos & Videos (Optional) */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
@@ -1630,13 +1866,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           )}
 
           <div>
-            <label className={LABEL_CLS}>ملاحظات إضافية / الوصف العام للعقار (اختياري)</label>
+            <label className={LABEL_CLS}>{propertyType === 'land' ? 'ملاحظات إضافية' : 'ملاحظات إضافية / الوصف العام للعقار (اختياري)'}</label>
             <textarea
               disabled={!isEditMode}
               value={publicDescription}
               onChange={(e) => { setPublicDescription(e.target.value); markDirty(); }}
               rows={2}
-              placeholder="أي مواصفات عامة إضافية قابلة للعرض..."
+              placeholder={propertyType === 'land' ? 'أدخل أي مواصفات إضافية للأرض...' : 'أي مواصفات عامة إضافية قابلة للعرض...'}
               className={INPUT_CLS}
             />
           </div>
@@ -1670,9 +1906,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               </select>
             </div>
 
-            {['limit', 'final'].includes(saleMethod) && (
+            {((propertyType === 'land' && ['limit', 'final', 'on_offer'].includes(saleMethod)) || ['limit', 'final'].includes(saleMethod)) && (
               <div>
-                <label className={LABEL_CLS}>السعر المطلوب ({saleMethod === 'limit' ? 'حد' : 'نهائي'}) د.ك (اختياري)</label>
+                <label className={LABEL_CLS}>
+                  {propertyType === 'land'
+                    ? `المبلغ (${SALE_METHODS.find((m) => m.value === saleMethod)?.label || ''}) د.ك`
+                    : `السعر المطلوب (${saleMethod === 'limit' ? 'حد' : 'نهائي'}) د.ك (اختياري)`}
+                </label>
                 <input
                   type="text"
                   disabled={!isEditMode}
@@ -1721,8 +1961,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
               <div>
-                <label className={LABEL_CLS}>تسجيل السوم — هل توجد سومة حالية؟</label>
-                <select disabled={!isEditMode} value={hasOffer} onChange={(e) => { setHasOffer(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                <label className={LABEL_CLS}>{propertyType === 'land' ? 'هل تمت المساومة؟' : 'تسجيل السوم — هل توجد سومة حالية؟'}</label>
+                <select
+                  disabled={!isEditMode}
+                  value={hasOffer}
+                  onChange={(e) => {
+                    const ans = e.target.value as 'نعم' | 'لا';
+                    setHasOffer(ans);
+                    if (ans === 'لا') {
+                      setCurrentOfferPrice('');
+                    }
+                    markDirty();
+                  }}
+                  className={INPUT_CLS}
+                >
                   <option value="لا">لا</option>
                   <option value="نعم">نعم</option>
                 </select>
@@ -1730,7 +1982,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               {hasOffer === 'نعم' && (
                 <>
                   <div>
-                    <label className={LABEL_CLS}>قيمة السوم (د.ك)</label>
+                    <label className={LABEL_CLS}>{propertyType === 'land' ? 'مبلغ السوم (د.ك)' : 'قيمة السوم (د.ك)'}</label>
                     <input type="text" disabled={!isEditMode} value={currentOfferPrice} onChange={(e) => { setCurrentOfferPrice(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={`${INPUT_CLS} font-mono`} dir="ltr" />
                   </div>
                   <div>
