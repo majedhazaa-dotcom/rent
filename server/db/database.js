@@ -228,7 +228,10 @@ export function initSchema() {
   // Safe migrations for additional UI fields (map_url, site_nature_details, land_depth, land_shape, sale_method, bidder_phone)
   const propCols = db.prepare(`PRAGMA table_info(properties)`).all().map((c) => c.name);
   const addPropCol = (name, def) => {
-    if (!propCols.includes(name)) db.exec(`ALTER TABLE properties ADD COLUMN ${name} ${def};`);
+    if (!propCols.includes(name)) {
+      db.exec(`ALTER TABLE properties ADD COLUMN ${name} ${def};`);
+      propCols.push(name);
+    }
   };
   addPropCol('map_url', "TEXT DEFAULT ''");
   addPropCol('kuwait_finder_url', "TEXT DEFAULT ''");
