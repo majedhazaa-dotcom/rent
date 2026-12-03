@@ -562,3 +562,22 @@ test('Property source requires Villa responsible staff and enforces exclusive li
     db.exec('RELEASE source_validation_test');
   }
 });
+
+test('Site natures ordered list (9 items) and multi-direction property_directions parsing & DB storage', () => {
+  const snRows = db.prepare(`SELECT name FROM site_natures WHERE is_active = 1 ORDER BY sort_order ASC`).all().map((r) => r.name);
+  assert.deepEqual(snRows, [
+    'شارع واحد',
+    'شارع وسكة جانبية',
+    'شارع وسكة خلفية',
+    'بطن وظهر',
+    'زاوية شارعين',
+    'زاوية',
+    'ثلاث واجهات',
+    'ثلاث شوارع',
+    'أخرى',
+  ]);
+
+  const parsed = parseWhatsappOfferText('للبيع بيت في السرة شارع وسكة جانبية واجهة شرقية وشمالية مساحة 400م');
+  assert.equal(parsed.parsed.site_nature, 'شارع وسكة جانبية');
+  assert.deepEqual(parsed.parsed.property_directions, ['شرق', 'شمال']);
+});

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
+  PROPERTY_DIRECTIONS,
   KUWAIT_LOCATIONS,
   GOVERNORATES,
   SALE_METHODS,
@@ -190,6 +191,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [landDepth, setLandDepth] = useState('');
   const [siteNature, setSiteNature] = useState('');
   const [siteNatureDetails, setSiteNatureDetails] = useState('');
+  const [propertyDirections, setPropertyDirections] = useState<string[]>([]);
   const [chaletRow, setChaletRow] = useState('');
 
   // Group 4: Price & Somo
@@ -292,6 +294,14 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setLandDepth(p.land_depth || '');
         setSiteNature(p.site_nature || '');
         setSiteNatureDetails(p.site_nature_details || '');
+        const rawDirs = p.property_directions;
+        if (Array.isArray(rawDirs)) {
+          setPropertyDirections(rawDirs);
+        } else if (typeof rawDirs === 'string' && rawDirs.trim()) {
+          setPropertyDirections(rawDirs.split(/[،,]+/).map((d: string) => d.trim()).filter(Boolean));
+        } else {
+          setPropertyDirections([]);
+        }
         setChaletRow(p.chalet_row || '');
 
         const gs = p.general_specs || {};
@@ -709,6 +719,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       setAskingPrice(String(Math.round(Number(p.asking_price))));
     }
     if (p.site_nature) setSiteNature(p.site_nature);
+    if (Array.isArray(p.property_directions) && p.property_directions.length > 0) setPropertyDirections(p.property_directions);
     if (p.chalet_row) setChaletRow(p.chalet_row);
     setNotes((prev) => prev || `النص الأصلي:\n${item.raw}`);
     setShowSmartEntry(false);
@@ -761,6 +772,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     land_depth: landDepth,
     site_nature: siteNature,
     site_nature_details: siteNatureDetails,
+    property_directions: propertyDirections,
     chalet_row: propertyType === 'chalet' ? chaletRow : '',
     building_area_sqm: buildingAreaSqm ? Number(buildingAreaSqm) : null,
     housing_system: housingSystem,
@@ -1676,12 +1688,45 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               )}
             </div>
             <div>
-              <label className={LABEL_CLS}>ملاحظات الموقع</label>
+              <label className={LABEL_CLS}>واجهات العقار (يمكن اختيار أكثر من اتجاه)</label>
+              <div className="grid grid-cols-4 gap-2">
+                {PROPERTY_DIRECTIONS.map((dir) => {
+                  const checked = propertyDirections.includes(dir);
+                  return (
+                    <label
+                      key={dir}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                        checked
+                          ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
+                          : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setPropertyDirections((prev) =>
+                            prev.includes(dir) ? prev.filter((d) => d !== dir) : [...prev, dir]
+                          );
+                          markDirty();
+                        }}
+                        className="accent-[#D4AD58]"
+                      />
+                      <span>{dir}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <label className={LABEL_CLS}>
+                {siteNature === 'أخرى' ? 'وصف الموقع (أخرى) *' : 'ملاحظات الموقع'}
+              </label>
               <input
                 type="text"
                 value={siteNatureDetails}
                 onChange={(e) => { setSiteNatureDetails(e.target.value); markDirty(); }}
-                placeholder="ملاحظات حول الموقع والارتداد..."
+                placeholder={siteNature === 'أخرى' ? 'اكتب وصف موقع العقار...' : 'ملاحظات حول الموقع والارتداد...'}
                 className={INPUT_CLS}
               />
             </div>

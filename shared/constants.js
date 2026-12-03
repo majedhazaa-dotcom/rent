@@ -29,10 +29,22 @@ export const PROPERTY_TYPE_MAP = {
   ...Object.fromEntries(PROPERTY_TYPES.map((t) => [t.value, t])),
 };
 
+export const PROPERTY_DIRECTIONS = [
+  'شرق',
+  'غرب',
+  'شمال',
+  'جنوب',
+];
+
 export const SITE_NATURES = [
   'شارع واحد',
+  'شارع وسكة جانبية',
+  'شارع وسكة خلفية',
   'بطن وظهر',
+  'زاوية شارعين',
   'زاوية',
+  'ثلاث واجهات',
+  'ثلاث شوارع',
   'أخرى',
 ];
 

@@ -7,6 +7,8 @@ import {
   OPERATION_TYPES,
   PROPERTY_TYPES,
   PROPERTY_TYPE_MAP,
+  PROPERTY_DIRECTIONS,
+  SITE_NATURES,
   GOVERNORATES,
   FOLLOW_UP_STATUSES,
 } from '../../shared/constants.js';
@@ -34,6 +36,8 @@ export const PropertiesListView: React.FC<{
   const [govFilter, setGovFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [chaletRowFilter, setChaletRowFilter] = useState('');
+  const [siteNatureFilter, setSiteNatureFilter] = useState('');
+  const [directionFilter, setDirectionFilter] = useState('');
   const [previewItem, setPreviewItem] = useState<any | null>(null);
   const [brochureItem, setBrochureItem] = useState<any | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -54,6 +58,8 @@ export const PropertiesListView: React.FC<{
       ...(govFilter ? { governorate: govFilter } : {}),
       ...(statusFilter ? { followup_status: statusFilter } : {}),
       ...(chaletRowFilter ? { chalet_row: chaletRowFilter } : {}),
+      ...(siteNatureFilter ? { site_nature: siteNatureFilter } : {}),
+      ...(directionFilter ? { property_direction: directionFilter } : {}),
     });
     apiFetch(`/api/properties?${qs.toString()}`)
       .then(setItems)
@@ -62,7 +68,7 @@ export const PropertiesListView: React.FC<{
 
   useEffect(() => {
     load();
-  }, [tab, opFilter, typeFilter, govFilter, statusFilter, chaletRowFilter]);
+  }, [tab, opFilter, typeFilter, govFilter, statusFilter, chaletRowFilter, siteNatureFilter, directionFilter]);
 
   const handleOpenPreview = async (id: number) => {
     const full = await apiFetch(`/api/properties/${id}`);
@@ -182,7 +188,7 @@ export const PropertiesListView: React.FC<{
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-emerald-100 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-7 gap-3">
+      <div className="bg-white border border-emerald-100 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="sm:col-span-2 relative">
           <input
             type="text"
@@ -214,6 +220,14 @@ export const PropertiesListView: React.FC<{
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
           <option value="">كل الحالات</option>
           {FOLLOW_UP_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
+        <select value={siteNatureFilter} onChange={(e) => setSiteNatureFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل مواقع العقار</option>
+          {SITE_NATURES.map((sn) => <option key={sn} value={sn}>{sn}</option>)}
+        </select>
+        <select value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">كل الواجهات</option>
+          {PROPERTY_DIRECTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
       </div>
 
@@ -295,6 +309,7 @@ export const PropertiesListView: React.FC<{
                   <div className="flex flex-wrap gap-3 text-xs text-slate-500 mb-3">
                     {p.area_sqm && <span>المساحة: {p.area_sqm} م²</span>}
                     {p.site_nature && <span>الموقع: {p.site_nature}</span>}
+                    {p.property_directions && <span>الواجهات: {p.property_directions}</span>}
                     {p.property_type === 'chalet' && p.chalet_row && <span className="font-bold text-sky-700">صف الشالية: {p.chalet_row}</span>}
                     {p.asking_price && (
                       <span className="font-bold text-emerald-900">

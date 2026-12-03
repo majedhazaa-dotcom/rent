@@ -125,6 +125,7 @@ export function generateWhatsappMessage(property) {
     `📍 الموقع: ${property.governorate} - ${property.area}${property.block ? ` - قطعة ${property.block}` : ''}`,
     property.area_sqm ? `📐 المساحة: ${Number(property.area_sqm).toLocaleString('en-US')} م²` : null,
     property.site_nature ? `🧭 طبيعة الموقع: ${property.site_nature}` : null,
+    property.property_directions ? `🧭 واجهات العقار: ${Array.isArray(property.property_directions) ? property.property_directions.join('، ') : property.property_directions}` : null,
     property.property_type === 'chalet' && property.chalet_row ? `🏖️ صف الشالية: ${property.chalet_row}` : null,
     property.dimensions ? `📏 الأبعاد: ${property.dimensions}` : null,
     property.asking_price ? `💰 السعر المطلوب: ${Number(property.asking_price).toLocaleString('en-US')} د.ك` : null,

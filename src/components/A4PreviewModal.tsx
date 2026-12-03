@@ -63,6 +63,10 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
 
   const features: string[] = [];
   if (property.site_nature) features.push(`الموقع: ${property.site_nature}${property.site_nature_details ? ` (${property.site_nature_details})` : ''}`);
+  if (property.property_directions) {
+    const dirs = Array.isArray(property.property_directions) ? property.property_directions.join('، ') : property.property_directions;
+    if (dirs) features.push(`واجهات العقار: ${dirs}`);
+  }
   if (property.property_type === 'chalet' && property.chalet_row) features.push(`صف الشالية: ${property.chalet_row}`);
   if (property.land_shape) features.push(`واجهة الأرض: ${property.land_shape}`);
   if (property.dimensions) features.push(`الأبعاد: ${property.dimensions}`);

@@ -424,6 +424,7 @@ export function initSchema() {
   addPropCol('coop_broker_name', "TEXT DEFAULT ''");
   addPropCol('coop_broker_phone', "TEXT DEFAULT ''");
   addPropCol('chalet_row', "TEXT DEFAULT ''");
+  addPropCol('property_directions', "TEXT DEFAULT ''");
   addPropCol('location_provider', "TEXT DEFAULT 'google'");
   addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
   addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
@@ -501,10 +502,23 @@ export function initSchema() {
   const coopCols2 = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
   if (!coopCols2.includes('is_active')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;`);
 
-  if (db.prepare('SELECT COUNT(*) AS cnt FROM site_natures').get().cnt === 0) {
-    const insSn = db.prepare('INSERT OR IGNORE INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)');
-    ['شارع واحد', 'زاوية', 'رأس', 'بطن وظهر', 'أخرى'].forEach((name, idx) => insSn.run(name, idx + 1));
-  }
+  const orderedSiteNatures = [
+    'شارع واحد',
+    'شارع وسكة جانبية',
+    'شارع وسكة خلفية',
+    'بطن وظهر',
+    'زاوية شارعين',
+    'زاوية',
+    'ثلاث واجهات',
+    'ثلاث شوارع',
+    'أخرى',
+  ];
+  const upsertSn = db.prepare(`
+    INSERT INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)
+    ON CONFLICT(name) DO UPDATE SET sort_order = excluded.sort_order, is_active = 1
+  `);
+  orderedSiteNatures.forEach((name, idx) => upsertSn.run(name, idx + 1));
+  db.prepare(`UPDATE site_natures SET is_active = 0 WHERE name = 'رأس'`).run();
 
   if (db.prepare('SELECT COUNT(*) AS cnt FROM our_staff').get().cnt === 0) {
     const activeUsers = db.prepare('SELECT full_name, phone FROM users WHERE is_active = 1').all();

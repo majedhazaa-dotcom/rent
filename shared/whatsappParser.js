@@ -141,7 +141,17 @@ export function parseWhatsappOfferText(rawText = '') {
     mark('chalet_row', 'صف ثاني');
   }
 
-  // 9. Land Orientation (optional)
+  // 9. Property Directions (multi-select: شرق، غرب، شمال، جنوب) & Land Orientation
+  const dirKeywords = [
+    { dir: 'شرق', re: /شرقية|شرقيه|\bشرق\b/ },
+    { dir: 'غرب', re: /غربية|غربيه|\bغرب\b/ },
+    { dir: 'شمال', re: /شمالية|شماليه|\bشمال\b/ },
+    { dir: 'جنوب', re: /جنوبية|جنوبيه|\bجنوب\b/ },
+  ];
+  const matchedDirs = dirKeywords.filter((d) => d.re.test(norm)).map((d) => d.dir);
+  if (matchedDirs.length > 0) {
+    mark('property_directions', matchedDirs);
+  }
   for (const dir of LAND_ORIENTATIONS) {
     if (norm.includes(normalizeArabicText(dir))) {
       mark('land_shape', dir);

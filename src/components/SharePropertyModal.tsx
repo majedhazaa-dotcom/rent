@@ -67,6 +67,7 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
       }${visibility.showExactLocation && property.plot_number ? ` - رقم ${property.plot_number}` : ''}`,
       property.area_sqm ? `📐 المساحة: ${Number(property.area_sqm).toLocaleString('en-US')} م²` : null,
       property.site_nature ? `🧭 طبيعة الموقع: ${property.site_nature}` : null,
+      property.property_directions ? `🧭 واجهات العقار: ${Array.isArray(property.property_directions) ? property.property_directions.join('، ') : property.property_directions}` : null,
       property.property_type === 'chalet' && property.chalet_row ? `🏖️ صف الشالية: ${property.chalet_row}` : null,
       visibility.showPrice
         ? property.asking_price
