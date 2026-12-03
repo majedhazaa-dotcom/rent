@@ -357,3 +357,26 @@ test('Kuwait coordinates resolver parses exact map coords, falls back to area ce
   assert.equal(fallback.isExact, false);
   assert.ok(haversineDistanceKm(29.3117, 48.004, fallback.coords[0], fallback.coords[1]) < 10);
 });
+
+test('Investment building income units CHECK constraint and rented/vacant ROI calculations', () => {
+  assert.throws(() => {
+    db.prepare(`
+      INSERT INTO property_income_units (property_id, unit_category, model_name, unit_count, monthly_rent)
+      VALUES (?, 'invalid_category', 'اختبار', 1, 100)
+    `).run(fixtureProp.id);
+  }, /CHECK constraint failed/i);
+
+  const metrics = calculateIncomeMetrics([
+    { unit_category: 'apartment_model', unit_count: 15, rented_count: 15, vacant_count: 0, monthly_rent: 200, expected_rent: 200 },
+    { unit_category: 'apartment_model', unit_count: 10, rented_count: 8, vacant_count: 2, monthly_rent: 300, expected_rent: 350 },
+  ], 1000000, { revenueMode: 'detailed' });
+
+  // Actual: 15*200 + 8*300 = 3000 + 2400 = 5400/mo -> 64800/yr (6.48%)
+  // Expected: 5400 + 2*350 = 6100/mo -> 73200/yr (7.32%)
+  assert.equal(metrics.monthly_income, 5400);
+  assert.equal(metrics.annual_income, 64800);
+  assert.equal(metrics.roi_percent, 6.48);
+  assert.equal(metrics.expected_monthly_income, 6100);
+  assert.equal(metrics.expected_annual_income, 73200);
+  assert.equal(metrics.expected_roi_percent, 7.32);
+});

@@ -85,6 +85,19 @@ function resolveOrCreateCooperatingOffice({ name, phone, governorate, area, brok
   return info.lastInsertRowid;
 }
 
+const ALLOWED_UNIT_CATEGORIES = new Set(['apartment_model', 'shop', 'office', 'showroom', 'basement', 'floor']);
+
+function normalizeUnitCategory(raw = '') {
+  const val = String(raw || '').trim();
+  if (ALLOWED_UNIT_CATEGORIES.has(val)) return val;
+  if (val.includes('محل')) return 'shop';
+  if (val.includes('مكتب')) return 'office';
+  if (val.includes('معرض')) return 'showroom';
+  if (val.includes('سرداب')) return 'basement';
+  if (val.includes('دور') || val.includes('أخرى')) return 'floor';
+  return 'apartment_model';
+}
+
 function enrichProperty(row, user) {
   if (!row) return null;
   const parsed = {
@@ -598,7 +611,7 @@ router.post('/', requireAuth, (req, res) => {
       for (const u of incomeUnits) {
         insertUnit.run(
           propertyId,
-          u.unit_category || 'apartment_model',
+          normalizeUnitCategory(u.unit_category),
           u.model_name || 'نموذج',
           Number(u.unit_count) || 1,
           Number(u.monthly_rent) || 0,
@@ -606,6 +619,7 @@ router.post('/', requireAuth, (req, res) => {
           u.rooms_count ? Number(u.rooms_count) : null,
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
           JSON.stringify({
+            unit_type: u.unit_type || u.unit_category || '',
             rental_status: u.rental_status || 'مؤجر',
             rented_count: u.rented_count ?? null,
             vacant_count: u.vacant_count ?? null,
@@ -920,7 +934,7 @@ router.put('/:id', requireAuth, (req, res) => {
       for (const u of incomeUnits) {
         insertUnit.run(
           id,
-          u.unit_category || 'apartment_model',
+          normalizeUnitCategory(u.unit_category),
           u.model_name || 'نموذج',
           Number(u.unit_count) || 1,
           Number(u.monthly_rent) || 0,
@@ -928,6 +942,7 @@ router.put('/:id', requireAuth, (req, res) => {
           u.rooms_count ? Number(u.rooms_count) : null,
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
           JSON.stringify({
+            unit_type: u.unit_type || u.unit_category || '',
             rental_status: u.rental_status || 'مؤجر',
             rented_count: u.rented_count ?? null,
             vacant_count: u.vacant_count ?? null,

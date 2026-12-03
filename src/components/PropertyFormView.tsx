@@ -4,7 +4,7 @@ import {
   Building2, Calculator, MapPin, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, MessageCircle, X,
   Image as ImageIcon, Video, Check, FolderOpen, Tag, Sparkles, Mic, Camera,
-  ExternalLink, ShieldAlert, Clock
+  ExternalLink, ShieldAlert, Clock, Copy
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -34,6 +34,8 @@ interface PropertyFormViewProps {
   user: any;
   companySettings: Record<string, string>;
   onSaved: () => void;
+  onViewProperty?: (id: number) => void;
+  onNewProperty?: () => void;
   onCancel: () => void;
 }
 
@@ -97,9 +99,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   user,
   companySettings,
   onSaved,
+  onViewProperty,
+  onNewProperty,
   onCancel,
 }) => {
   const isAdmin = user?.role === 'admin' || user?.job_role === 'super_admin' || user?.job_role === 'sales_manager';
+  const [saveConfirmation, setSaveConfirmation] = useState<{
+    id: number;
+    property_code: string;
+    type_label: string;
+    area: string;
+    governorate: string;
+    is_draft: boolean;
+  } | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   // Master lists
   const [propertyTypes, setPropertyTypes] = useState<any[]>([]);
@@ -304,7 +317,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               ? Number(meta.vacant_count)
               : Math.max(0, total - rented);
             return {
-              unit_category: u.unit_category || 'شقة غرفة وصالة',
+              unit_category: meta.unit_type || u.unit_category || 'شقة غرفة وصالة',
               model_name: u.model_name || '',
               unit_count: total,
               rented_count: rented,
@@ -727,16 +740,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     revenue_mode: isIncomeBuilding ? 'detailed' : 'total',
     monthly_income: liveIncome.actualMonthly,
     expected_monthly_income: liveIncome.expectedMonthly,
-    income_units: incomeUnits.map((u) => ({
-      unit_category: u.unit_category,
-      model_name: u.model_name || u.unit_category,
-      unit_count: Number(u.unit_count) || 1,
-      rented_count: Number(u.rented_count) || 0,
-      vacant_count: Number(u.vacant_count) || 0,
-      monthly_rent: Number(u.monthly_rent) || 0,
-      expected_rent: Number(u.expected_rent) || 0,
-      notes: u.notes,
-    })),
+    income_units: incomeUnits.map((u) => {
+      const cat = u.unit_category || '';
+      const dbCategory = cat.includes('محل')
+        ? 'shop'
+        : cat.includes('مكتب')
+        ? 'office'
+        : cat.includes('أخرى')
+        ? 'floor'
+        : 'apartment_model';
+      return {
+        unit_category: dbCategory,
+        unit_type: cat,
+        model_name: u.model_name || cat || 'وحدة',
+        unit_count: Number(u.unit_count) || 1,
+        rented_count: Number(u.rented_count) || 0,
+        vacant_count: Number(u.vacant_count) || 0,
+        monthly_rent: Number(u.monthly_rent) || 0,
+        expected_rent: Number(u.expected_rent) || 0,
+        notes: u.notes,
+      };
+    }),
     sale_method: saleMethod,
     asking_price: ['limit', 'final'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
     current_offer_price: hasOffer === 'نعم' && currentOfferPrice ? Number(currentOfferPrice) : null,
@@ -779,8 +803,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       if (saved.property_code) setPropertyCode(saved.property_code);
       setIsDirty(false);
-      setSuccessMsg(isDraft ? 'تم حفظ العقار كمسودة بنجاح' : `تم حفظ العقار بنجاح (${saved.property_code || 'معتمد'})`);
-      onSaved();
+      setCopiedCode(false);
+      setSuccessMsg(isDraft ? 'تم حفظ العقار كمسودة بنجاح' : `تم حفظ العقار بنجاح (${saved.property_code || propertyCode || 'معتمد'})`);
+      setSaveConfirmation({
+        id: Number(targetId),
+        property_code: saved.property_code || propertyCode || (isDraft ? 'مسودة بدون رمز' : ''),
+        type_label: currentTypeObj?.label || propertyType,
+        area: area || '—',
+        governorate: governorate || '',
+        is_draft: isDraft,
+      });
     } catch (err: any) {
       setErrorMsg(err.message || 'حدث خطأ أثناء حفظ العقار');
     } finally {
@@ -2055,6 +2087,85 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             setShowA4Modal(true);
           }}
         />
+      )}
+
+      {saveConfirmation && (
+        <div className="fixed inset-0 z-50 bg-[#142840]/60 backdrop-blur-xs flex items-center justify-center p-4" dir="rtl">
+          <div className="bg-white rounded-2xl border-2 border-[#D4AD58] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="bg-[#142840] text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-[#D4AD58]">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-[#D4AD58]" />
+                <span className="font-black text-base">
+                  {saveConfirmation.is_draft ? 'تم حفظ المسودة بنجاح' : 'تم حفظ العقار بنجاح'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setSaveConfirmation(null); onSaved(); }}
+                className="text-slate-300 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="bg-[#E0F1DF] border border-[#237B3B]/30 rounded-xl p-4 space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#142840]">رمز العقار التلقائي:</span>
+                  <span className="px-3 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-black font-mono" dir="ltr">
+                    {saveConfirmation.property_code}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#142840]">نوع العقار:</span>
+                  <span className="font-extrabold text-[#237B3B]">{saveConfirmation.type_label}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#142840]">المنطقة:</span>
+                  <span className="font-extrabold text-[#142840]">
+                    {saveConfirmation.governorate ? `${saveConfirmation.governorate} - ` : ''}{saveConfirmation.area}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = saveConfirmation.id;
+                    setSaveConfirmation(null);
+                    if (onViewProperty) onViewProperty(id);
+                    else onSaved();
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-[#142840] text-white text-xs font-extrabold cursor-pointer hover:bg-[#1e3a5c]"
+                >
+                  عرض العقار
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(saveConfirmation.property_code).catch(() => {});
+                    setCopiedCode(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl bg-[#F3D78D] text-[#142840] text-xs font-extrabold cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedCode ? 'تم النسخ ✓' : 'نسخ رمز العقار'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaveConfirmation(null);
+                    if (onNewProperty) onNewProperty();
+                    else onSaved();
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  إضافة عقار جديد
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

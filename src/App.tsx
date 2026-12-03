@@ -286,10 +286,13 @@ export function App() {
           )}
           {view === 'property_form' && (
             <PropertyFormView
+              key={editingPropertyId || 'new'}
               propertyId={editingPropertyId}
               user={user}
               companySettings={companySettings}
               onSaved={() => setView('properties')}
+              onViewProperty={openEditProperty}
+              onNewProperty={openNewProperty}
               onCancel={() => setView('properties')}
             />
           )}
