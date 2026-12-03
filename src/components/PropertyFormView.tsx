@@ -519,7 +519,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const isSingleUnitIncome = ['shop', 'office'].includes(propertyType);
 
   const liveIncome = useMemo(() => {
-    const price = ['limit', 'final'].includes(saleMethod) ? (Number(askingPrice) || 0) : 0;
+    const price = ['limit', 'final', 'review'].includes(saleMethod) ? (Number(askingPrice) || 0) : 0;
     let actualMonthly = 0;
     let expectedMonthly = 0;
 
@@ -549,7 +549,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   // Illogical values check (Section 9 — warning only)
   const illogicalWarnings = useMemo(() => {
-    const price = ['limit', 'final'].includes(saleMethod) ? Number(askingPrice) || 0 : 0;
+    const price = ['limit', 'final', 'review'].includes(saleMethod) ? Number(askingPrice) || 0 : 0;
     return detectIllogicalPropertyValues({ area_sqm: areaSqm, asking_price: price });
   }, [areaSqm, askingPrice, saleMethod]);
 
@@ -820,7 +820,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       };
     }),
     sale_method: saleMethod,
-    asking_price: ['limit', 'final'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
+    asking_price: ['limit', 'final', 'review'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
     current_offer_price: hasOffer === 'نعم' && currentOfferPrice ? Number(currentOfferPrice) : null,
     offer_date: hasOffer === 'نعم' ? offerDate : undefined,
     followup_status: followupStatus,
@@ -1733,12 +1733,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           </div>
         </div>
 
-        {/* Group 4: بيانات السعر */}
+        {/* Group 4: السعر */}
         <div className={CARD_CLS}>
           <div className={CARD_HDR_NAVY}>
             <span className="font-extrabold text-sm flex items-center gap-2">
               <Tag className="w-4 h-4 text-[#D4AD58]" />
-              بيانات السعر (د.ك)
+              السعر
             </span>
           </div>
           <div className="p-4 space-y-3">
@@ -1753,7 +1753,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {SALE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
               </div>
-              {['limit', 'final'].includes(saleMethod) && (
+              {['limit', 'final', 'review'].includes(saleMethod) && (
                 <div>
                   <label className={LABEL_CLS}>المبلغ (د.ك)</label>
                   <input
