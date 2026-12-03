@@ -295,10 +295,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setSiteNature(p.site_nature || '');
         setSiteNatureDetails(p.site_nature_details || '');
         const rawDirs = p.property_directions;
-        if (Array.isArray(rawDirs)) {
-          setPropertyDirections(rawDirs);
+        if (Array.isArray(rawDirs) && rawDirs.length > 0) {
+          setPropertyDirections([String(rawDirs[0]).trim()].filter(Boolean));
         } else if (typeof rawDirs === 'string' && rawDirs.trim()) {
-          setPropertyDirections(rawDirs.split(/[،,]+/).map((d: string) => d.trim()).filter(Boolean));
+          const firstDir = rawDirs.split(/[،,]+/).map((d: string) => d.trim()).filter(Boolean)[0];
+          setPropertyDirections(firstDir ? [firstDir] : []);
         } else {
           setPropertyDirections([]);
         }
@@ -719,7 +720,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       setAskingPrice(String(Math.round(Number(p.asking_price))));
     }
     if (p.site_nature) setSiteNature(p.site_nature);
-    if (Array.isArray(p.property_directions) && p.property_directions.length > 0) setPropertyDirections(p.property_directions);
+    if (Array.isArray(p.property_directions) && p.property_directions.length > 0) setPropertyDirections([p.property_directions[0]]);
     if (p.chalet_row) setChaletRow(p.chalet_row);
     setNotes((prev) => prev || `النص الأصلي:\n${item.raw}`);
     setShowSmartEntry(false);
@@ -1688,32 +1689,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               )}
             </div>
             <div>
-              <label className={LABEL_CLS}>واجهات العقار (يمكن اختيار أكثر من اتجاه)</label>
+              <label className={LABEL_CLS}>واجهات العقار</label>
               <div className="grid grid-cols-4 gap-2">
                 {PROPERTY_DIRECTIONS.map((dir) => {
                   const checked = propertyDirections.includes(dir);
                   return (
-                    <label
+                    <button
                       key={dir}
+                      type="button"
+                      onClick={() => {
+                        setPropertyDirections(checked ? [] : [dir]);
+                        markDirty();
+                      }}
                       className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
                         checked
-                          ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
-                          : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0]'
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-500 shadow-xs'
+                          : 'bg-white text-[#142840] border-[#CDD5E0] hover:bg-slate-50'
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => {
-                          setPropertyDirections((prev) =>
-                            prev.includes(dir) ? prev.filter((d) => d !== dir) : [...prev, dir]
-                          );
-                          markDirty();
-                        }}
-                        className="accent-[#D4AD58]"
-                      />
+                      {checked && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
                       <span>{dir}</span>
-                    </label>
+                    </button>
                   );
                 })}
               </div>

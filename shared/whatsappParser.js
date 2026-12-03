@@ -150,7 +150,7 @@ export function parseWhatsappOfferText(rawText = '') {
   ];
   const matchedDirs = dirKeywords.filter((d) => d.re.test(norm)).map((d) => d.dir);
   if (matchedDirs.length > 0) {
-    mark('property_directions', matchedDirs);
+    mark('property_directions', [matchedDirs[0]]);
   }
   for (const dir of LAND_ORIENTATIONS) {
     if (norm.includes(normalizeArabicText(dir))) {

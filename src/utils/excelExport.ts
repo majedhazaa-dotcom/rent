@@ -126,7 +126,11 @@ export async function exportPropertiesToExcel(items: any[], user: any, isDraftTa
     const canSeePhone = isAdminOrManager || (p.created_by === user?.id && !p.owner_details_hidden);
     const rawOwnerPhone = p.owner_phone_override || p.owner_client_phone || '';
     const safeOwnerPhone = canSeePhone ? rawOwnerPhone : (rawOwnerPhone ? 'محجوب' : '');
-    const siteAndShape = [p.site_nature, p.land_shape ? `واجهة ${p.land_shape}` : ''].filter(Boolean).join(' • ');
+    const siteAndShape = [
+      p.site_nature,
+      p.property_directions ? `واجهة ${p.property_directions}` : '',
+      p.land_shape ? `واجهة ${p.land_shape}` : '',
+    ].filter(Boolean).join(' • ');
 
     return [
       p.paci_number || '',

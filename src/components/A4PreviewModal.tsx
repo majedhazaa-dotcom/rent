@@ -252,6 +252,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
                       value={
                         [
                           property.site_nature || null,
+                          property.property_directions ? `واجهة ${Array.isArray(property.property_directions) ? property.property_directions.join('، ') : property.property_directions}` : null,
                           property.property_type === 'chalet' && property.chalet_row ? `صف الشالية: ${property.chalet_row}` : null,
                           property.land_shape ? `واجهة ${property.land_shape}` : null,
                           property.site_nature_details || null,

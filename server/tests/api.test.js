@@ -563,7 +563,7 @@ test('Property source requires Villa responsible staff and enforces exclusive li
   }
 });
 
-test('Site natures ordered list (9 items) and multi-direction property_directions parsing & DB storage', () => {
+test('Site natures ordered list (9 items) and single-direction property_directions parsing & DB storage', () => {
   const snRows = db.prepare(`SELECT name FROM site_natures WHERE is_active = 1 ORDER BY sort_order ASC`).all().map((r) => r.name);
   assert.deepEqual(snRows, [
     'شارع واحد',
@@ -579,5 +579,21 @@ test('Site natures ordered list (9 items) and multi-direction property_direction
 
   const parsed = parseWhatsappOfferText('للبيع بيت في السرة شارع وسكة جانبية واجهة شرقية وشمالية مساحة 400م');
   assert.equal(parsed.parsed.site_nature, 'شارع وسكة جانبية');
-  assert.deepEqual(parsed.parsed.property_directions, ['شرق', 'شمال']);
+  assert.deepEqual(parsed.parsed.property_directions, ['شرق']);
+
+  db.exec('SAVEPOINT direction_test');
+  try {
+    const admin = db.prepare(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`).get();
+    const ins = db.prepare(`
+      INSERT INTO properties (
+        property_code, is_draft, operation_type, property_type,
+        governorate, area, site_nature, property_directions, created_by, followup_status
+      ) VALUES ('V-DIR-01', 0, 'sale', 'villa', 'العاصمة', 'السرة', 'شارع واحد', 'شمال', ?, 'available')
+    `).run(admin.id);
+    const saved = db.prepare(`SELECT property_directions FROM properties WHERE id = ?`).get(ins.lastInsertRowid);
+    assert.equal(saved.property_directions, 'شمال');
+  } finally {
+    db.exec('ROLLBACK TO direction_test');
+    db.exec('RELEASE direction_test');
+  }
 });
