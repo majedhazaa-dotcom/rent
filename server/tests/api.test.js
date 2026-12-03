@@ -11,9 +11,11 @@ import {
   findDuplicateProperties,
   findPhoneMatchedProperties,
   validatePropertyPayload,
+  validatePropertyPayloadWithDetails,
   validateClientPayload,
   validateClientRequestPayload,
 } from '../utils/validation.js';
+import { normalizeKuwaitPhone } from '../../shared/validationRules.js';
 import { findMatchesForRequest, findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
@@ -145,6 +147,7 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
   });
   assert.ok(invalidProp.length >= 2);
 
+  const staffRow = db.prepare(`SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 AND length(phone) = 8 LIMIT 1`).get();
   const validProp = validatePropertyPayload({
     operation_type: 'sale',
     property_type: 'investment_building',
@@ -156,8 +159,9 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
     area_sqm: 500,
     site_nature: 'شارع واحد',
     source_type: 'direct_office',
-    assigned_agent_name: 'محمد العتيبي',
-    assigned_agent_phone: '99887766',
+    assigned_agent_id: staffRow.id,
+    assigned_agent_name: staffRow.full_name,
+    assigned_agent_phone: staffRow.phone,
   });
   assert.equal(validProp.length, 0);
 
@@ -307,6 +311,7 @@ test('External brokers custom commission split must sum to 100%', () => {
   });
   assert.ok(badSplit.length > 0);
 
+  const staffRow = db.prepare(`SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 AND length(phone) = 8 LIMIT 1`).get();
   const validSplit = validatePropertyPayload({
     operation_type: 'sale',
     property_type: 'villa',
@@ -317,11 +322,10 @@ test('External brokers custom commission split must sum to 100%', () => {
     plot_number: '149',
     area_sqm: 500,
     site_nature: 'شارع واحد',
-    source_type: 'cooperating_office',
-    assigned_agent_id: 1,
-    assigned_agent_phone: '99112233',
-    coop_broker_name: 'مكتب الخليج',
-    coop_broker_phone: '99887766',
+    source_type: 'direct_office',
+    assigned_agent_id: staffRow.id,
+    assigned_agent_name: staffRow.full_name,
+    assigned_agent_phone: staffRow.phone,
     commission_split_preset: 'نسبة مخصصة',
     our_split_pct: 70,
     broker_split_pct: 30,
@@ -386,6 +390,7 @@ test('Investment building income units CHECK constraint and rented/vacant ROI ca
 });
 
 test('Chalet property type supports independent CH code, validation, WhatsApp parser, and chalet_row', () => {
+  const staffRow = db.prepare(`SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 AND length(phone) = 8 LIMIT 1`).get();
   const validErrs = validatePropertyPayload({
     operation_type: 'sale',
     property_type: 'chalet',
@@ -398,8 +403,9 @@ test('Chalet property type supports independent CH code, validation, WhatsApp pa
     site_nature: 'شارع واحد',
     chalet_row: 'صف أول',
     source_type: 'direct_office',
-    assigned_agent_id: 1,
-    assigned_agent_phone: '99887766',
+    assigned_agent_id: staffRow.id,
+    assigned_agent_name: staffRow.full_name,
+    assigned_agent_phone: staffRow.phone,
   });
   assert.equal(validErrs.length, 0);
 
@@ -448,64 +454,111 @@ test('Chalet property type supports independent CH code, validation, WhatsApp pa
   }
 });
 
-test('Property source requires Villa responsible staff for direct, cooperating_office, and external_broker', () => {
-  const base = {
-    operation_type: 'sale',
-    property_type: 'villa',
-    governorate: 'العاصمة',
-    area: 'السرة',
-    block: '2',
-    street: '4',
-    plot_number: '15',
-    area_sqm: 400,
-    site_nature: 'شارع واحد',
-  };
+test('Property source requires Villa responsible staff and enforces exclusive list matching with country-code normalization', () => {
+  assert.equal(normalizeKuwaitPhone('+965 9911-2233'), '99112233');
+  assert.equal(normalizeKuwaitPhone('0096599887766'), '99887766');
+  assert.equal(normalizeKuwaitPhone('96599776655'), '99776655');
 
-  // Missing responsible staff must fail even for cooperating_office & external_broker
-  const missingAgentCoop = validatePropertyPayload({
-    ...base,
-    source_type: 'cooperating_office',
-    cooperating_office_id: 1,
-    coop_broker_name: 'أحمد',
-    coop_broker_phone: '99887766',
-  });
-  assert.ok(missingAgentCoop.length > 0);
+  db.exec('SAVEPOINT source_validation_test');
+  try {
+    const staffId = db.prepare(`INSERT INTO our_staff (full_name, job_title, phone, is_active) VALUES ('سعد الفضلي', 'موظف', '99112233', 1)`).run().lastInsertRowid;
+    const officeId = db.prepare(`
+      INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, staff_members, is_active)
+      VALUES ('مكتب الخليج المتعاون', 'خالد المكتب', '["99887766"]', '["السرة"]', ?, 1)
+    `).run(JSON.stringify([{ title: 'مدير', name: 'خالد المكتب', phone: '99887766' }])).lastInsertRowid;
+    const extId = db.prepare(`INSERT INTO external_brokers (full_name, phone, is_active) VALUES ('بدر الخارجي', '99776655', 1)`).run().lastInsertRowid;
 
-  const missingAgentExt = validatePropertyPayload({
-    ...base,
-    source_type: 'external_broker',
-    external_broker_id: 1,
-    external_broker_phone: '99776655',
-  });
-  assert.ok(missingAgentExt.length > 0);
+    const base = {
+      operation_type: 'sale',
+      property_type: 'villa',
+      governorate: 'العاصمة',
+      area: 'السرة',
+      block: '2',
+      street: '4',
+      plot_number: '15',
+      area_sqm: 400,
+      site_nature: 'شارع واحد',
+    };
 
-  // All 3 valid cases pass with assigned_agent_id + 8-digit phone
-  const directOk = validatePropertyPayload({
-    ...base,
-    source_type: 'direct_office',
-    assigned_agent_id: 1,
-    assigned_agent_phone: '99112233',
-  });
-  assert.equal(directOk.length, 0);
+    // 1. Missing responsible staff must fail even for cooperating_office & external_broker
+    assert.ok(validatePropertyPayload({
+      ...base,
+      source_type: 'cooperating_office',
+      cooperating_office_id: officeId,
+      coop_broker_name: 'خالد المكتب',
+      coop_broker_phone: '99887766',
+    }).length > 0);
 
-  const coopOk = validatePropertyPayload({
-    ...base,
-    source_type: 'cooperating_office',
-    assigned_agent_id: 1,
-    assigned_agent_phone: '99112233',
-    cooperating_office_id: 1,
-    coop_broker_name: 'أحمد',
-    coop_broker_phone: '99887766',
-  });
-  assert.equal(coopOk.length, 0);
+    // 2. Unregistered Villa staff phone -> exact error message
+    const badStaff = validatePropertyPayloadWithDetails({
+      ...base,
+      source_type: 'direct_office',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '99000001',
+    });
+    assert.equal(badStaff.fieldErrors.assigned_agent_phone, 'رقم الهاتف غير مسجل ضمن موظفي شركة فيلا');
 
-  const extOk = validatePropertyPayload({
-    ...base,
-    source_type: 'external_broker',
-    assigned_agent_id: 1,
-    assigned_agent_phone: '99112233',
-    external_broker_id: 1,
-    external_broker_phone: '99776655',
-  });
-  assert.equal(extOk.length, 0);
+    // 3. Cross-list rejection: Villa staff phone used as cooperating office -> exact error message
+    const crossCoop = validatePropertyPayloadWithDetails({
+      ...base,
+      source_type: 'cooperating_office',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '+96599112233',
+      cooperating_office_id: officeId,
+      coop_broker_name: 'خالد المكتب',
+      coop_broker_phone: '99112233',
+    });
+    assert.equal(crossCoop.fieldErrors.coop_broker_phone, 'رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد');
+
+    // 4. Cross-list rejection: Cooperating office phone used as external broker -> exact error message
+    const crossExt = validatePropertyPayloadWithDetails({
+      ...base,
+      source_type: 'external_broker',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '0096599112233',
+      external_broker_id: extId,
+      external_broker_phone: '99887766',
+    });
+    assert.equal(crossExt.fieldErrors.external_broker_phone, 'رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين');
+
+    // 5. All 3 valid cases pass (even with country codes)
+    assert.equal(validatePropertyPayload({
+      ...base,
+      source_type: 'direct_office',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '+965 99112233',
+    }).length, 0);
+
+    assert.equal(validatePropertyPayload({
+      ...base,
+      source_type: 'cooperating_office',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '99112233',
+      cooperating_office_id: officeId,
+      coop_broker_name: 'خالد المكتب',
+      coop_broker_phone: '0096599887766',
+    }).length, 0);
+
+    assert.equal(validatePropertyPayload({
+      ...base,
+      source_type: 'external_broker',
+      assigned_agent_id: staffId,
+      assigned_agent_phone: '99112233',
+      external_broker_id: extId,
+      external_broker_phone: '96599776655',
+    }).length, 0);
+
+    // 6. DB trigger rejects invalid assigned_agent_id
+    assert.throws(() => {
+      db.prepare(`
+        INSERT INTO properties (
+          property_code, is_draft, operation_type, property_type,
+          governorate, area, assigned_agent_id, created_by, followup_status
+        ) VALUES ('V-BAD-01', 0, 'sale', 'villa', 'العاصمة', 'السرة', 999999, 1, 'available')
+      `).run();
+    }, /DB_VALIDATION/i);
+  } finally {
+    db.exec('ROLLBACK TO source_validation_test');
+    db.exec('RELEASE source_validation_test');
+  }
 });

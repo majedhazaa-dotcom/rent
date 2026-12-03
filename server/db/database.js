@@ -610,6 +610,15 @@ export function initSchema() {
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
              AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
           THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
+        WHEN NEW.assigned_agent_id IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_agent_id)
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن موظفي شركة فيلا')
+        WHEN NEW.is_draft = 0 AND NEW.source_type = 'cooperating_office'
+             AND (NEW.cooperating_office_id IS NULL OR NOT EXISTS (SELECT 1 FROM cooperating_offices WHERE id = NEW.cooperating_office_id))
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد')
+        WHEN NEW.is_draft = 0 AND NEW.source_type = 'external_broker'
+             AND (NEW.external_broker_id IS NULL OR NOT EXISTS (SELECT 1 FROM external_brokers WHERE id = NEW.external_broker_id))
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين')
       END;
     END;
 
@@ -625,6 +634,15 @@ export function initSchema() {
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
              AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
           THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
+        WHEN NEW.assigned_agent_id IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_agent_id)
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن موظفي شركة فيلا')
+        WHEN NEW.is_draft = 0 AND NEW.source_type = 'cooperating_office'
+             AND (NEW.cooperating_office_id IS NULL OR NOT EXISTS (SELECT 1 FROM cooperating_offices WHERE id = NEW.cooperating_office_id))
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد')
+        WHEN NEW.is_draft = 0 AND NEW.source_type = 'external_broker'
+             AND (NEW.external_broker_id IS NULL OR NOT EXISTS (SELECT 1 FROM external_brokers WHERE id = NEW.external_broker_id))
+          THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين')
       END;
     END;
 

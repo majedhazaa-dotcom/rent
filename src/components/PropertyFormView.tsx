@@ -20,6 +20,7 @@ import { PropertyTypeBuilderModal } from './PropertyTypeBuilderModal';
 import { SharePropertyModal, ShareVisibilityOptions } from './SharePropertyModal';
 import {
   sanitizePhoneInput,
+  normalizeKuwaitPhone,
   sanitizeWholeAmountInput,
   formatAmountInput,
   validatePropertyFields,
@@ -436,40 +437,69 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     return filtered;
   }, [selectedOffice]);
 
-  // Reverse phone -> name binding for Group 1
+  // Reverse phone -> name binding for Group 1 (exclusive per list, country-code normalized)
   const handleDirectPhoneChange = (val: string) => {
-    const clean = sanitizePhoneInput(val);
+    const clean = normalizeKuwaitPhone(val);
     setAssignedAgentPhone(clean);
     if (clean.length === 8) {
-      const matched = agents.find((a) => sanitizePhoneInput(a.phone || '') === clean);
-      if (matched) setAssignedAgentId(String(matched.id));
+      const matched = agents.find((a) => normalizeKuwaitPhone(a.phone || '') === clean);
+      if (matched) {
+        setAssignedAgentId(String(matched.id));
+        setFieldErrors((prev) => ({ ...prev, assigned_agent_id: '', assigned_agent_phone: '' }));
+      } else {
+        setAssignedAgentId('');
+        setFieldErrors((prev) => ({ ...prev, assigned_agent_phone: 'رقم الهاتف غير مسجل ضمن موظفي شركة فيلا' }));
+      }
+    } else {
+      setFieldErrors((prev) => ({ ...prev, assigned_agent_phone: '' }));
     }
     markDirty();
   };
 
   const handleCoopPhoneChange = (val: string) => {
-    const clean = sanitizePhoneInput(val);
+    const clean = normalizeKuwaitPhone(val);
     setCoopBrokerPhone(clean);
     if (clean.length === 8) {
-      for (const off of offices) {
+      let foundPerson: { officeId: string; name: string } | null = null;
+      const targetOffices = cooperatingOfficeId
+        ? offices.filter((o) => String(o.id) === cooperatingOfficeId)
+        : offices;
+      for (const off of targetOffices) {
         const staff = Array.isArray(off.staff_members) ? off.staff_members : [];
-        const person = staff.find((s: any) => sanitizePhoneInput(s.phone || '') === clean);
+        const person = staff.find((s: any) => normalizeKuwaitPhone(s.phone || '') === clean);
         if (person) {
-          setCooperatingOfficeId(String(off.id));
-          setCoopBrokerName(person.name);
+          foundPerson = { officeId: String(off.id), name: person.name };
           break;
         }
       }
+      if (foundPerson) {
+        setCooperatingOfficeId(foundPerson.officeId);
+        setCoopBrokerName(foundPerson.name);
+        setFieldErrors((prev) => ({ ...prev, cooperating_office_id: '', coop_broker_name: '', coop_broker_phone: '' }));
+      } else {
+        setCoopBrokerName('');
+        setFieldErrors((prev) => ({ ...prev, coop_broker_phone: 'رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد' }));
+      }
+    } else {
+      setFieldErrors((prev) => ({ ...prev, coop_broker_phone: '' }));
     }
     markDirty();
   };
 
   const handleExternalPhoneChange = (val: string) => {
-    const clean = sanitizePhoneInput(val);
+    const clean = normalizeKuwaitPhone(val);
     setExternalBrokerPhone(clean);
     if (clean.length === 8) {
-      const matched = externalBrokers.find((b) => sanitizePhoneInput(b.phone || '') === clean);
-      if (matched) setExternalBrokerId(String(matched.id));
+      const matched = externalBrokers.find((b) => normalizeKuwaitPhone(b.phone || '') === clean);
+      if (matched) {
+        setExternalBrokerId(String(matched.id));
+        setFieldErrors((prev) => ({ ...prev, external_broker_id: '', external_broker_phone: '' }));
+      } else {
+        setExternalBrokerId('');
+        setFieldErrors((prev) => ({ ...prev, external_broker_phone: 'رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين' }));
+      }
+    } else {
+      setFieldErrors((prev) => ({ ...prev, external_broker_phone: '' }));
     }
     markDirty();
   };
@@ -794,6 +824,34 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     setSuccessMsg('');
     const payload = buildPayload(isDraft);
     const { errors, fieldErrors: fe } = validatePropertyFields(payload, { isDraft, allowCustomType: true });
+
+    if (!isDraft) {
+      const cleanAgentPhone = normalizeKuwaitPhone(assignedAgentPhone);
+      const matchedAgent = agents.find((a) => String(a.id) === assignedAgentId);
+      if (!matchedAgent || (cleanAgentPhone.length === 8 && normalizeKuwaitPhone(matchedAgent.phone || '') !== cleanAgentPhone)) {
+        fe.assigned_agent_phone = 'رقم الهاتف غير مسجل ضمن موظفي شركة فيلا';
+        if (!errors.includes(fe.assigned_agent_phone)) errors.push(fe.assigned_agent_phone);
+      }
+
+      if (sourceType === 'cooperating_office') {
+        const cleanCoopPhone = normalizeKuwaitPhone(coopBrokerPhone);
+        const matchedCoop = officeStaffList.find((p) => p.name === coopBrokerName && normalizeKuwaitPhone(p.phone || '') === cleanCoopPhone);
+        if (!selectedOffice || !matchedCoop) {
+          fe.coop_broker_phone = 'رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد';
+          if (!errors.includes(fe.coop_broker_phone)) errors.push(fe.coop_broker_phone);
+        }
+      }
+
+      if (sourceType === 'external_broker') {
+        const cleanExtPhone = normalizeKuwaitPhone(externalBrokerPhone);
+        const matchedExt = externalBrokers.find((b) => String(b.id) === externalBrokerId && normalizeKuwaitPhone(b.phone || '') === cleanExtPhone);
+        if (!matchedExt) {
+          fe.external_broker_phone = 'رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين';
+          if (!errors.includes(fe.external_broker_phone)) errors.push(fe.external_broker_phone);
+        }
+      }
+    }
+
     if (errors.length > 0) {
       setFieldErrors(fe);
       setErrorMsg(errors[0]);
@@ -1173,7 +1231,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       const id = e.target.value;
                       setAssignedAgentId(id);
                       const ag = agents.find((a) => String(a.id) === id);
-                      setAssignedAgentPhone(ag?.phone || '');
+                      setAssignedAgentPhone(normalizeKuwaitPhone(ag?.phone || ''));
+                      setFieldErrors((prev) => ({ ...prev, assigned_agent_id: '', assigned_agent_phone: '' }));
                       markDirty();
                     }}
                     className={`${INPUT_CLS} ${fieldErrors.assigned_agent_id ? 'border-[#DC2626]' : ''} disabled:bg-slate-100 disabled:cursor-not-allowed`}
@@ -1189,7 +1248,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <input
                     type="tel"
                     inputMode="numeric"
-                    maxLength={8}
+                    maxLength={16}
                     value={assignedAgentPhone}
                     disabled={Boolean(propertyId) && !isAdmin}
                     onChange={(e) => handleDirectPhoneChange(e.target.value)}
@@ -1197,6 +1256,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                     className={`${INPUT_CLS} font-mono ${fieldErrors.assigned_agent_phone ? 'border-[#DC2626]' : ''} disabled:bg-slate-100 disabled:cursor-not-allowed`}
                     dir="ltr"
                   />
+                  {fieldErrors.assigned_agent_phone && (
+                    <p className="text-[11px] font-bold text-[#DC2626] mt-1">{fieldErrors.assigned_agent_phone}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -1343,13 +1405,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={8}
+                        maxLength={16}
                         value={coopBrokerPhone}
                         onChange={(e) => handleCoopPhoneChange(e.target.value)}
                         placeholder="8 أرقام"
                         className={`${INPUT_CLS} font-mono ${fieldErrors.coop_broker_phone ? 'border-[#DC2626]' : ''}`}
                         dir="ltr"
                       />
+                      {fieldErrors.coop_broker_phone && (
+                        <p className="text-[11px] font-bold text-[#DC2626] mt-1">{fieldErrors.coop_broker_phone}</p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1380,13 +1445,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={8}
+                        maxLength={16}
                         value={externalBrokerPhone}
                         onChange={(e) => handleExternalPhoneChange(e.target.value)}
                         placeholder="8 أرقام"
                         className={`${INPUT_CLS} font-mono ${fieldErrors.external_broker_phone ? 'border-[#DC2626]' : ''}`}
                         dir="ltr"
                       />
+                      {fieldErrors.external_broker_phone && (
+                        <p className="text-[11px] font-bold text-[#DC2626] mt-1">{fieldErrors.external_broker_phone}</p>
+                      )}
                     </div>
                   </div>
                 )}

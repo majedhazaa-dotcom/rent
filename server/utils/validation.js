@@ -3,6 +3,7 @@ import { FOLLOW_UP_STATUSES } from '../../shared/constants.js';
 import {
   isWholeKwdAmount,
   normalizePhone,
+  normalizeKuwaitPhone,
   validatePropertyFields,
   validateClientFields,
   validateClientRequestFields,
@@ -25,6 +26,61 @@ export function validatePropertyPayloadWithDetails(body = {}, isDraft = false, o
   if (body.followup_status && !VALID_STATUSES.has(body.followup_status)) {
     fieldErrors.followup_status = 'حالة المتابعة غير صالحة';
     errors.push(fieldErrors.followup_status);
+  }
+
+  if (!isDraft) {
+    // 1. Exclusive Villa Staff verification (our_staff)
+    const cleanAgentPhone = normalizeKuwaitPhone(body.assigned_agent_phone || '');
+    const activeStaff = db.prepare('SELECT id, full_name, phone FROM our_staff WHERE is_active = 1').all();
+    const matchedStaffById = body.assigned_agent_id
+      ? activeStaff.find((s) => Number(s.id) === Number(body.assigned_agent_id))
+        || (options.existingAssignedAgentId && Number(options.existingAssignedAgentId) === Number(body.assigned_agent_id)
+          ? db.prepare('SELECT id, full_name, phone FROM our_staff WHERE id = ?').get(Number(body.assigned_agent_id))
+          : null)
+      : null;
+
+    if (!matchedStaffById) {
+      if (!fieldErrors.assigned_agent_id) {
+        fieldErrors.assigned_agent_id = 'يرجى اختيار الموظف المسؤول من قائمة موظفي شركة فيلا';
+        errors.push(fieldErrors.assigned_agent_id);
+      }
+    } else if (cleanAgentPhone.length === 8) {
+      const staffPhone = normalizeKuwaitPhone(matchedStaffById.phone || '');
+      const phoneExistsInStaff = activeStaff.some((s) => normalizeKuwaitPhone(s.phone || '') === cleanAgentPhone)
+        || (staffPhone && staffPhone === cleanAgentPhone);
+      if (!phoneExistsInStaff || (staffPhone && staffPhone !== cleanAgentPhone)) {
+        fieldErrors.assigned_agent_phone = 'رقم الهاتف غير مسجل ضمن موظفي شركة فيلا';
+        errors.push(fieldErrors.assigned_agent_phone);
+      }
+    }
+
+    // 2. Exclusive Cooperating Office verification
+    const src = body.source_type || 'direct_office';
+    if (src === 'cooperating_office') {
+      const cleanCoopPhone = normalizeKuwaitPhone(body.coop_broker_phone || '');
+      const office = body.cooperating_office_id
+        ? db.prepare('SELECT id, staff_members FROM cooperating_offices WHERE id = ? AND COALESCE(is_active, 1) = 1').get(Number(body.cooperating_office_id))
+        : null;
+      const members = office ? (() => { try { return JSON.parse(office.staff_members || '[]'); } catch { return []; } })() : [];
+      const cleanName = String(body.coop_broker_name || '').trim();
+      const matchedMember = members.find((m) => String(m?.name || '').trim() === cleanName);
+      if (!office || !matchedMember || normalizeKuwaitPhone(matchedMember.phone || '') !== cleanCoopPhone) {
+        fieldErrors.coop_broker_phone = 'رقم الهاتف غير مسجل ضمن المكتب العقاري المتعاون المحدد';
+        errors.push(fieldErrors.coop_broker_phone);
+      }
+    }
+
+    // 3. Exclusive External Broker verification
+    if (src === 'external_broker') {
+      const cleanExtPhone = normalizeKuwaitPhone(body.external_broker_phone || '');
+      const broker = body.external_broker_id
+        ? db.prepare('SELECT id, full_name, phone FROM external_brokers WHERE id = ? AND is_active = 1').get(Number(body.external_broker_id))
+        : null;
+      if (!broker || normalizeKuwaitPhone(broker.phone || '') !== cleanExtPhone) {
+        fieldErrors.external_broker_phone = 'رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين';
+        errors.push(fieldErrors.external_broker_phone);
+      }
+    }
   }
 
   return { errors, fieldErrors };

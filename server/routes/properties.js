@@ -432,8 +432,14 @@ router.post('/', requireAuth, (req, res) => {
   if (body.owner_phone_override) {
     body.owner_phone_override = normalizePhone(body.owner_phone_override);
   }
+  if (body.assigned_agent_phone) {
+    body.assigned_agent_phone = normalizePhone(body.assigned_agent_phone);
+  }
   if (body.coop_broker_phone) {
     body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
+  }
+  if (body.external_broker_phone) {
+    body.external_broker_phone = normalizePhone(body.external_broker_phone);
   }
 
   // Duplicate & conflict check (PACI or Area + Plot Number)
@@ -486,17 +492,6 @@ router.post('/', requireAuth, (req, res) => {
     db.exec('BEGIN IMMEDIATE');
 
     let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
-    if (body.source_type === 'cooperating_office' && !resolvedCoopOfficeId && body.coop_broker_name && body.coop_broker_phone) {
-      resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
-        name: body.coop_broker_name,
-        phone: body.coop_broker_phone,
-        governorate: body.governorate,
-        area: body.area,
-        broker_tier: body.broker_tier,
-        credibility_rating: body.broker_rating,
-        userId: req.user.id,
-      });
-    }
 
     if (!isDraft) {
       if (body.property_code && req.user.role === 'admin') {
@@ -723,15 +718,23 @@ router.put('/:id', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'تغيير الموظف المسؤول عن العقار متاح للمدير فقط' });
   }
 
-  const { errors, fieldErrors } = validatePropertyPayloadWithDetails(body, isDraft);
+  const { errors, fieldErrors } = validatePropertyPayloadWithDetails(body, isDraft, {
+    existingAssignedAgentId: existing.assigned_agent_id,
+  });
   if (errors.length > 0) {
     return res.status(400).json({ error: errors[0], errors, fieldErrors });
   }
   if (body.owner_phone_override) {
     body.owner_phone_override = normalizePhone(body.owner_phone_override);
   }
+  if (body.assigned_agent_phone) {
+    body.assigned_agent_phone = normalizePhone(body.assigned_agent_phone);
+  }
   if (body.coop_broker_phone) {
     body.coop_broker_phone = normalizePhone(body.coop_broker_phone);
+  }
+  if (body.external_broker_phone) {
+    body.external_broker_phone = normalizePhone(body.external_broker_phone);
   }
 
   const isAdminRole = jobRole === 'super_admin' || jobRole === 'sales_manager';
@@ -778,17 +781,6 @@ router.put('/:id', requireAuth, (req, res) => {
     db.exec('BEGIN IMMEDIATE');
 
     let resolvedCoopOfficeId = body.cooperating_office_id ? Number(body.cooperating_office_id) : null;
-    if (body.source_type === 'cooperating_office' && !resolvedCoopOfficeId && body.coop_broker_name && body.coop_broker_phone) {
-      resolvedCoopOfficeId = resolveOrCreateCooperatingOffice({
-        name: body.coop_broker_name,
-        phone: body.coop_broker_phone,
-        governorate: body.governorate,
-        area: body.area,
-        broker_tier: body.broker_tier,
-        credibility_rating: body.broker_rating,
-        userId: req.user.id,
-      });
-    }
 
     if (!isDraft && !existing.property_code) {
       // Transitioning from Draft -> Finalized

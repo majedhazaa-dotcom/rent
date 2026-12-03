@@ -23,12 +23,20 @@ export function toWesternDigits(val = '') {
   return String(val).replace(/[٠-٩]/g, (d) => ARABIC_DIGITS_MAP[d] ?? d);
 }
 
+export function normalizeKuwaitPhone(val = '') {
+  const digits = toWesternDigits(val).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00965') && digits.length >= 13) return digits.slice(5, 13);
+  if (digits.startsWith('965') && digits.length >= 11) return digits.slice(3, 11);
+  return digits;
+}
+
 export function normalizePhone(val = '') {
-  return toWesternDigits(val).replace(/\D/g, '');
+  return normalizeKuwaitPhone(val);
 }
 
 export function sanitizePhoneInput(val = '') {
-  return toWesternDigits(val).replace(/\D/g, '').slice(0, 8);
+  return normalizeKuwaitPhone(val).slice(0, 8);
 }
 
 export function sanitizeWholeAmountInput(val = '') {
@@ -49,7 +57,7 @@ export function formatWholeKwd(val) {
 }
 
 export function isValidPhone(val) {
-  const cleaned = toWesternDigits(val).trim();
+  const cleaned = normalizeKuwaitPhone(val);
   if (!/^\d{8}$/.test(cleaned)) return false;
   if (FAKE_PHONE_PATTERNS.has(cleaned)) return false;
   if (/^(\d)\1{7}$/.test(cleaned)) return false;
