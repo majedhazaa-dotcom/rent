@@ -88,7 +88,7 @@ export function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       property_code TEXT UNIQUE,
       is_draft INTEGER NOT NULL DEFAULT 0,
-      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange')),
+      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange', 'other')),
       property_type TEXT NOT NULL,
       governorate TEXT NOT NULL,
       area TEXT NOT NULL,
@@ -198,7 +198,7 @@ export function initSchema() {
     CREATE TABLE IF NOT EXISTS client_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
-      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange')),
+      operation_type TEXT NOT NULL CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange', 'other')),
       property_type TEXT NOT NULL,
       preferred_governorates TEXT NOT NULL DEFAULT '[]',
       preferred_areas TEXT NOT NULL DEFAULT '[]',
@@ -424,11 +424,15 @@ export function initSchema() {
   addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
   addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
 
-  // Upgrade properties table CHECK constraints on existing DBs safely (source_type & followup_status)
+  // Upgrade properties table CHECK constraints on existing DBs safely (operation_type, source_type & followup_status)
   const propTableMeta = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'properties'`).get();
-  if (propTableMeta?.sql && (!propTableMeta.sql.includes("'direct_office'") || !propTableMeta.sql.includes("'withdrawn'"))) {
+  if (propTableMeta?.sql && (!propTableMeta.sql.includes("'direct_office'") || !propTableMeta.sql.includes("'withdrawn'") || !propTableMeta.sql.includes("'other'"))) {
     let rebuiltSql = propTableMeta.sql
-      .replace(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?properties\s*\(/i, 'CREATE TABLE properties_rebuild (')
+      .replace(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?properties["'`]?\s*\(/i, 'CREATE TABLE properties_rebuild (')
+      .replace(
+        /CHECK\s*\(\s*operation_type\s+IN\s*\([^)]+\)\s*\)/i,
+        "CHECK(operation_type IN ('sale', 'buy', 'rent', 'exchange', 'other'))"
+      )
       .replace(
         /CHECK\s*\(\s*source_type\s+IN\s*\([^)]+\)\s*\)/i,
         "CHECK(source_type IN ('direct_owner', 'direct_office', 'cooperating_office', 'external_broker'))"
@@ -440,6 +444,7 @@ export function initSchema() {
     db.exec('PRAGMA foreign_keys = OFF;');
     try {
       db.exec('BEGIN IMMEDIATE;');
+      db.exec('DROP TABLE IF EXISTS properties_rebuild;');
       db.exec(rebuiltSql);
       db.exec('INSERT INTO properties_rebuild SELECT * FROM properties;');
       db.exec('DROP TABLE properties;');

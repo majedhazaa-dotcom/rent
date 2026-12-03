@@ -1,7 +1,8 @@
 export const OPERATION_TYPES = [
   { value: 'sale', label: 'بيع' },
   { value: 'buy', label: 'شراء' },
-  { value: 'rent', label: 'إيجار' },
+  { value: 'rent', label: 'تأجير' },
+  { value: 'other', label: 'أخرى' },
   { value: 'exchange', label: 'بدل' },
 ];
 

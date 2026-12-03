@@ -135,7 +135,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   // Form fields
   const [propertyCode, setPropertyCode] = useState('');
-  const [operationType, setOperationType] = useState<'sale' | 'buy' | 'rent'>('sale');
+  const [operationType, setOperationType] = useState<'sale' | 'buy' | 'rent' | 'other' | 'exchange'>('sale');
   const [createdByName, setCreatedByName] = useState(user?.full_name || '');
   const [createdAt, setCreatedAt] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
@@ -1009,6 +1009,42 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <span>{w}</span>
         </div>
       ))}
+
+      {/* Operation Type (نوع العملية) - Directly below Property Types row and before Source Group */}
+      <div className={CARD_CLS}>
+        <div className="p-3.5 flex flex-wrap items-center gap-3">
+          <span className="text-sm font-black text-[#142840] ml-2">نوع العملية:</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
+            {[
+              { value: 'sale', label: 'بيع' },
+              { value: 'buy', label: 'شراء' },
+              { value: 'rent', label: 'تأجير' },
+              { value: 'other', label: 'أخرى' },
+            ].map((op) => {
+              const selected = operationType === op.value;
+              return (
+                <label
+                  key={op.value}
+                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border-2 text-xs font-extrabold cursor-pointer transition ${
+                    selected
+                      ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58] shadow-xs'
+                      : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0] hover:border-[#D4AD58]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="operation_type"
+                    checked={selected}
+                    onChange={() => { setOperationType(op.value as any); markDirty(); }}
+                    className="accent-[#D4AD58]"
+                  />
+                  <span>{op.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       {/* Core Groups 1 & 2 Side-by-Side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1884,15 +1920,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           )}
         </div>
         <div className="p-4 space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div>
-              <label className={LABEL_CLS}>نوع العملية</label>
-              <select value={operationType} onChange={(e) => { setOperationType(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
-                <option value="sale">بيع</option>
-                <option value="buy">شراء</option>
-                <option value="rent">تأجير</option>
-              </select>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className={LABEL_CLS}>حالة العقار</label>
               <select value={followupStatus} onChange={(e) => { setFollowupStatus(e.target.value); markDirty(); }} className={INPUT_CLS}>
