@@ -197,8 +197,13 @@ export const PublicOfferView: React.FC<PublicOfferViewProps> = ({ token }) => {
 
               {/* Main Image */}
               {coverPhoto && (
-                <div className="bg-slate-100 h-56 sm:h-72 overflow-hidden flex items-center justify-center">
+                <div className="relative bg-slate-100 h-56 sm:h-72 overflow-hidden flex items-center justify-center">
                   <img src={coverPhoto.file_path} alt={typeLabel} className="w-full h-full object-cover" />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <span className="text-white/25 font-black text-3xl tracking-widest -rotate-12 select-none drop-shadow">
+                      VILLA REAL ESTATE
+                    </span>
+                  </div>
                 </div>
               )}
 

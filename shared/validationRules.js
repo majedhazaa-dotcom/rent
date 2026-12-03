@@ -211,6 +211,20 @@ export function validatePropertyFields(body = {}, options = {}) {
     }
   }
 
+  if (body.revenue_mode === 'detailed' && Array.isArray(body.income_units)) {
+    for (const u of body.income_units) {
+      const total = Number(u.unit_count);
+      const rented = Number(u.rented_count ?? 0);
+      const vacant = Number(u.vacant_count ?? 0);
+      const mRent = Number(u.monthly_rent ?? 0);
+      const eRent = Number(u.expected_rent ?? 0);
+      if (!Number.isFinite(total) || total < 1 || rented < 0 || vacant < 0 || mRent < 0 || eRent < 0 || rented + vacant > total) {
+        fieldErrors.income_units = 'يرجى التحقق من أعداد الوحدات والإيجارات (لا يُسمح بالقيم السالبة أو بتجاوز مجموع المؤجرة والشاغرة للعدد الإجمالي)';
+        break;
+      }
+    }
+  }
+
   return {
     errors: Object.values(fieldErrors),
     fieldErrors,

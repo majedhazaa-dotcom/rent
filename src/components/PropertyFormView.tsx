@@ -4,7 +4,7 @@ import {
   Building2, Calculator, MapPin, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, MessageCircle, X,
   Image as ImageIcon, Video, Check, FolderOpen, Tag, Sparkles, Mic, Camera,
-  ExternalLink, ShieldAlert, Clock, Copy, Lock, User, Waves, ZoomIn, RefreshCw
+  ExternalLink, ShieldAlert, Clock, Copy, Lock, User, Waves, ZoomIn, RefreshCw, Star, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -182,12 +182,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [plotNumber, setPlotNumber] = useState('');
   const [paciNumber, setPaciNumber] = useState('');
   const [mapUrl, setMapUrl] = useState('');
+  const [addressVerified, setAddressVerified] = useState(false);
+  const [isCustomArea, setIsCustomArea] = useState(false);
   const [kuwaitFinderMsg, setKuwaitFinderMsg] = useState('');
   const [kuwaitFinderLoading, setKuwaitFinderLoading] = useState(false);
 
   // Group 3: Location Attributes
   const [areaSqm, setAreaSqm] = useState('');
   const [frontage, setFrontage] = useState('');
+  const [streetWidth, setStreetWidth] = useState('');
+  const [setback, setSetback] = useState('');
   const [landDepth, setLandDepth] = useState('');
   const [siteNature, setSiteNature] = useState('');
   const [siteNatureDetails, setSiteNatureDetails] = useState('');
@@ -196,6 +200,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   // Group 4: Price & Somo
   const [saleMethod, setSaleMethod] = useState<'limit' | 'on_offer' | 'final' | 'review'>('limit');
+  const [rentPeriod, setRentPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [askingPrice, setAskingPrice] = useState('');
   const [hasOffer, setHasOffer] = useState<'نعم' | 'لا'>('لا');
   const [currentOfferPrice, setCurrentOfferPrice] = useState('');
@@ -204,8 +209,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   // Group 5: Photos & Videos + Krooki
   const [mediaList, setMediaList] = useState<any[]>([]);
-  const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; media_type: 'image' | 'video'; preview: string }>>([]);
-  const [pendingKrooki, setPendingKrooki] = useState<{ file: File; preview: string } | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; media_type: 'image' | 'video'; preview: string; is_cover?: boolean; file_hash?: string }>>([]);
+  const [pendingKrooki, setPendingKrooki] = useState<{ file: File; preview: string; file_hash?: string } | null>(null);
+  const [duplicateMediaAlert, setDuplicateMediaAlert] = useState<any[]>([]);
   const [krookiZoomOpen, setKrookiZoomOpen] = useState(false);
   const [krookiZoomScale, setKrookiZoomScale] = useState<1 | 1.5 | 2>(1);
   const [compressingMedia, setCompressingMedia] = useState(false);
@@ -219,6 +225,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [buildingAreaSqm, setBuildingAreaSqm] = useState('');
   const [parking, setParking] = useState('');
   const [hasPrivateParking, setHasPrivateParking] = useState<'نعم' | 'لا'>('لا');
+  const [privateParkingCount, setPrivateParkingCount] = useState('');
+  const [revenueMode, setRevenueMode] = useState<'total' | 'detailed'>('detailed');
   const [buildingCondition, setBuildingCondition] = useState('');
   const [housingSystem, setHousingSystem] = useState('');
   const [complexType, setComplexType] = useState('مجمع محلات');
@@ -285,15 +293,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
         setGovernorate(p.governorate || '');
         setArea(p.area || '');
+        const knownGovAreas = (KUWAIT_LOCATIONS as any)[p.governorate || ''] || [];
+        setIsCustomArea(Boolean(p.area && !knownGovAreas.includes(p.area)));
         setBlock(p.block || '');
         setStreet(p.street || '');
         setPlotNumber(p.plot_number || '');
         setPaciNumber(p.paci_number || '');
         setMapUrl(p.map_url || '');
+        setAddressVerified(Boolean(p.address_verified));
         setMediaList(Array.isArray(p.media) ? p.media : []);
 
         setAreaSqm(p.area_sqm ? String(p.area_sqm) : '');
         setFrontage(p.frontage || '');
+        setStreetWidth(p.street_width || '');
+        setSetback(p.setback || '');
         setLandDepth(p.land_depth || '');
         setSiteNature(p.site_nature || '');
         setSiteNatureDetails(p.site_nature_details || '');
@@ -318,6 +331,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setBuildingAreaSqm(p.building_area_sqm ? String(p.building_area_sqm) : (gs.building_area_sqm || ''));
         setParking(gs.parking ? String(gs.parking) : '');
         setHasPrivateParking(p.has_private_parking ? 'نعم' : 'لا');
+        setPrivateParkingCount(p.private_parking_count ? String(p.private_parking_count) : '');
+        setRevenueMode(p.revenue_mode === 'total' ? 'total' : 'detailed');
+        if (p.monthly_income !== undefined && p.monthly_income !== null) {
+          setManualMonthlyIncome(p.monthly_income ? String(Math.round(Number(p.monthly_income))) : '');
+        }
+        if (p.expected_monthly_income !== undefined && p.expected_monthly_income !== null) {
+          setManualExpectedMonthlyIncome(p.expected_monthly_income ? String(Math.round(Number(p.expected_monthly_income))) : '');
+        }
+        setRentPeriod(p.rent_period === 'yearly' ? 'yearly' : 'monthly');
         setBuildingCondition(gs.building_condition || ts.finishing || '');
         setHousingSystem(p.housing_system || gs.housing_system || '');
         setComplexType(p.complex_type || gs.complex_type || 'مجمع محلات');
@@ -519,8 +541,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   // Income & ROI Calculation (Sections 3, 4, 6, 7)
+  const isUnitType = ['ownership_apartment', 'shop', 'office'].includes(propertyType);
   const isIncomeBuilding = ['investment_building', 'commercial_complex', 'commercial_building'].includes(propertyType);
-  const isSingleUnitIncome = ['shop', 'office'].includes(propertyType);
+  const isSingleUnitIncome = ['ownership_apartment', 'shop', 'office'].includes(propertyType);
 
   const liveIncome = useMemo(() => {
     const price = ['limit', 'final', 'review'].includes(saleMethod) ? (Number(askingPrice) || 0) : 0;
@@ -533,13 +556,18 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       actualMonthly = actual;
       expectedMonthly = actual + vacantExpected;
     } else if (isIncomeBuilding || currentTypeObj?.enable_revenue) {
-      for (const u of incomeUnits) {
-        const rented = Math.max(0, Number(u.rented_count) || 0);
-        const vacant = Math.max(0, Number(u.vacant_count) || 0);
-        const rent = Number(u.monthly_rent) || 0;
-        const expRent = Number(u.expected_rent) || 0;
-        actualMonthly += rented * rent;
-        expectedMonthly += rented * rent + vacant * expRent;
+      if (revenueMode === 'total') {
+        actualMonthly = Math.max(0, Number(manualMonthlyIncome) || 0);
+        expectedMonthly = Math.max(0, Number(manualExpectedMonthlyIncome) || 0);
+      } else {
+        for (const u of incomeUnits) {
+          const rented = Math.max(0, Number(u.rented_count) || 0);
+          const vacant = Math.max(0, Number(u.vacant_count) || 0);
+          const rent = Number(u.monthly_rent) || 0;
+          const expRent = Number(u.expected_rent) || 0;
+          actualMonthly += rented * rent;
+          expectedMonthly += rented * rent + vacant * expRent;
+        }
       }
     }
 
@@ -549,7 +577,41 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     const expectedRoi = price > 0 ? Number(((expectedAnnual / price) * 100).toFixed(2)) : null;
 
     return { actualMonthly, expectedMonthly, actualAnnual, expectedAnnual, actualRoi, expectedRoi };
-  }, [askingPrice, saleMethod, isSingleUnitIncome, isIncomeBuilding, currentTypeObj, rentalStatus, incomeUnits, manualMonthlyIncome, manualExpectedMonthlyIncome]);
+  }, [askingPrice, saleMethod, isSingleUnitIncome, isIncomeBuilding, currentTypeObj, revenueMode, rentalStatus, incomeUnits, manualMonthlyIncome, manualExpectedMonthlyIncome]);
+
+  const pricePerSqm = useMemo(() => {
+    if (operationType !== 'sale') return null;
+    const price = ['limit', 'final', 'review'].includes(saleMethod) ? Number(askingPrice) || 0 : 0;
+    const sqm = Number(areaSqm) || 0;
+    if (price > 0 && sqm > 0) return Math.round(price / sqm);
+    return null;
+  }, [operationType, saleMethod, askingPrice, areaSqm]);
+
+  const areaMismatchWarning = useMemo(() => {
+    if (isUnitType) return '';
+    const sqm = Number(areaSqm) || 0;
+    const w = Number(frontage) || 0;
+    const d = Number(landDepth) || 0;
+    if (sqm > 0 && w > 0 && d > 0) {
+      const calc = w * d;
+      const diffPct = Math.abs(sqm - calc) / calc;
+      if (diffPct > 0.15) {
+        return `تنبيه للمراجعة: المساحة المدخلة (${sqm.toLocaleString('en-US')} م²) تختلف عن حاصل ضرب الواجهة × العمق (${Math.round(calc).toLocaleString('en-US')} م²) — قد يكون ذلك طبيعياً في العقارات غير المنتظمة.`;
+      }
+    }
+    return '';
+  }, [isUnitType, areaSqm, frontage, landDepth]);
+
+  const parsedMapCoords = useMemo(() => {
+    const raw = String(mapUrl || '').trim();
+    if (!raw) return null;
+    const m = raw.match(/(-?\d{1,2}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)/);
+    if (!m) return null;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    if (lat >= 28 && lat <= 31 && lng >= 46 && lng <= 49.5) return { lat, lng };
+    return null;
+  }, [mapUrl]);
 
   // Illogical values check (Section 9 — warning only)
   const illogicalWarnings = useMemo(() => {
@@ -569,11 +631,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       const res = await apiFetch(`/api/properties/kuwait-finder/${cleanPaci}`);
       if (res.found) {
         if (res.governorate) setGovernorate(res.governorate);
-        if (res.area) setArea(res.area);
+        if (res.area) { setArea(res.area); setIsCustomArea(false); }
         if (res.block) setBlock(res.block);
         if (res.street) setStreet(res.street);
         if (res.plot_number) setPlotNumber(res.plot_number);
         if (res.map_url) setMapUrl(res.map_url);
+        setAddressVerified(true);
         setKuwaitFinderMsg(res.message || 'تم جلب بيانات العنوان. يرجى مراجعتها قبل الحفظ.');
         markDirty();
       } else {
@@ -647,6 +710,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     markDirty();
   };
 
+  const computeFileSha256 = async (file: File): Promise<string> => {
+    try {
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return '';
+    }
+  };
+
   const handleFilesSelected = async (files: FileList | null, mediaType: 'image' | 'video') => {
     if (!files || files.length === 0) return;
     setCompressingMedia(true);
@@ -660,13 +733,30 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         const form = new FormData();
         processedArr.forEach((f) => form.append('files', f));
         form.append('media_type', mediaType);
-        const uploaded = await apiFetch(`/api/properties/${propertyId}/media`, { method: 'POST', body: form });
-        setMediaList((prev) => [...prev, ...(Array.isArray(uploaded) ? uploaded : [])]);
+        const res = await apiFetch(`/api/properties/${propertyId}/media`, { method: 'POST', body: form });
+        const uploaded = Array.isArray(res) ? res : (res?.uploaded || []);
+        const dups = Array.isArray(res?.duplicate_media_matches) ? res.duplicate_media_matches : [];
+        if (dups.length > 0) setDuplicateMediaAlert((prev) => [...prev, ...dups]);
+        setMediaList((prev) => [...prev, ...uploaded]);
       } else {
-        const queued = processedArr.map((file) => ({
+        const hashes = await Promise.all(processedArr.map((f) => computeFileSha256(f)));
+        const validHashes = hashes.filter(Boolean);
+        if (validHashes.length > 0) {
+          apiFetch('/api/properties/check-duplicate-media', {
+            method: 'POST',
+            body: JSON.stringify({ file_hashes: validHashes }),
+          }).then((r) => {
+            if (Array.isArray(r?.matches) && r.matches.length > 0) {
+              setDuplicateMediaAlert((prev) => [...prev, ...r.matches]);
+            }
+          }).catch(() => {});
+        }
+        const queued = processedArr.map((file, i) => ({
           file,
           media_type: mediaType,
           preview: URL.createObjectURL(file),
+          is_cover: pendingFiles.length === 0 && i === 0 && mediaType === 'image',
+          file_hash: hashes[i] || '',
         }));
         setPendingFiles((prev) => [...prev, ...queued]);
       }
@@ -675,6 +765,36 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       setErrorMsg(err.message || 'تعذر معالجة أو رفع الملفات');
     } finally {
       setCompressingMedia(false);
+    }
+  };
+
+  const handleSetCoverMedia = async (mediaId: number) => {
+    if (propertyId) {
+      await apiFetch(`/api/properties/${propertyId}/media/${mediaId}/cover`, { method: 'PUT' }).catch(() => {});
+      setMediaList((prev) => prev.map((m) => ({ ...m, is_cover: m.id === mediaId ? 1 : 0 })));
+    }
+  };
+
+  const handleMoveMedia = async (index: number, dir: -1 | 1, isPending: boolean) => {
+    if (isPending) {
+      const target = index + dir;
+      if (target < 0 || target >= pendingFiles.length) return;
+      const next = [...pendingFiles];
+      [next[index], next[target]] = [next[target], next[index]];
+      setPendingFiles(next);
+      return;
+    }
+    const target = index + dir;
+    if (target < 0 || target >= regularMediaList.length) return;
+    const nextReg = [...regularMediaList];
+    [nextReg[index], nextReg[target]] = [nextReg[target], nextReg[index]];
+    const krookis = mediaList.filter((m) => m.media_category === 'floorplan');
+    setMediaList([...nextReg, ...krookis]);
+    if (propertyId) {
+      await apiFetch(`/api/properties/${propertyId}/media/reorder`, {
+        method: 'PUT',
+        body: JSON.stringify({ order: nextReg.map((m) => m.id) }),
+      }).catch(() => {});
     }
   };
 
@@ -711,14 +831,28 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         form.append('files', compressed);
         form.append('media_type', 'image');
         form.append('media_category', 'floorplan');
-        const uploaded = await apiFetch(`/api/properties/${propertyId}/media`, { method: 'POST', body: form });
+        const res = await apiFetch(`/api/properties/${propertyId}/media`, { method: 'POST', body: form });
+        const uploaded = Array.isArray(res) ? res : (res?.uploaded || []);
+        const dups = Array.isArray(res?.duplicate_media_matches) ? res.duplicate_media_matches : [];
+        if (dups.length > 0) setDuplicateMediaAlert((prev) => [...prev, ...dups]);
         setMediaList((prev) => [
           ...prev.filter((m) => m.media_category !== 'floorplan'),
-          ...(Array.isArray(uploaded) ? uploaded : []),
+          ...uploaded,
         ]);
         setPendingKrooki(null);
       } else {
-        setPendingKrooki({ file: compressed, preview: URL.createObjectURL(compressed) });
+        const hash = await computeFileSha256(compressed);
+        if (hash) {
+          apiFetch('/api/properties/check-duplicate-media', {
+            method: 'POST',
+            body: JSON.stringify({ file_hashes: [hash] }),
+          }).then((r) => {
+            if (Array.isArray(r?.matches) && r.matches.length > 0) {
+              setDuplicateMediaAlert((prev) => [...prev, ...r.matches]);
+            }
+          }).catch(() => {});
+        }
+        setPendingKrooki({ file: compressed, preview: URL.createObjectURL(compressed), file_hash: hash });
       }
       markDirty();
     } catch (err: any) {
@@ -822,10 +956,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     plot_number: plotNumber,
     paci_number: paciNumber,
     map_url: mapUrl,
+    address_verified: addressVerified,
     area_sqm: areaSqm ? Number(areaSqm) : null,
     frontage,
+    street_width: streetWidth,
+    setback,
     land_depth: landDepth,
-    site_nature: siteNature,
+    site_nature: isUnitType ? '' : siteNature,
     site_nature_details: siteNatureDetails,
     property_directions: propertyDirections,
     chalet_row: propertyType === 'chalet' ? chaletRow : '',
@@ -833,6 +970,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     housing_system: housingSystem,
     complex_type: complexType,
     has_private_parking: hasPrivateParking === 'نعم',
+    private_parking_count: hasPrivateParking === 'نعم' && privateParkingCount ? Number(privateParkingCount) : null,
     floor_number: floorNumber,
     unit_number: unitNumber,
     rental_status: rentalStatus,
@@ -850,7 +988,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     },
     technical_specs: { finishing: buildingCondition },
     custom_fields_json: customFieldValues,
-    revenue_mode: isIncomeBuilding ? 'detailed' : 'total',
+    revenue_mode: isIncomeBuilding ? revenueMode : 'total',
     monthly_income: liveIncome.actualMonthly,
     expected_monthly_income: liveIncome.expectedMonthly,
     income_units: incomeUnits.map((u) => {
@@ -875,6 +1013,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       };
     }),
     sale_method: saleMethod,
+    rent_period: operationType === 'rent' ? rentPeriod : 'monthly',
     asking_price: ['limit', 'final', 'review'].includes(saleMethod) && askingPrice ? Number(askingPrice) : null,
     current_offer_price: hasOffer === 'نعم' && currentOfferPrice ? Number(currentOfferPrice) : null,
     offer_date: hasOffer === 'نعم' ? offerDate : undefined,
@@ -922,6 +1061,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     if (errors.length > 0) {
       setFieldErrors(fe);
       setErrorMsg(errors[0]);
+      requestAnimationFrame(() => {
+        const firstInvalid = document.querySelector('.border-\\[\\#DC2626\\]') as HTMLElement | null;
+        if (firstInvalid) {
+          firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstInvalid.focus?.();
+        }
+      });
       return;
     }
     setFieldErrors({});
@@ -933,11 +1079,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       const targetId = saved.id || propertyId;
       if (targetId && pendingFiles.length > 0) {
+        const uploadedIds: number[] = [];
+        let coverId: number | null = null;
         for (const item of pendingFiles) {
           const fd = new FormData();
           fd.append('files', item.file);
           fd.append('media_type', item.media_type);
-          await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd });
+          const upRes = await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: fd });
+          const upArr = Array.isArray(upRes) ? upRes : (upRes?.uploaded || []);
+          upArr.forEach((u: any) => {
+            uploadedIds.push(u.id);
+            if (item.is_cover && !coverId && u.media_type === 'image') coverId = u.id;
+          });
+        }
+        if (coverId) {
+          await apiFetch(`/api/properties/${targetId}/media/${coverId}/cover`, { method: 'PUT' }).catch(() => {});
+        }
+        if (uploadedIds.length > 1) {
+          await apiFetch(`/api/properties/${targetId}/media/reorder`, {
+            method: 'PUT',
+            body: JSON.stringify({ order: uploadedIds }),
+          }).catch(() => {});
         }
         setPendingFiles([]);
       }
@@ -949,10 +1111,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         kfd.append('files', pendingKrooki.file);
         kfd.append('media_type', 'image');
         kfd.append('media_category', 'floorplan');
-        const uploadedKrooki = await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: kfd });
+        const kRes = await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: kfd });
+        const uploadedKrooki = Array.isArray(kRes) ? kRes : (kRes?.uploaded || []);
         setMediaList((prev) => [
           ...prev.filter((m) => m.media_category !== 'floorplan'),
-          ...(Array.isArray(uploadedKrooki) ? uploadedKrooki : []),
+          ...uploadedKrooki,
         ]);
         setPendingKrooki(null);
       }
@@ -1028,7 +1191,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           </div>
         </div>
 
-        <div className="p-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div className="p-3 grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-9 gap-2">
           {activeTypeCards.map((t) => {
             const active = propertyType === t.value;
             return (
@@ -1569,6 +1732,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               <MapPin className="w-4 h-4 text-[#D4AD58]" />
               عنوان العقار
             </span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              addressVerified ? 'bg-[#E0F1DF] text-[#237B3B]' : 'bg-white/15 text-[#F3D78D]'
+            }`}>
+              {addressVerified ? '✓ تم التحقق (Kuwait Finder)' : 'إدخال يدوي'}
+            </span>
           </div>
           <div className="p-4 space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -1580,7 +1748,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                     const nextGov = e.target.value;
                     setGovernorate(nextGov);
                     const validAreas = (KUWAIT_LOCATIONS as any)[nextGov] || [];
-                    if (area && !validAreas.includes(area)) setArea('');
+                    if (area && !validAreas.includes(area) && !isCustomArea) setArea('');
+                    setAddressVerified(false);
                     markDirty();
                   }}
                   className={`${INPUT_CLS} ${fieldErrors.governorate ? 'border-[#DC2626]' : ''}`}
@@ -1592,16 +1761,55 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               <div>
                 <label className={LABEL_CLS}>المنطقة *</label>
                 <select
-                  disabled={!governorate}
-                  value={area}
-                  onChange={(e) => { setArea(e.target.value); markDirty(); }}
+                  value={isCustomArea ? '__other__' : area}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '__other__') {
+                      setIsCustomArea(true);
+                      setArea('');
+                    } else {
+                      setIsCustomArea(false);
+                      setArea(val);
+                      for (const [g, list] of Object.entries(KUWAIT_LOCATIONS)) {
+                        if ((list as string[]).includes(val)) {
+                          setGovernorate(g);
+                          break;
+                        }
+                      }
+                    }
+                    setAddressVerified(false);
+                    markDirty();
+                  }}
                   className={`${INPUT_CLS} ${fieldErrors.area ? 'border-[#DC2626]' : ''}`}
                 >
-                  <option value="">{governorate ? 'اختر...' : 'المحافظة أولاً'}</option>
-                  {((KUWAIT_LOCATIONS as any)[governorate] || []).map((ar: string) => (
+                  <option value="">اختر...</option>
+                  {(governorate
+                    ? ((KUWAIT_LOCATIONS as any)[governorate] || [])
+                    : Object.values(KUWAIT_LOCATIONS).flat()
+                  ).map((ar: string) => (
                     <option key={ar} value={ar}>{ar}</option>
                   ))}
+                  <option value="__other__">أخرى (إضافة منطقة)</option>
                 </select>
+                {isCustomArea && (
+                  <input
+                    type="text"
+                    value={area}
+                    onChange={(e) => {
+                      const typed = e.target.value;
+                      setArea(typed);
+                      for (const [g, list] of Object.entries(KUWAIT_LOCATIONS)) {
+                        if ((list as string[]).includes(typed.trim())) {
+                          setGovernorate(g);
+                          break;
+                        }
+                      }
+                      markDirty();
+                    }}
+                    placeholder="اكتب اسم المنطقة..."
+                    className={`${INPUT_CLS} mt-1.5 ${fieldErrors.area ? 'border-[#DC2626]' : ''}`}
+                  />
+                )}
               </div>
               <div>
                 <label className={LABEL_CLS}>القطعة *</label>
@@ -1693,6 +1901,21 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 {kuwaitFinderMsg}
               </div>
             )}
+
+            {parsedMapCoords && (
+              <div className="rounded-xl overflow-hidden border border-[#CDD5E0] bg-[#F3F4F6]">
+                <div className="px-3 py-1 bg-[#142840] text-[#F3D78D] text-[11px] font-bold flex items-center justify-between">
+                  <span>معاينة موقع العقار على الخريطة</span>
+                  <span className="font-mono" dir="ltr">{parsedMapCoords.lat.toFixed(5)}, {parsedMapCoords.lng.toFixed(5)}</span>
+                </div>
+                <iframe
+                  title="معاينة الخريطة"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${parsedMapCoords.lng - 0.006}%2C${parsedMapCoords.lat - 0.004}%2C${parsedMapCoords.lng + 0.006}%2C${parsedMapCoords.lat + 0.004}&layer=mapnik&marker=${parsedMapCoords.lat}%2C${parsedMapCoords.lng}`}
+                  className="w-full h-36 border-0"
+                  loading="lazy"
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1708,9 +1931,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </span>
           </div>
           <div className="p-4 space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className={LABEL_CLS}>المساحة (م²) *</label>
+                <label className={LABEL_CLS}>
+                  {propertyType === 'ownership_apartment'
+                    ? 'مساحة الشقة (م²) *'
+                    : isUnitType
+                    ? 'مساحة الوحدة (م²) *'
+                    : 'المساحة (م²) *'}
+                </label>
                 <input
                   type="number"
                   value={areaSqm}
@@ -1719,34 +1948,58 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   className={`${INPUT_CLS} ${fieldErrors.area_sqm ? 'border-[#DC2626]' : ''}`}
                 />
               </div>
+              {!isUnitType && (
+                <>
+                  <div>
+                    <label className={LABEL_CLS}>طول الواجهة (م)</label>
+                    <input
+                      type="text"
+                      value={frontage}
+                      onChange={(e) => { setFrontage(e.target.value); markDirty(); }}
+                      className={INPUT_CLS}
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>العمق (م)</label>
+                    <input
+                      type="text"
+                      value={landDepth}
+                      onChange={(e) => { setLandDepth(e.target.value); markDirty(); }}
+                      className={INPUT_CLS}
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>طبيعة موقع العقار</label>
+                    <select
+                      value={siteNature}
+                      onChange={(e) => { setSiteNature(e.target.value); markDirty(); }}
+                      className={INPUT_CLS}
+                    >
+                      <option value="">اختر...</option>
+                      {siteNatures.map((sn) => <option key={sn} value={sn}>{sn}</option>)}
+                    </select>
+                  </div>
+                </>
+              )}
               <div>
-                <label className={LABEL_CLS}>طول الواجهة (م)</label>
+                <label className={LABEL_CLS}>عرض الشارع (م)</label>
                 <input
                   type="text"
-                  value={frontage}
-                  onChange={(e) => { setFrontage(e.target.value); markDirty(); }}
+                  value={streetWidth}
+                  onChange={(e) => { setStreetWidth(e.target.value); markDirty(); }}
+                  placeholder="اختياري"
                   className={INPUT_CLS}
                 />
               </div>
               <div>
-                <label className={LABEL_CLS}>العمق (م)</label>
+                <label className={LABEL_CLS}>الارتداد (م)</label>
                 <input
                   type="text"
-                  value={landDepth}
-                  onChange={(e) => { setLandDepth(e.target.value); markDirty(); }}
+                  value={setback}
+                  onChange={(e) => { setSetback(e.target.value); markDirty(); }}
+                  placeholder="اختياري"
                   className={INPUT_CLS}
                 />
-              </div>
-              <div>
-                <label className={LABEL_CLS}>طبيعة موقع العقار</label>
-                <select
-                  value={siteNature}
-                  onChange={(e) => { setSiteNature(e.target.value); markDirty(); }}
-                  className={INPUT_CLS}
-                >
-                  <option value="">اختر...</option>
-                  {siteNatures.map((sn) => <option key={sn} value={sn}>{sn}</option>)}
-                </select>
               </div>
               {propertyType === 'chalet' && (
                 <div>
@@ -1763,6 +2016,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                 </div>
               )}
             </div>
+            {areaMismatchWarning && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>{areaMismatchWarning}</span>
+              </div>
+            )}
             <div>
               <label className={LABEL_CLS}>واجهات العقار</label>
               <div className="grid grid-cols-4 gap-2">
@@ -1813,7 +2072,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </span>
           </div>
           <div className="p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className={LABEL_CLS}>طريقة العرض</label>
                 <select
@@ -1824,6 +2083,19 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {SALE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
               </div>
+              {operationType === 'rent' && (
+                <div>
+                  <label className={LABEL_CLS}>وحدة الإيجار</label>
+                  <select
+                    value={rentPeriod}
+                    onChange={(e) => { setRentPeriod(e.target.value as any); markDirty(); }}
+                    className={INPUT_CLS}
+                  >
+                    <option value="monthly">شهري</option>
+                    <option value="yearly">سنوي</option>
+                  </select>
+                </div>
+              )}
               {['limit', 'final', 'review'].includes(saleMethod) && (
                 <div>
                   <label className={LABEL_CLS}>المبلغ (د.ك)</label>
@@ -1836,6 +2108,11 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                     className={`${INPUT_CLS} font-mono`}
                     dir="ltr"
                   />
+                  {pricePerSqm !== null && (
+                    <p className="text-[11px] font-bold text-[#237B3B] mt-1">
+                      سعر المتر المربع: {pricePerSqm.toLocaleString('en-US')} د.ك / م²
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -1922,38 +2199,104 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </label>
           </div>
 
+          {duplicateMediaAlert.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                تنبيه للمراجعة: تم العثور على صورة/كروكي مطابق في عقار آخر (
+                {duplicateMediaAlert.map((d) => d.property_code || `#${d.property_id}`).join('، ')}
+                ). لا يمنع الحفظ.
+              </span>
+            </div>
+          )}
+
           {(regularMediaList.length > 0 || pendingFiles.length > 0 || Boolean(activeKrookiSrc)) && (
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-              {regularMediaList.map((m) => (
-                <div key={m.id} className="relative rounded-xl overflow-hidden border border-[#CDD5E0] aspect-square bg-[#F3F4F6]">
+              {regularMediaList.map((m, idx) => (
+                <div key={m.id} className={`relative rounded-xl overflow-hidden border-2 aspect-square bg-[#F3F4F6] ${m.is_cover ? 'border-[#D4AD58]' : 'border-[#CDD5E0]'}`}>
                   {m.media_type === 'video' ? (
                     <video src={m.file_path} controls className="w-full h-full object-cover" />
                   ) : (
                     <img src={m.file_path} alt="" className="w-full h-full object-cover" />
                   )}
+                  {m.is_cover ? (
+                    <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-[#142840]/90 text-[#F3D78D] text-[10px] font-extrabold">
+                      رئيسية
+                    </span>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => handleDeleteMedia(m.id)}
-                    className="absolute top-1 left-1 p-1 rounded-full bg-[#DC2626] text-white"
+                    className="absolute top-1 left-1 p-1 rounded-full bg-[#DC2626] text-white cursor-pointer"
+                    title="حذف"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                  <div className="absolute bottom-1 left-1 right-1 flex items-center justify-center gap-1">
+                    {m.media_type !== 'video' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetCoverMedia(m.id)}
+                        title="تعيين كصورة رئيسية"
+                        className={`p-1 rounded-full cursor-pointer ${m.is_cover ? 'bg-[#D4AD58] text-[#142840]' : 'bg-white/90 text-[#142840]'}`}
+                      >
+                        <Star className="w-3 h-3" />
+                      </button>
+                    )}
+                    {idx > 0 && (
+                      <button type="button" onClick={() => handleMoveMedia(idx, -1, false)} title="تقديم" className="p-1 rounded-full bg-white/90 text-[#142840] cursor-pointer">
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
+                    )}
+                    {idx < regularMediaList.length - 1 && (
+                      <button type="button" onClick={() => handleMoveMedia(idx, 1, false)} title="تأخير" className="p-1 rounded-full bg-white/90 text-[#142840] cursor-pointer">
+                        <ChevronLeft className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               {pendingFiles.map((pf, idx) => (
-                <div key={idx} className="relative rounded-xl overflow-hidden border border-[#D4AD58] aspect-square bg-[#F3F4F6]">
+                <div key={idx} className={`relative rounded-xl overflow-hidden border-2 aspect-square bg-[#F3F4F6] ${pf.is_cover ? 'border-[#D4AD58]' : 'border-[#CDD5E0]'}`}>
                   {pf.media_type === 'video' ? (
                     <video src={pf.preview} controls className="w-full h-full object-cover" />
                   ) : (
                     <img src={pf.preview} alt="" className="w-full h-full object-cover" />
                   )}
+                  {pf.is_cover && (
+                    <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-[#142840]/90 text-[#F3D78D] text-[10px] font-extrabold">
+                      رئيسية
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
-                    className="absolute top-1 left-1 p-1 rounded-full bg-[#DC2626] text-white"
+                    className="absolute top-1 left-1 p-1 rounded-full bg-[#DC2626] text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
+                  <div className="absolute bottom-1 left-1 right-1 flex items-center justify-center gap-1">
+                    {pf.media_type !== 'video' && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingFiles((prev) => prev.map((x, i) => ({ ...x, is_cover: i === idx })))}
+                        title="تعيين كصورة رئيسية"
+                        className={`p-1 rounded-full cursor-pointer ${pf.is_cover ? 'bg-[#D4AD58] text-[#142840]' : 'bg-white/90 text-[#142840]'}`}
+                      >
+                        <Star className="w-3 h-3" />
+                      </button>
+                    )}
+                    {idx > 0 && (
+                      <button type="button" onClick={() => handleMoveMedia(idx, -1, true)} title="تقديم" className="p-1 rounded-full bg-white/90 text-[#142840] cursor-pointer">
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
+                    )}
+                    {idx < pendingFiles.length - 1 && (
+                      <button type="button" onClick={() => handleMoveMedia(idx, 1, true)} title="تأخير" className="p-1 rounded-full bg-white/90 text-[#142840] cursor-pointer">
+                        <ChevronLeft className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               {activeKrookiSrc && (
@@ -2129,12 +2472,27 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
           <div className="p-4 space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {propertyType === 'commercial_complex' && (
-                <div>
-                  <label className={LABEL_CLS}>نوع المجمع</label>
-                  <select value={complexType} onChange={(e) => { setComplexType(e.target.value); markDirty(); }} className={INPUT_CLS}>
-                    {COMPLEX_TYPES.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
-                  </select>
-                </div>
+                <>
+                  <div>
+                    <label className={LABEL_CLS}>نوع المجمع</label>
+                    <select value={complexType} onChange={(e) => { setComplexType(e.target.value); markDirty(); }} className={INPUT_CLS}>
+                      {COMPLEX_TYPES.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>يوجد مواقف سيارات خاصة</label>
+                    <select value={hasPrivateParking} onChange={(e) => { setHasPrivateParking(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                      <option value="لا">لا</option>
+                      <option value="نعم">نعم</option>
+                    </select>
+                  </div>
+                  {hasPrivateParking === 'نعم' && (
+                    <div>
+                      <label className={LABEL_CLS}>عدد المواقف الخاصة</label>
+                      <input type="number" min={0} value={privateParkingCount} onChange={(e) => { setPrivateParkingCount(e.target.value); markDirty(); }} placeholder="إذا كان معروفاً" className={INPUT_CLS} />
+                    </div>
+                  )}
+                </>
               )}
               <div>
                 <label className={LABEL_CLS}>عدد الأدوار</label>
@@ -2168,21 +2526,77 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               </div>
             </div>
 
-            {/* Units & Rents Table */}
+            {/* Units & Rents / Total Income Toggle */}
             <div className="bg-[#F3F4F6] border border-[#CDD5E0] rounded-xl p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-extrabold text-[#142840]">بيانات الوحدات والإيجارات</span>
-                <button
-                  type="button"
-                  onClick={addUnitRow}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-extrabold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#D4AD58]" />
-                  إضافة وحدة / مجموعة وحدات
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-extrabold text-[#142840]">بيانات الدخل والإيرادات:</span>
+                  <div className="inline-flex rounded-xl bg-white border border-[#CDD5E0] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => { setRevenueMode('detailed'); markDirty(); }}
+                      className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${
+                        revenueMode === 'detailed' ? 'bg-[#142840] text-[#F3D78D]' : 'text-[#142840]'
+                      }`}
+                    >
+                      تفاصيل الوحدات والإيجارات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setRevenueMode('total'); markDirty(); }}
+                      className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${
+                        revenueMode === 'total' ? 'bg-[#142840] text-[#F3D78D]' : 'text-[#142840]'
+                      }`}
+                    >
+                      إدخال إجمالي الدخل
+                    </button>
+                  </div>
+                </div>
+                {revenueMode === 'detailed' && (
+                  <button
+                    type="button"
+                    onClick={addUnitRow}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-extrabold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#D4AD58]" />
+                    إضافة وحدة / مجموعة وحدات
+                  </button>
+                )}
               </div>
 
-              {incomeUnits.map((u, idx) => (
+              {revenueMode === 'total' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border border-[#CDD5E0] rounded-xl p-3">
+                  <div>
+                    <label className={LABEL_CLS}>الدخل الشهري الفعلي (د.ك)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatAmountInput(manualMonthlyIncome)}
+                      onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }}
+                      placeholder="0"
+                      className={`${INPUT_CLS} font-mono`}
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>الدخل الشهري المتوقع (د.ك)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatAmountInput(manualExpectedMonthlyIncome)}
+                      onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }}
+                      placeholder="0"
+                      className={`${INPUT_CLS} font-mono`}
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {fieldErrors.income_units && (
+                    <div className="text-xs font-bold text-[#DC2626]">{fieldErrors.income_units}</div>
+                  )}
+                  {incomeUnits.map((u, idx) => (
                 <div key={idx} className="bg-white border border-[#CDD5E0] rounded-xl p-3 grid grid-cols-2 sm:grid-cols-8 gap-2 items-end">
                   <div className="col-span-2 sm:col-span-2">
                     <label className={LABEL_CLS}>رقم الوحدة / الوصف</label>
@@ -2222,7 +2636,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                  ))}
+                </>
+              )}
 
               {/* Revenue & ROI Summary */}
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2">
@@ -2299,6 +2715,40 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {APARTMENT_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
+              <div>
+                <label className={LABEL_CLS}>حالة التأجير</label>
+                <select value={rentalStatus} onChange={(e) => { setRentalStatus(e.target.value as any); markDirty(); }} className={INPUT_CLS}>
+                  <option value="مؤجر">مؤجرة</option>
+                  <option value="غير مؤجر">غير مؤجرة</option>
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>الإيجار الشهري الفعلي (د.ك)</label>
+                <input type="text" inputMode="numeric" disabled={rentalStatus !== 'مؤجر'} value={formatAmountInput(manualMonthlyIncome)} onChange={(e) => { setManualMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>الإيجار الشهري المتوقع (د.ك)</label>
+                <input type="text" inputMode="numeric" disabled={rentalStatus === 'مؤجر'} value={formatAmountInput(manualExpectedMonthlyIncome)} onChange={(e) => { setManualExpectedMonthlyIncome(sanitizeWholeAmountInput(e.target.value)); markDirty(); }} className={INPUT_CLS} dir="ltr" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="bg-[#E0F1DF] border border-[#237B3B]/30 rounded-xl p-2.5">
+                <div className="text-[11px] text-[#237B3B] font-bold">الدخل السنوي الفعلي</div>
+                <div className="text-sm font-black text-[#237B3B]">{liveIncome.actualAnnual.toLocaleString('en-US')} د.ك</div>
+              </div>
+              <div className="bg-[#F3D78D]/30 border border-[#D4AD58] rounded-xl p-2.5">
+                <div className="text-[11px] text-[#142840] font-bold">الدخل السنوي المتوقع</div>
+                <div className="text-sm font-black text-[#142840]">{liveIncome.expectedAnnual.toLocaleString('en-US')} د.ك</div>
+              </div>
+              <div className="bg-white border border-[#CDD5E0] rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 font-bold">العائد الاستثماري الفعلي</div>
+                <div className="text-sm font-black text-[#237B3B]">{liveIncome.actualRoi !== null ? `${liveIncome.actualRoi}%` : '—'}</div>
+              </div>
+              <div className="bg-white border border-[#CDD5E0] rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 font-bold">العائد الاستثماري المتوقع</div>
+                <div className="text-sm font-black text-[#142840]">{liveIncome.expectedRoi !== null ? `${liveIncome.expectedRoi}%` : '—'}</div>
+              </div>
             </div>
             <div>
               <label className={LABEL_CLS}>الملاحظات</label>
@@ -2308,7 +2758,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       )}
 
-      {isSingleUnitIncome && (
+      {['shop', 'office'].includes(propertyType) && (
         <div className={CARD_CLS}>
           <div className={CARD_HDR_NAVY}>
             <span className="font-extrabold text-sm">

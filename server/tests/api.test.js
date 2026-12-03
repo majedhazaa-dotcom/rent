@@ -597,3 +597,83 @@ test('Site natures ordered list (9 items) and single-direction property_directio
     db.exec('RELEASE direction_test');
   }
 });
+
+test('Approved property entry suite: ROI example (1M / 5600 / 6500), unit count bounds, and all 8 property types', () => {
+  // 1. Section 12 ROI example: 1,000,000 KWD | 5,600 actual | 6,500 expected -> 67,200 | 78,000 | 6.72% | 7.80%
+  const totalMetrics = calculateIncomeMetrics([], 1000000, {
+    revenueMode: 'total',
+    manualMonthlyIncome: 5600,
+    manualExpectedMonthlyIncome: 6500,
+  });
+  assert.equal(totalMetrics.monthly_income, 5600);
+  assert.equal(totalMetrics.expected_monthly_income, 6500);
+  assert.equal(totalMetrics.annual_income, 67200);
+  assert.equal(totalMetrics.expected_annual_income, 78000);
+  assert.equal(totalMetrics.roi_percent, 6.72);
+  assert.equal(totalMetrics.expected_roi_percent, 7.8);
+
+  // No ROI when asking price is missing/zero
+  const noPriceMetrics = calculateIncomeMetrics([], 0, {
+    revenueMode: 'total',
+    manualMonthlyIncome: 5600,
+    manualExpectedMonthlyIncome: 6500,
+  });
+  assert.equal(noPriceMetrics.roi_percent, 0);
+
+  // 2. Section 7 unit count validation (no negatives, rented + vacant <= unit_count)
+  const staffRow = db.prepare(`SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 AND length(phone) = 8 LIMIT 1`).get();
+  const badUnits = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'investment_building',
+    governorate: 'حولي',
+    area: 'السالمية',
+    block: '1',
+    street: '2',
+    plot_number: '3',
+    area_sqm: 500,
+    source_type: 'direct_office',
+    assigned_agent_id: staffRow.id,
+    assigned_agent_name: staffRow.full_name,
+    assigned_agent_phone: staffRow.phone,
+    revenue_mode: 'detailed',
+    income_units: [{ unit_category: 'apartment_model', unit_count: 5, rented_count: 4, vacant_count: 3, monthly_rent: 200 }],
+  });
+  assert.ok(badUnits.length > 0);
+
+  // 3. All 8 property types validate & generate independent codes
+  db.exec('SAVEPOINT all_types_test');
+  try {
+    const typesAndPrefixes = [
+      ['land', 'L'],
+      ['villa', 'V'],
+      ['chalet', 'CH'],
+      ['investment_building', 'B'],
+      ['commercial_complex', 'CC'],
+      ['ownership_apartment', 'A'],
+      ['shop', 'S'],
+      ['office', 'O'],
+    ];
+    for (const [ptype, prefix] of typesAndPrefixes) {
+      const errs = validatePropertyPayload({
+        operation_type: 'sale',
+        property_type: ptype,
+        governorate: 'العاصمة',
+        area: 'السرة',
+        block: '1',
+        street: '1',
+        plot_number: '10',
+        area_sqm: 300,
+        source_type: 'direct_office',
+        assigned_agent_id: staffRow.id,
+        assigned_agent_name: staffRow.full_name,
+        assigned_agent_phone: staffRow.phone,
+      });
+      assert.equal(errs.length, 0, `Expected 0 errors for ${ptype}`);
+      const code = generateNextPropertyCode(ptype);
+      assert.ok(code.startsWith(`${prefix}-`), `Expected ${code} to start with ${prefix}-`);
+    }
+  } finally {
+    db.exec('ROLLBACK TO all_types_test');
+    db.exec('RELEASE all_types_test');
+  }
+});

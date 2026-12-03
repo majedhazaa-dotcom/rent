@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, requireManagerOrAdmin, maskPropertyOwner, normalizeJobRole, logAudit } from '../middleware/auth.js';
@@ -519,24 +520,24 @@ router.post('/', requireAuth, (req, res) => {
         property_code, is_draft, operation_type, property_type,
         governorate, area, block, street, avenue, plot_number,
         map_url, kuwait_finder_url, paci_number,
-        area_sqm, dimensions, frontage, setback, land_depth, land_shape,
+        area_sqm, dimensions, frontage, street_width, setback, land_depth, land_shape,
         site_nature, site_nature_details, property_directions, chalet_row,
         general_specs, technical_specs,
-        sale_method, asking_price, current_offer_price,
+        sale_method, rent_period, asking_price, current_offer_price,
         monthly_income, annual_income, roi_percent,
         revenue_mode, expected_monthly_income, expected_annual_income, expected_roi_percent,
         source_type, assigned_agent_id, assigned_agent_name, assigned_agent_phone,
         external_broker_id, coop_broker_name, coop_broker_phone, source_notes,
-        location_provider,
+        location_provider, address_verified,
         owner_client_id, owner_name_override, owner_phone_override,
         hide_owner_from_staff, cooperating_office_id, office_commission_agreement,
         broker_tier, broker_rating, commission_split_preset,
-        building_area_sqm, housing_system, complex_type, has_private_parking,
+        building_area_sqm, housing_system, complex_type, has_private_parking, private_parking_count,
         floor_number, unit_number, activity_type, rental_status,
         sold_price, sold_date, sold_source, custom_fields_json,
         notes, public_description, created_by, next_followup_date, followup_status
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
@@ -557,6 +558,7 @@ router.post('/', requireAuth, (req, res) => {
       body.area_sqm ? Number(body.area_sqm) : null,
       body.dimensions || '',
       body.frontage || '',
+      body.street_width || '',
       body.setback || '',
       body.land_depth || '',
       body.land_shape || 'مستطيلة',
@@ -567,6 +569,7 @@ router.post('/', requireAuth, (req, res) => {
       JSON.stringify(body.general_specs || {}),
       JSON.stringify(body.technical_specs || {}),
       body.sale_method || 'limit',
+      body.rent_period || 'monthly',
       body.asking_price ? Number(body.asking_price) : null,
       body.current_offer_price ? Number(body.current_offer_price) : null,
       incomeMetrics.monthly_income,
@@ -585,6 +588,7 @@ router.post('/', requireAuth, (req, res) => {
       body.coop_broker_phone || '',
       body.source_notes || '',
       body.location_provider || 'google',
+      body.address_verified ? 1 : 0,
       body.owner_client_id ? Number(body.owner_client_id) : null,
       body.owner_name_override || '',
       body.owner_phone_override || '',
@@ -598,6 +602,7 @@ router.post('/', requireAuth, (req, res) => {
       body.housing_system || '',
       body.complex_type || '',
       body.has_private_parking ? 1 : 0,
+      body.private_parking_count ? Number(body.private_parking_count) : null,
       body.floor_number || '',
       body.unit_number || '',
       body.activity_type || '',
@@ -821,6 +826,7 @@ router.put('/:id', requireAuth, (req, res) => {
         area_sqm = ?,
         dimensions = ?,
         frontage = ?,
+        street_width = ?,
         setback = ?,
         land_depth = ?,
         land_shape = ?,
@@ -831,6 +837,7 @@ router.put('/:id', requireAuth, (req, res) => {
         general_specs = ?,
         technical_specs = ?,
         sale_method = ?,
+        rent_period = ?,
         asking_price = ?,
         current_offer_price = ?,
         monthly_income = ?,
@@ -849,6 +856,7 @@ router.put('/:id', requireAuth, (req, res) => {
         coop_broker_phone = ?,
         source_notes = ?,
         location_provider = ?,
+        address_verified = ?,
         owner_client_id = ?,
         owner_name_override = ?,
         owner_phone_override = ?,
@@ -862,6 +870,7 @@ router.put('/:id', requireAuth, (req, res) => {
         housing_system = ?,
         complex_type = ?,
         has_private_parking = ?,
+        private_parking_count = ?,
         floor_number = ?,
         unit_number = ?,
         activity_type = ?,
@@ -894,6 +903,7 @@ router.put('/:id', requireAuth, (req, res) => {
       body.area_sqm ? Number(body.area_sqm) : null,
       body.dimensions || '',
       body.frontage || '',
+      body.street_width || '',
       body.setback || '',
       body.land_depth || '',
       body.land_shape || 'مستطيلة',
@@ -935,6 +945,7 @@ router.put('/:id', requireAuth, (req, res) => {
       body.housing_system || '',
       body.complex_type || '',
       body.has_private_parking ? 1 : 0,
+      body.private_parking_count ? Number(body.private_parking_count) : null,
       body.floor_number || '',
       body.unit_number || '',
       body.activity_type || '',
@@ -1241,6 +1252,23 @@ router.post('/import-commit', requireAuth, requireManagerOrAdmin, (req, res) => 
   });
 });
 
+router.post('/check-duplicate-media', requireAuth, (req, res) => {
+  const { file_hashes = [], exclude_id = null } = req.body || {};
+  const hashes = Array.isArray(file_hashes) ? file_hashes.filter(Boolean) : [];
+  if (hashes.length === 0) return res.json({ matches: [] });
+  const placeholders = hashes.map(() => '?').join(',');
+  const rows = db.prepare(`
+    SELECT pm.property_id, pm.file_hash, pm.media_category, p.property_code, p.area, p.governorate
+    FROM property_media pm
+    JOIN properties p ON p.id = pm.property_id
+    WHERE pm.file_hash IN (${placeholders})
+      AND COALESCE(p.is_deleted, 0) = 0
+      ${exclude_id ? 'AND pm.property_id != ?' : ''}
+    GROUP BY pm.property_id, pm.file_hash
+  `).all(...(exclude_id ? [...hashes, Number(exclude_id)] : hashes));
+  res.json({ matches: rows });
+});
+
 router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res) => {
   const id = Number(req.params.id);
   const prop = db.prepare('SELECT id FROM properties WHERE id = ?').get(id);
@@ -1249,24 +1277,44 @@ router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res
   const mediaCategory = req.body?.media_category === 'floorplan' ? 'floorplan' : 'photo';
 
   const insert = db.prepare(`
-    INSERT INTO property_media (property_id, media_type, media_category, file_path, file_name, sort_order, is_cover)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO property_media (property_id, media_type, media_category, file_path, file_name, file_hash, sort_order, is_cover)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM property_media WHERE property_id = ?').get(id).cnt;
   const uploaded = [];
+  const duplicate_media_matches = [];
 
   (req.files || []).forEach((file, idx) => {
     const isVideo = file.mimetype.startsWith('video/');
     const filePath = `/uploads/media/${file.filename}`;
+    let fileHash = '';
+    try {
+      const buf = fs.readFileSync(file.path);
+      fileHash = crypto.createHash('sha256').update(buf).digest('hex');
+    } catch {}
+
+    if (fileHash) {
+      const dupRows = db.prepare(`
+        SELECT pm.property_id, p.property_code, p.area, pm.media_category
+        FROM property_media pm
+        JOIN properties p ON p.id = pm.property_id
+        WHERE pm.file_hash = ? AND pm.property_id != ? AND COALESCE(p.is_deleted, 0) = 0
+        GROUP BY pm.property_id
+      `).all(fileHash, id);
+      dupRows.forEach((d) => duplicate_media_matches.push({ ...d, file_name: file.originalname }));
+    }
+
+    const isCoverVal = existingCount === 0 && idx === 0 && !isVideo && mediaCategory === 'photo' ? 1 : 0;
     const info = insert.run(
       id,
       isVideo ? 'video' : 'image',
       mediaCategory,
       filePath,
       file.originalname,
+      fileHash,
       existingCount + idx,
-      existingCount === 0 && idx === 0 && !isVideo && mediaCategory === 'photo' ? 1 : 0
+      isCoverVal
     );
     uploaded.push({
       id: info.lastInsertRowid,
@@ -1274,10 +1322,29 @@ router.post('/:id/media', requireAuth, uploadMedia.array('files', 20), (req, res
       media_type: isVideo ? 'video' : 'image',
       media_category: mediaCategory,
       file_name: file.originalname,
+      file_hash: fileHash,
+      is_cover: isCoverVal,
+      sort_order: existingCount + idx,
     });
   });
 
-  res.status(201).json({ uploaded });
+  res.status(201).json({ uploaded, duplicate_media_matches });
+});
+
+router.put('/:id/media/reorder', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const order = Array.isArray(req.body?.order) ? req.body.order : [];
+  const stmt = db.prepare('UPDATE property_media SET sort_order = ? WHERE id = ? AND property_id = ?');
+  order.forEach((mediaId, idx) => stmt.run(idx, Number(mediaId), id));
+  res.json({ message: 'تم تحديث ترتيب الصور' });
+});
+
+router.put('/:id/media/:mediaId/cover', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const mediaId = Number(req.params.mediaId);
+  db.prepare(`UPDATE property_media SET is_cover = 0 WHERE property_id = ? AND media_category = 'photo'`).run(id);
+  db.prepare(`UPDATE property_media SET is_cover = 1 WHERE id = ? AND property_id = ?`).run(mediaId, id);
+  res.json({ message: 'تم تعيين الصورة الرئيسية بنجاح' });
 });
 
 router.delete('/:id/media/:mediaId', requireAuth, (req, res) => {

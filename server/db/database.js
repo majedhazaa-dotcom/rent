@@ -243,6 +243,9 @@ export function initSchema() {
   if (!mediaCols.includes('media_category')) {
     db.exec(`ALTER TABLE property_media ADD COLUMN media_category TEXT DEFAULT 'photo';`);
   }
+  if (!mediaCols.includes('file_hash')) {
+    db.exec(`ALTER TABLE property_media ADD COLUMN file_hash TEXT DEFAULT '';`);
+  }
   addPropCol('land_depth', "TEXT DEFAULT ''");
   addPropCol('land_shape', "TEXT DEFAULT 'مستطيلة'");
   addPropCol('sale_method', "TEXT DEFAULT 'fixed_price'");
@@ -425,6 +428,10 @@ export function initSchema() {
   addPropCol('coop_broker_phone', "TEXT DEFAULT ''");
   addPropCol('chalet_row', "TEXT DEFAULT ''");
   addPropCol('property_directions', "TEXT DEFAULT ''");
+  addPropCol('street_width', "TEXT DEFAULT ''");
+  addPropCol('rent_period', "TEXT DEFAULT 'monthly'");
+  addPropCol('address_verified', 'INTEGER DEFAULT 0');
+  addPropCol('private_parking_count', 'INTEGER');
   addPropCol('location_provider', "TEXT DEFAULT 'google'");
   addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
   addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
