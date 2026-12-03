@@ -33,6 +33,7 @@ export const PropertiesListView: React.FC<{
   const [typeFilter, setTypeFilter] = useState('');
   const [govFilter, setGovFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [chaletRowFilter, setChaletRowFilter] = useState('');
   const [previewItem, setPreviewItem] = useState<any | null>(null);
   const [brochureItem, setBrochureItem] = useState<any | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -52,6 +53,7 @@ export const PropertiesListView: React.FC<{
       ...(typeFilter ? { property_type: typeFilter } : {}),
       ...(govFilter ? { governorate: govFilter } : {}),
       ...(statusFilter ? { followup_status: statusFilter } : {}),
+      ...(chaletRowFilter ? { chalet_row: chaletRowFilter } : {}),
     });
     apiFetch(`/api/properties?${qs.toString()}`)
       .then(setItems)
@@ -60,7 +62,7 @@ export const PropertiesListView: React.FC<{
 
   useEffect(() => {
     load();
-  }, [tab, opFilter, typeFilter, govFilter, statusFilter]);
+  }, [tab, opFilter, typeFilter, govFilter, statusFilter, chaletRowFilter]);
 
   const handleOpenPreview = async (id: number) => {
     const full = await apiFetch(`/api/properties/${id}`);
@@ -180,14 +182,14 @@ export const PropertiesListView: React.FC<{
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-emerald-100 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-3">
+      <div className="bg-white border border-emerald-100 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-7 gap-3">
         <div className="sm:col-span-2 relative">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && load()}
-            placeholder="بحث بالرمز، المنطقة، القطعة، القسيمة..."
+            placeholder="بحث بالرمز، المنطقة، القطعة، صف الشالية..."
             className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-xs"
           />
           <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
@@ -199,6 +201,11 @@ export const PropertiesListView: React.FC<{
         <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
           <option value="">كل أنواع العقارات</option>
           {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} ({t.code})</option>)}
+        </select>
+        <select value={chaletRowFilter} onChange={(e) => setChaletRowFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          <option value="">صف الشالية (الكل)</option>
+          <option value="صف أول">صف أول</option>
+          <option value="صف ثاني">صف ثاني</option>
         </select>
         <select value={govFilter} onChange={(e) => setGovFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 text-xs">
           <option value="">كل المحافظات</option>
@@ -288,6 +295,7 @@ export const PropertiesListView: React.FC<{
                   <div className="flex flex-wrap gap-3 text-xs text-slate-500 mb-3">
                     {p.area_sqm && <span>المساحة: {p.area_sqm} م²</span>}
                     {p.site_nature && <span>الموقع: {p.site_nature}</span>}
+                    {p.property_type === 'chalet' && p.chalet_row && <span className="font-bold text-sky-700">صف الشالية: {p.chalet_row}</span>}
                     {p.asking_price && (
                       <span className="font-bold text-emerald-900">
                         المطلوب: {Number(p.asking_price).toLocaleString('en-US')} د.ك

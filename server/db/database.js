@@ -423,6 +423,7 @@ export function initSchema() {
 
   addPropCol('coop_broker_name', "TEXT DEFAULT ''");
   addPropCol('coop_broker_phone', "TEXT DEFAULT ''");
+  addPropCol('chalet_row', "TEXT DEFAULT ''");
   addPropCol('location_provider', "TEXT DEFAULT 'google'");
   addPropCol('assigned_agent_name', "TEXT DEFAULT ''");
   addPropCol('assigned_agent_phone', "TEXT DEFAULT ''");
@@ -544,6 +545,7 @@ export function initSchema() {
     { name: 'شقة تمليك', code: 'A', short_code: 'APT', value_key: 'ownership_apartment', icon_name: 'DoorOpen', sort_order: 5, show_group3: 0, show_group4: 1, enable_revenue: 1 },
     { name: 'محل تجاري', code: 'S', short_code: 'SHP', value_key: 'shop', icon_name: 'Store', sort_order: 6, show_group3: 0, show_group4: 1, enable_revenue: 1 },
     { name: 'مكتب تجاري', code: 'O', short_code: 'OFC', value_key: 'office', icon_name: 'Briefcase', sort_order: 7, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'شالية', code: 'CH', short_code: 'CHL', value_key: 'chalet', icon_name: 'Waves', sort_order: 8, show_group3: 1, show_group4: 1, enable_revenue: 0 },
   ];
   for (const ct of coreTypes) {
     const existingByCode = db.prepare('SELECT id FROM property_types WHERE code = ?').get(ct.code);

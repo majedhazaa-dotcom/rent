@@ -14,6 +14,7 @@ export const PROPERTY_TYPES = [
   { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'unit' },
   { value: 'shop', label: 'محل تجاري', code: 'S', category: 'unit' },
   { value: 'office', label: 'مكتب تجاري', code: 'O', category: 'unit' },
+  { value: 'chalet', label: 'شالية', code: 'CH', category: 'villa' },
 ];
 
 export const LEGACY_PROPERTY_TYPE_LABELS = {

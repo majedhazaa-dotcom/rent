@@ -274,7 +274,8 @@ INSERT INTO property_sequences (property_type, prefix, last_number) VALUES
   ('ownership_apartment', 'A', 0),
   ('industrial_plot', 'I', 0),
   ('commercial_property', 'CP', 0),
-  ('shop', 'S', 0)
+  ('shop', 'S', 0),
+  ('chalet', 'CH', 0)
 ON CONFLICT (property_type) DO NOTHING;
 
 INSERT INTO system_settings (key, value, label, category) VALUES

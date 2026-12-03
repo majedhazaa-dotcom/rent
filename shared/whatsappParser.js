@@ -16,6 +16,7 @@ const PROPERTY_TYPE_KEYWORDS = [
   { value: 'commercial_building', keywords: ['برج تجاري', 'عماره تجاريه', 'عمارة تجارية', 'مبنى تجاري'] },
   { value: 'commercial_complex', keywords: ['مجمع تجاري', 'مجمع'] },
   { value: 'investment_building', keywords: ['عماره استثماريه', 'عمارة استثمارية', 'عماره', 'عمارة'] },
+  { value: 'chalet', keywords: ['شاليهات', 'شاليه', 'شالية'] },
   { value: 'government_house', keywords: ['بيت حكومي', 'بيت حكومه', 'بيت في', 'بيت سكن', 'بيت'] },
   { value: 'villa', keywords: ['قسيمه', 'قسيمة', 'فيلا', 'فله', 'فيللا'] },
   { value: 'land', keywords: ['ارض فضاء', 'أرض', 'ارض'] },
@@ -132,6 +133,13 @@ export function parseWhatsappOfferText(rawText = '') {
       }
       break;
     }
+  }
+
+  // 8b. Chalet Row (صف أول / صف ثاني)
+  if (/صف\s*اول|صف\s*أول|الصف\s*الاول|الصف\s*الأول/.test(norm)) {
+    mark('chalet_row', 'صف أول');
+  } else if (/صف\s*ثاني|الصف\s*الثاني/.test(norm)) {
+    mark('chalet_row', 'صف ثاني');
   }
 
   // 9. Land Orientation (optional)

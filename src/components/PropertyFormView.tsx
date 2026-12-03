@@ -4,7 +4,7 @@ import {
   Building2, Calculator, MapPin, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, MessageCircle, X,
   Image as ImageIcon, Video, Check, FolderOpen, Tag, Sparkles, Mic, Camera,
-  ExternalLink, ShieldAlert, Clock, Copy, Lock, User
+  ExternalLink, ShieldAlert, Clock, Copy, Lock, User, Waves
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -62,6 +62,7 @@ const TYPE_ICON_MAP: Record<string, React.ReactNode> = {
   Factory: <Factory className="w-5 h-5" />,
   Layers: <Layers className="w-5 h-5" />,
   Landmark: <Landmark className="w-5 h-5" />,
+  Waves: <Waves className="w-5 h-5" />,
 };
 
 const VILLA_FLOORS = [
@@ -188,6 +189,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [landDepth, setLandDepth] = useState('');
   const [siteNature, setSiteNature] = useState('');
   const [siteNatureDetails, setSiteNatureDetails] = useState('');
+  const [chaletRow, setChaletRow] = useState('');
 
   // Group 4: Price & Somo
   const [saleMethod, setSaleMethod] = useState<'limit' | 'on_offer' | 'final' | 'review'>('limit');
@@ -289,6 +291,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setLandDepth(p.land_depth || '');
         setSiteNature(p.site_nature || '');
         setSiteNatureDetails(p.site_nature_details || '');
+        setChaletRow(p.chalet_row || '');
 
         const gs = p.general_specs || {};
         const ts = p.technical_specs || {};
@@ -407,7 +410,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       value: t.value,
       label: t.label,
       code: t.code,
-      icon_name: t.value === 'land' ? 'Map' : t.value === 'villa' ? 'Home' : t.value === 'investment_building' ? 'Building2' : t.value === 'commercial_complex' ? 'Building' : t.value === 'ownership_apartment' ? 'DoorOpen' : t.value === 'shop' ? 'Store' : 'Briefcase',
+      icon_name: t.value === 'land' ? 'Map' : t.value === 'villa' ? 'Home' : t.value === 'chalet' ? 'Waves' : t.value === 'investment_building' ? 'Building2' : t.value === 'commercial_complex' ? 'Building' : t.value === 'ownership_apartment' ? 'DoorOpen' : t.value === 'shop' ? 'Store' : 'Briefcase',
       enable_revenue: ['investment_building', 'commercial_complex', 'shop', 'office'].includes(t.value),
       custom_fields_config: [],
       is_system: true,
@@ -662,9 +665,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   const applyParsedOffer = (item: { raw: string; parsed: any }) => {
-    const p = item.parsed;
+    const p = item.parsed?.parsed || item.parsed || {};
     if (p.property_type) setPropertyType(p.property_type);
-    if (p.operation_type && ['sale', 'buy', 'rent'].includes(p.operation_type)) setOperationType(p.operation_type);
+    if (p.operation_type && ['sale', 'buy', 'rent', 'other'].includes(p.operation_type)) setOperationType(p.operation_type);
     if (p.governorate) setGovernorate(p.governorate);
     if (p.area) setArea(p.area);
     if (p.block) setBlock(p.block);
@@ -676,6 +679,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       setAskingPrice(String(Math.round(Number(p.asking_price))));
     }
     if (p.site_nature) setSiteNature(p.site_nature);
+    if (p.chalet_row) setChaletRow(p.chalet_row);
     setNotes((prev) => prev || `النص الأصلي:\n${item.raw}`);
     setShowSmartEntry(false);
     markDirty();
@@ -727,6 +731,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     land_depth: landDepth,
     site_nature: siteNature,
     site_nature_details: siteNatureDetails,
+    chalet_row: propertyType === 'chalet' ? chaletRow : '',
     building_area_sqm: buildingAreaSqm ? Number(buildingAreaSqm) : null,
     housing_system: housingSystem,
     complex_type: complexType,
@@ -1511,6 +1516,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   {siteNatures.map((sn) => <option key={sn} value={sn}>{sn}</option>)}
                 </select>
               </div>
+              {propertyType === 'chalet' && (
+                <div>
+                  <label className={LABEL_CLS}>صف الشالية</label>
+                  <select
+                    value={chaletRow}
+                    onChange={(e) => { setChaletRow(e.target.value); markDirty(); }}
+                    className={INPUT_CLS}
+                  >
+                    <option value="">اختر...</option>
+                    <option value="صف أول">صف أول</option>
+                    <option value="صف ثاني">صف ثاني</option>
+                  </select>
+                </div>
+              )}
             </div>
             <div>
               <label className={LABEL_CLS}>ملاحظات الموقع</label>
@@ -1670,10 +1689,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       </div>
 
       {/* Type-Specific Additional Groups (Section 5) */}
-      {propertyType === 'villa' && (
+      {(propertyType === 'villa' || propertyType === 'chalet') && (
         <div className={CARD_CLS}>
           <div className={CARD_HDR_NAVY}>
-            <span className="font-extrabold text-sm">مواصفات القسيمة السكنية</span>
+            <span className="font-extrabold text-sm">
+              {propertyType === 'chalet' ? 'مواصفات الشالية' : 'مواصفات القسيمة السكنية'}
+            </span>
           </div>
           <div className="p-4 space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

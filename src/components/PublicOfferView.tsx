@@ -243,10 +243,15 @@ export const PublicOfferView: React.FC<PublicOfferViewProps> = ({ token }) => {
                   </div>
                 </div>
 
-                {(item.site_nature || item.land_shape || item.site_nature_details) && (
+                {(item.site_nature || item.chalet_row || item.land_shape || item.site_nature_details) && (
                   <div className="text-xs text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-200">
                     <span className="font-bold text-slate-900">مواصفات الموقع: </span>
-                    {[item.site_nature, item.land_shape ? `واجهة ${item.land_shape}` : '', item.site_nature_details]
+                    {[
+                      item.site_nature,
+                      item.property_type === 'chalet' && item.chalet_row ? `صف الشالية: ${item.chalet_row}` : '',
+                      item.land_shape ? `واجهة ${item.land_shape}` : '',
+                      item.site_nature_details,
+                    ]
                       .filter(Boolean)
                       .join(' • ')}
                   </div>

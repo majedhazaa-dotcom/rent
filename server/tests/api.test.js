@@ -380,3 +380,48 @@ test('Investment building income units CHECK constraint and rented/vacant ROI ca
   assert.equal(metrics.expected_annual_income, 73200);
   assert.equal(metrics.expected_roi_percent, 7.32);
 });
+
+test('Chalet property type supports independent CH code, validation, WhatsApp parser, and chalet_row', () => {
+  const validErrs = validatePropertyPayload({
+    operation_type: 'sale',
+    property_type: 'chalet',
+    governorate: 'الأحمدي',
+    area: 'الخيران',
+    block: '1',
+    street: '5',
+    plot_number: '12',
+    area_sqm: 400,
+    site_nature: 'شارع واحد',
+    chalet_row: 'صف أول',
+    source_type: 'direct_office',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99887766',
+  });
+  assert.equal(validErrs.length, 0);
+
+  const parsed = parseWhatsappOfferText('للبيع شالية في الخيران صف أول مساحة 400م');
+  assert.equal(parsed.parsed.property_type, 'chalet');
+  assert.equal(parsed.parsed.chalet_row, 'صف أول');
+  assert.equal(parsed.parsed.area, 'الخيران');
+
+  const msg = generateWhatsappMessage({
+    operation_type: 'sale',
+    property_type: 'chalet',
+    property_code: 'CH-0001',
+    governorate: 'الأحمدي',
+    area: 'الخيران',
+    chalet_row: 'صف ثاني',
+  });
+  assert.ok(msg.includes('شالية'));
+  assert.ok(msg.includes('CH-0001'));
+  assert.ok(msg.includes('صف الشالية: صف ثاني'));
+
+  db.exec('SAVEPOINT chalet_test');
+  try {
+    const code = generateNextPropertyCode('chalet');
+    assert.ok(code.startsWith('CH-'));
+  } finally {
+    db.exec('ROLLBACK TO chalet_test');
+    db.exec('RELEASE chalet_test');
+  }
+});

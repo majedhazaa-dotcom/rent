@@ -63,6 +63,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
 
   const features: string[] = [];
   if (property.site_nature) features.push(`الموقع: ${property.site_nature}${property.site_nature_details ? ` (${property.site_nature_details})` : ''}`);
+  if (property.property_type === 'chalet' && property.chalet_row) features.push(`صف الشالية: ${property.chalet_row}`);
   if (property.land_shape) features.push(`واجهة الأرض: ${property.land_shape}`);
   if (property.dimensions) features.push(`الأبعاد: ${property.dimensions}`);
   if (property.frontage) features.push(`الواجهة: ${property.frontage}`);
@@ -247,6 +248,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
                       value={
                         [
                           property.site_nature || null,
+                          property.property_type === 'chalet' && property.chalet_row ? `صف الشالية: ${property.chalet_row}` : null,
                           property.land_shape ? `واجهة ${property.land_shape}` : null,
                           property.site_nature_details || null,
                         ].filter(Boolean).join(' • ') || `${property.governorate || '-'} - ${property.area || '-'}`

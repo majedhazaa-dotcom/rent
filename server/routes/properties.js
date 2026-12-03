@@ -277,6 +277,7 @@ router.get('/', requireAuth, (req, res) => {
     governorate = '',
     area = '',
     followup_status = '',
+    chalet_row = '',
     stale_only = '0',
   } = req.query;
 
@@ -304,6 +305,10 @@ router.get('/', requireAuth, (req, res) => {
     conditions.push('p.followup_status = ?');
     params.push(followup_status);
   }
+  if (chalet_row) {
+    conditions.push('p.chalet_row = ?');
+    params.push(chalet_row);
+  }
   if (req.query.available_only === '1') {
     conditions.push(`p.followup_status NOT IN ('sold', 'rented', 'withdrawn', 'stopped', 'archived')`);
   }
@@ -316,9 +321,9 @@ router.get('/', requireAuth, (req, res) => {
     const q = `%${String(search).trim()}%`;
     conditions.push(`(
       p.property_code LIKE ? OR p.governorate LIKE ? OR p.area LIKE ? OR
-      p.block LIKE ? OR p.plot_number LIKE ? OR p.notes LIKE ?
+      p.block LIKE ? OR p.plot_number LIKE ? OR p.notes LIKE ? OR p.chalet_row LIKE ?
     )`);
-    params.push(q, q, q, q, q, q);
+    params.push(q, q, q, q, q, q, q);
   }
 
   const rows = db.prepare(`
@@ -509,7 +514,7 @@ router.post('/', requireAuth, (req, res) => {
         governorate, area, block, street, avenue, plot_number,
         map_url, kuwait_finder_url, paci_number,
         area_sqm, dimensions, frontage, setback, land_depth, land_shape,
-        site_nature, site_nature_details,
+        site_nature, site_nature_details, chalet_row,
         general_specs, technical_specs,
         sale_method, asking_price, current_offer_price,
         monthly_income, annual_income, roi_percent,
@@ -525,7 +530,7 @@ router.post('/', requireAuth, (req, res) => {
         sold_price, sold_date, sold_source, custom_fields_json,
         notes, public_description, created_by, next_followup_date, followup_status
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
@@ -551,6 +556,7 @@ router.post('/', requireAuth, (req, res) => {
       body.land_shape || 'مستطيلة',
       body.site_nature || '',
       body.site_nature_details || '',
+      body.property_type === 'chalet' ? (body.chalet_row || '') : '',
       JSON.stringify(body.general_specs || {}),
       JSON.stringify(body.technical_specs || {}),
       body.sale_method || 'limit',
@@ -805,6 +811,7 @@ router.put('/:id', requireAuth, (req, res) => {
         land_shape = ?,
         site_nature = ?,
         site_nature_details = ?,
+        chalet_row = ?,
         general_specs = ?,
         technical_specs = ?,
         sale_method = ?,
@@ -876,6 +883,7 @@ router.put('/:id', requireAuth, (req, res) => {
       body.land_shape || 'مستطيلة',
       body.site_nature || '',
       body.site_nature_details || '',
+      body.property_type === 'chalet' ? (body.chalet_row || '') : '',
       JSON.stringify(body.general_specs || {}),
       JSON.stringify(body.technical_specs || {}),
       body.sale_method || existing.sale_method || 'limit',
