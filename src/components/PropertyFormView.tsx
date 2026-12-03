@@ -4,7 +4,7 @@ import {
   Building2, Calculator, MapPin, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, MessageCircle, X,
   Image as ImageIcon, Video, Check, FolderOpen, Tag, Sparkles, Mic, Camera,
-  ExternalLink, ShieldAlert, Clock, Copy, Lock, User, Waves
+  ExternalLink, ShieldAlert, Clock, Copy, Lock, User, Waves, ZoomIn, RefreshCw
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -202,9 +202,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [offerDate, setOfferDate] = useState(new Date().toISOString().slice(0, 10));
   const [offerHistory, setOfferHistory] = useState<any[]>([]);
 
-  // Group 5: Photos & Videos
+  // Group 5: Photos & Videos + Krooki
   const [mediaList, setMediaList] = useState<any[]>([]);
   const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; media_type: 'image' | 'video'; preview: string }>>([]);
+  const [pendingKrooki, setPendingKrooki] = useState<{ file: File; preview: string } | null>(null);
+  const [krookiZoomOpen, setKrookiZoomOpen] = useState(false);
+  const [krookiZoomScale, setKrookiZoomScale] = useState<1 | 1.5 | 2>(1);
   const [compressingMedia, setCompressingMedia] = useState(false);
 
   // Type-specific specs
@@ -685,6 +688,57 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     }
   };
 
+  const savedKrooki = useMemo(
+    () => mediaList.find((m) => m.media_type === 'image' && m.media_category === 'floorplan') || null,
+    [mediaList]
+  );
+  const regularMediaList = useMemo(
+    () => mediaList.filter((m) => m.media_category !== 'floorplan'),
+    [mediaList]
+  );
+  const activeKrookiSrc = pendingKrooki?.preview || savedKrooki?.file_path || '';
+
+  const handleKrookiSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setCompressingMedia(true);
+    try {
+      const compressed = await compressImageFile(files[0]);
+      if (propertyId) {
+        if (savedKrooki?.id) {
+          await apiFetch(`/api/properties/${propertyId}/media/${savedKrooki.id}`, { method: 'DELETE' }).catch(() => {});
+        }
+        const form = new FormData();
+        form.append('files', compressed);
+        form.append('media_type', 'image');
+        form.append('media_category', 'floorplan');
+        const uploaded = await apiFetch(`/api/properties/${propertyId}/media`, { method: 'POST', body: form });
+        setMediaList((prev) => [
+          ...prev.filter((m) => m.media_category !== 'floorplan'),
+          ...(Array.isArray(uploaded) ? uploaded : []),
+        ]);
+        setPendingKrooki(null);
+      } else {
+        setPendingKrooki({ file: compressed, preview: URL.createObjectURL(compressed) });
+      }
+      markDirty();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر معالجة صورة كروكي العقار');
+    } finally {
+      setCompressingMedia(false);
+    }
+  };
+
+  const handleDeleteKrooki = async () => {
+    if (pendingKrooki) {
+      setPendingKrooki(null);
+      markDirty();
+    }
+    if (savedKrooki?.id) {
+      await handleDeleteMedia(savedKrooki.id);
+      markDirty();
+    }
+  };
+
   // Smart Entry Handlers (Section 7)
   const handleParseWhatsappText = () => {
     if (!smartText.trim()) return;
@@ -887,6 +941,21 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         }
         setPendingFiles([]);
       }
+      if (targetId && pendingKrooki) {
+        if (savedKrooki?.id) {
+          await apiFetch(`/api/properties/${targetId}/media/${savedKrooki.id}`, { method: 'DELETE' }).catch(() => {});
+        }
+        const kfd = new FormData();
+        kfd.append('files', pendingKrooki.file);
+        kfd.append('media_type', 'image');
+        kfd.append('media_category', 'floorplan');
+        const uploadedKrooki = await apiFetch(`/api/properties/${targetId}/media`, { method: 'POST', body: kfd });
+        setMediaList((prev) => [
+          ...prev.filter((m) => m.media_category !== 'floorplan'),
+          ...(Array.isArray(uploadedKrooki) ? uploadedKrooki : []),
+        ]);
+        setPendingKrooki(null);
+      }
 
       if (saved.property_code) setPropertyCode(saved.property_code);
       setIsDirty(false);
@@ -918,7 +987,13 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     created_by_name: createdByName,
     annual_income: liveIncome.actualAnnual,
     roi_percent: liveIncome.actualRoi || 0,
-    media: mediaList,
+    media: [
+      ...regularMediaList,
+      ...pendingFiles.map((pf, idx) => ({ id: -100 - idx, media_type: pf.media_type, media_category: 'photo', file_path: pf.preview })),
+      ...(activeKrookiSrc
+        ? [{ id: savedKrooki?.id || -999, media_type: 'image', media_category: 'floorplan', file_path: activeKrookiSrc }]
+        : []),
+    ],
   };
 
   if (loading) {
@@ -1811,16 +1886,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* Core Group 5: صور وفيديوهات العقار */}
+      {/* Core Group 5: صور وفيديوهات العقار (اختياري) */}
       <div className={CARD_CLS}>
         <div className={CARD_HDR_NAVY}>
           <span className="font-extrabold text-sm flex items-center gap-2">
             <ImageIcon className="w-4 h-4 text-[#D4AD58]" />
-            صور وفيديوهات العقار {propertyType === 'land' ? '(اختياري)' : ''}
+            صور وفيديوهات العقار (اختياري)
           </span>
           {compressingMedia && <span className="text-xs text-[#F3D78D]">جاري ضغط الصور...</span>}
         </div>
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-4">
           <div className="flex flex-wrap gap-2.5">
             <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-extrabold cursor-pointer">
               <ImageIcon className="w-4 h-4 text-[#D4AD58]" />
@@ -1834,9 +1909,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </label>
           </div>
 
-          {(mediaList.length > 0 || pendingFiles.length > 0) && (
+          {(regularMediaList.length > 0 || pendingFiles.length > 0) && (
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-              {mediaList.map((m) => (
+              {regularMediaList.map((m) => (
                 <div key={m.id} className="relative rounded-xl overflow-hidden border border-[#CDD5E0] aspect-square bg-[#F3F4F6]">
                   {m.media_type === 'video' ? (
                     <video src={m.file_path} controls className="w-full h-full object-cover" />
@@ -1870,8 +1945,118 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
               ))}
             </div>
           )}
+
+          {/* كروكي العقار (مستقل واختياري لجميع أنواع العقارات) */}
+          <div className="border-t border-[#CDD5E0] pt-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-[#142840]">كروكي العقار (اختياري)</span>
+              {activeKrookiSrc && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { setKrookiZoomScale(1); setKrookiZoomOpen(true); }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#142840] text-[#F3D78D] text-[11px] font-bold cursor-pointer"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    معاينة وتكبير
+                  </button>
+                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F3F4F6] border border-[#CDD5E0] text-[#142840] text-[11px] font-bold cursor-pointer">
+                    <RefreshCw className="w-3.5 h-3.5 text-[#D4AD58]" />
+                    استبدال
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleKrookiSelected(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDeleteKrooki}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    حذف
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {activeKrookiSrc ? (
+              <div
+                onClick={() => { setKrookiZoomScale(1); setKrookiZoomOpen(true); }}
+                className="w-full max-w-xs h-40 rounded-xl border-2 border-[#D4AD58]/60 bg-[#F3F4F6] overflow-hidden cursor-zoom-in flex items-center justify-center"
+                title="اضغط لمعاينة وتكبير الكروكي"
+              >
+                <img src={activeKrookiSrc} alt="كروكي العقار" className="w-full h-full object-contain" />
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center gap-1.5 p-4 rounded-xl border-2 border-dashed border-[#CDD5E0] bg-[#FBF9F5] hover:border-[#D4AD58] text-[#142840] cursor-pointer transition">
+                <MapIcon className="w-5 h-5 text-[#D4AD58]" />
+                <span className="text-xs font-extrabold">إرفاق صورة كروكي العقار</span>
+                <span className="text-[11px] text-slate-500">PNG / JPG — اختياري لجميع أنواع العقارات</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleKrookiSelected(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </div>
         </div>
       </div>
+
+      {krookiZoomOpen && activeKrookiSrc && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+          onClick={() => setKrookiZoomOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border-2 border-[#D4AD58] max-w-4xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#142840] text-white px-4 py-2.5 flex items-center justify-between">
+              <span className="font-extrabold text-sm">معاينة كروكي العقار</span>
+              <div className="flex items-center gap-2">
+                {([1, 1.5, 2] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setKrookiZoomScale(sc)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                      krookiZoomScale === sc ? 'bg-[#D4AD58] text-[#142840]' : 'bg-white/10 text-white'
+                    }`}
+                  >
+                    {sc}x
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setKrookiZoomOpen(false)}
+                  className="p-1 rounded-lg hover:bg-white/10 text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 bg-[#F3F4F6] max-h-[80vh] overflow-auto flex items-center justify-center">
+              <img
+                src={activeKrookiSrc}
+                alt="كروكي العقار"
+                style={{ transform: `scale(${krookiZoomScale})`, transformOrigin: 'center center' }}
+                className="max-h-[72vh] object-contain transition-transform"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Type-Specific Additional Groups (Section 5) */}
       {(propertyType === 'villa' || propertyType === 'chalet') && (

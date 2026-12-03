@@ -14,6 +14,7 @@ export interface ShareVisibilityOptions {
   showPrice: boolean;
   showExactLocation: boolean;
   showPhotos: boolean;
+  showKrooki: boolean;
   showAgentPhone: boolean;
   showNotes: boolean;
 }
@@ -28,6 +29,7 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
     showPrice: true,
     showExactLocation: false,
     showPhotos: true,
+    showKrooki: true,
     showAgentPhone: true,
     showNotes: true,
   });
@@ -59,6 +61,9 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
   const buildSanitizedText = () => {
     const companyName = companySettings.company_name || 'شركة فيلا لأعمال السمسرة العقارية';
     const agentPhone = property.assigned_agent_phone || companySettings.company_phone || '';
+    const krookiMedia = (Array.isArray(property.media) ? property.media : []).find(
+      (m: any) => m.media_type === 'image' && m.media_category === 'floorplan'
+    );
     const lines = [
       `🏢 *${companyName}*`,
       `📌 *${typeLabel}*${property.property_code ? ` (${property.property_code})` : ''}`,
@@ -79,6 +84,9 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
       property.annual_income > 0 ? `📈 الدخل السنوي: ${Number(property.annual_income).toLocaleString('en-US')} د.ك${property.roi_percent > 0 ? ` (العائد ${property.roi_percent}%)` : ''}` : null,
       visibility.showNotes && (property.public_description || property.notes)
         ? `📝 التفاصيل: ${property.public_description || property.notes}`
+        : null,
+      visibility.showKrooki && krookiMedia?.file_path
+        ? `🗺️ كروكي العقار: ${krookiMedia.file_path.startsWith('http') || krookiMedia.file_path.startsWith('blob:') ? krookiMedia.file_path : `${window.location.origin}${krookiMedia.file_path}`}`
         : null,
       visibility.showAgentPhone && agentPhone ? `📞 للتواصل: ${agentPhone}` : null,
     ].filter(Boolean);
@@ -172,6 +180,7 @@ export const SharePropertyModal: React.FC<SharePropertyModalProps> = ({
                 { key: 'showPrice', label: 'إظهار السعر' },
                 { key: 'showExactLocation', label: 'إظهار القطعة والرقم الدقيق' },
                 { key: 'showPhotos', label: 'إظهار الصور' },
+                { key: 'showKrooki', label: 'إرفاق كروكي العقار' },
                 { key: 'showAgentPhone', label: 'إظهار رقم المسوق' },
                 { key: 'showNotes', label: 'إظهار الملاحظات' },
               ].map((opt) => (

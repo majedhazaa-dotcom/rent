@@ -11,6 +11,7 @@ interface A4PreviewModalProps {
     showPrice?: boolean;
     showExactLocation?: boolean;
     showPhotos?: boolean;
+    showKrooki?: boolean;
     showAgentPhone?: boolean;
     showNotes?: boolean;
   };
@@ -29,6 +30,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
   const [showExactLocation, setShowExactLocation] = useState(Boolean(initialVisibility.showExactLocation));
   const [showPrice, setShowPrice] = useState(initialVisibility.showPrice ?? true);
   const [showPhotos, setShowPhotos] = useState(initialVisibility.showPhotos ?? true);
+  const [showKrooki, setShowKrooki] = useState(initialVisibility.showKrooki ?? true);
   const [showAgentPhone, setShowAgentPhone] = useState(initialVisibility.showAgentPhone ?? true);
   const [showNotes, setShowNotes] = useState(initialVisibility.showNotes ?? true);
   const [copiedWa, setCopiedWa] = useState(false);
@@ -178,6 +180,7 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
               {[
                 { label: 'السعر', val: showPrice, set: setShowPrice },
                 { label: 'الصور', val: showPhotos, set: setShowPhotos },
+                { label: 'الكروكي', val: showKrooki, set: setShowKrooki },
                 { label: 'رقم المسوق', val: showAgentPhone, set: setShowAgentPhone },
                 { label: 'الملاحظات', val: showNotes, set: setShowNotes },
               ].map((t) => (
@@ -344,17 +347,19 @@ export const A4PreviewModal: React.FC<A4PreviewModalProps> = ({
                   </div>
                 </div>
 
-                {/* Floorplan Frame */}
-                <div className="avoid-break">
-                  <div className="text-xs font-extrabold text-slate-800 mb-1.5">مخطط العقار</div>
-                  <div className="h-[92mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
-                    {floorplanPhoto ? (
-                      <img src={floorplanPhoto.file_path} alt="مخطط العقار" className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-xs text-slate-400">لا يوجد مخطط مرفق</span>
-                    )}
+                {/* Krooki Frame */}
+                {showKrooki && (
+                  <div className="avoid-break">
+                    <div className="text-xs font-extrabold text-slate-800 mb-1.5">كروكي العقار</div>
+                    <div className="h-[92mm] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
+                      {floorplanPhoto ? (
+                        <img src={floorplanPhoto.file_path} alt="كروكي العقار" className="w-full h-full object-contain" />
+                      ) : (
+                        <span className="text-xs text-slate-400">لا يوجد كروكي مرفق</span>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Compact Bottom Contact & Slim Footer */}
