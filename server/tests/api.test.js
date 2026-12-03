@@ -297,6 +297,8 @@ test('External brokers custom commission split must sum to 100%', () => {
     plot_number: '149',
     site_nature: 'شارع واحد',
     source_type: 'cooperating_office',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99112233',
     coop_broker_name: 'مكتب الخليج',
     coop_broker_phone: '99887766',
     commission_split_preset: 'نسبة مخصصة',
@@ -316,6 +318,8 @@ test('External brokers custom commission split must sum to 100%', () => {
     area_sqm: 500,
     site_nature: 'شارع واحد',
     source_type: 'cooperating_office',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99112233',
     coop_broker_name: 'مكتب الخليج',
     coop_broker_phone: '99887766',
     commission_split_preset: 'نسبة مخصصة',
@@ -442,4 +446,66 @@ test('Chalet property type supports independent CH code, validation, WhatsApp pa
     db.exec('ROLLBACK TO chalet_test');
     db.exec('RELEASE chalet_test');
   }
+});
+
+test('Property source requires Villa responsible staff for direct, cooperating_office, and external_broker', () => {
+  const base = {
+    operation_type: 'sale',
+    property_type: 'villa',
+    governorate: 'العاصمة',
+    area: 'السرة',
+    block: '2',
+    street: '4',
+    plot_number: '15',
+    area_sqm: 400,
+    site_nature: 'شارع واحد',
+  };
+
+  // Missing responsible staff must fail even for cooperating_office & external_broker
+  const missingAgentCoop = validatePropertyPayload({
+    ...base,
+    source_type: 'cooperating_office',
+    cooperating_office_id: 1,
+    coop_broker_name: 'أحمد',
+    coop_broker_phone: '99887766',
+  });
+  assert.ok(missingAgentCoop.length > 0);
+
+  const missingAgentExt = validatePropertyPayload({
+    ...base,
+    source_type: 'external_broker',
+    external_broker_id: 1,
+    external_broker_phone: '99776655',
+  });
+  assert.ok(missingAgentExt.length > 0);
+
+  // All 3 valid cases pass with assigned_agent_id + 8-digit phone
+  const directOk = validatePropertyPayload({
+    ...base,
+    source_type: 'direct_office',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99112233',
+  });
+  assert.equal(directOk.length, 0);
+
+  const coopOk = validatePropertyPayload({
+    ...base,
+    source_type: 'cooperating_office',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99112233',
+    cooperating_office_id: 1,
+    coop_broker_name: 'أحمد',
+    coop_broker_phone: '99887766',
+  });
+  assert.equal(coopOk.length, 0);
+
+  const extOk = validatePropertyPayload({
+    ...base,
+    source_type: 'external_broker',
+    assigned_agent_id: 1,
+    assigned_agent_phone: '99112233',
+    external_broker_id: 1,
+    external_broker_phone: '99776655',
+  });
+  assert.equal(extOk.length, 0);
 });

@@ -143,30 +143,32 @@ export function validatePropertyFields(body = {}, options = {}) {
     if (!['direct_office', 'cooperating_office', 'external_broker', 'direct_owner'].includes(src)) {
       fieldErrors.source_type = 'يرجى تحديد مصدر العقار';
     }
-    if (src === 'direct_office') {
-      const respName = String(body.assigned_agent_name || '').trim();
-      const respPhone = sanitizePhoneInput(body.assigned_agent_phone || '');
-      if (!respName && !body.assigned_agent_id) {
-        fieldErrors.assigned_agent_id = 'يرجى اختيار الموظف المسؤول عن العقار';
-      }
-      if (respPhone.length !== 8) {
-        fieldErrors.assigned_agent_phone = 'يجب أن يتكون رقم هاتف المسؤول من 8 أرقام';
-      }
-    } else if (src === 'cooperating_office') {
+
+    // الموظف المسؤول عن العقار من شركة فيلا إلزامي لجميع العقارات دون استثناء
+    const respName = String(body.assigned_agent_name || '').trim();
+    const respPhone = sanitizePhoneInput(body.assigned_agent_phone || '');
+    if (!respName && !body.assigned_agent_id) {
+      fieldErrors.assigned_agent_id = 'يرجى اختيار الموظف المسؤول عن العقار من شركة فيلا';
+    }
+    if (respPhone.length !== 8) {
+      fieldErrors.assigned_agent_phone = 'يجب أن يتكون رقم هاتف الموظف المسؤول من 8 أرقام';
+    }
+
+    if (src === 'cooperating_office') {
       if (!body.cooperating_office_id && !String(body.coop_broker_name || '').trim()) {
         fieldErrors.cooperating_office_id = 'يرجى اختيار المكتب العقاري المتعاون';
       }
       if (!String(body.coop_broker_name || '').trim()) {
-        fieldErrors.coop_broker_name = 'يرجى اختيار الشخص المسؤول داخل المكتب';
+        fieldErrors.coop_broker_name = 'يرجى اختيار الشخص التابع للمكتب العقاري';
       }
       if (sanitizePhoneInput(body.coop_broker_phone || '').length !== 8) {
-        fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف الشخص المسؤول من 8 أرقام';
+        fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف الشخص التابع للمكتب من 8 أرقام';
       }
     } else if (src === 'external_broker') {
       if (!body.external_broker_id && !String(body.external_broker_name || '').trim()) {
         fieldErrors.external_broker_id = 'يرجى اختيار المسوق العقاري الخارجي';
       }
-      if (body.external_broker_phone !== undefined && sanitizePhoneInput(body.external_broker_phone || '').length !== 8) {
+      if (sanitizePhoneInput(body.external_broker_phone || '').length !== 8) {
         fieldErrors.external_broker_phone = 'يجب أن يتكون رقم هاتف المسوق الخارجي من 8 أرقام';
       }
     }

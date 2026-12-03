@@ -709,9 +709,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     owner_name_override: ownerName.trim(),
     owner_phone_override: sanitizePhoneInput(ownerPhone),
     source_type: sourceType,
-    assigned_agent_id: sourceType === 'direct_office' && assignedAgentId ? Number(assignedAgentId) : null,
-    assigned_agent_name: sourceType === 'direct_office' ? (selectedAgent?.full_name || '') : '',
-    assigned_agent_phone: sourceType === 'direct_office' ? assignedAgentPhone : '',
+    assigned_agent_id: assignedAgentId ? Number(assignedAgentId) : null,
+    assigned_agent_name: selectedAgent?.full_name || '',
+    assigned_agent_phone: assignedAgentPhone,
     cooperating_office_id: sourceType === 'cooperating_office' && cooperatingOfficeId ? Number(cooperatingOfficeId) : null,
     coop_broker_name: sourceType === 'cooperating_office' ? coopBrokerName : '',
     coop_broker_phone: sourceType === 'cooperating_office' ? coopBrokerPhone : '',
@@ -1155,45 +1155,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             </span>
           </div>
           <div className="p-4 space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { value: 'direct_office', label: 'مباشر لمكتبنا' },
-                { value: 'cooperating_office', label: 'مكتب عقاري متعاون' },
-                { value: 'external_broker', label: 'مسوق عقاري خارجي' },
-              ].map((opt) => (
-                <label
-                  key={opt.value}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
-                    sourceType === opt.value
-                      ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
-                      : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0]'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="source_type"
-                    checked={sourceType === opt.value}
-                    onChange={() => {
-                      const next = opt.value as any;
-                      setSourceType(next);
-                      if (next !== 'direct_office') { setAssignedAgentId(''); setAssignedAgentPhone(''); }
-                      if (next !== 'cooperating_office') { setCooperatingOfficeId(''); setCoopBrokerName(''); setCoopBrokerPhone(''); }
-                      if (next !== 'external_broker') { setExternalBrokerId(''); setExternalBrokerPhone(''); }
-                      markDirty();
-                    }}
-                    className="accent-[#D4AD58]"
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
-            </div>
-
-            {sourceType === 'direct_office' && (
+            {/* أولاً: الموظف المسؤول عن العقار (إلزامي لجميع العقارات) */}
+            <div className="bg-[#FBF9F5] border border-[#CDD5E0] rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#142840]">الموظف المسؤول عن العقار (شركة فيلا) *</span>
+                {Boolean(propertyId) && !isAdmin && (
+                  <span className="text-[10px] font-bold text-slate-500">تغيير الموظف المسؤول متاح للمدير فقط</span>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={LABEL_CLS}>اسم الموظف أو المسؤول عن العقار *</label>
+                  <label className={LABEL_CLS}>اسم الموظف المسؤول *</label>
                   <select
                     value={assignedAgentId}
+                    disabled={Boolean(propertyId) && !isAdmin}
                     onChange={(e) => {
                       const id = e.target.value;
                       setAssignedAgentId(id);
@@ -1201,7 +1176,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       setAssignedAgentPhone(ag?.phone || '');
                       markDirty();
                     }}
-                    className={`${INPUT_CLS} ${fieldErrors.assigned_agent_id ? 'border-[#DC2626]' : ''}`}
+                    className={`${INPUT_CLS} ${fieldErrors.assigned_agent_id ? 'border-[#DC2626]' : ''} disabled:bg-slate-100 disabled:cursor-not-allowed`}
                   >
                     <option value="">اختر الموظف...</option>
                     {agents.map((a) => (
@@ -1210,110 +1185,211 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                  <label className={LABEL_CLS}>رقم هاتف الموظف المسؤول * (8 أرقام)</label>
                   <input
                     type="tel"
                     inputMode="numeric"
                     maxLength={8}
                     value={assignedAgentPhone}
+                    disabled={Boolean(propertyId) && !isAdmin}
                     onChange={(e) => handleDirectPhoneChange(e.target.value)}
                     placeholder="أدخل الرقم أو اختر الاسم"
-                    className={`${INPUT_CLS} font-mono ${fieldErrors.assigned_agent_phone ? 'border-[#DC2626]' : ''}`}
+                    className={`${INPUT_CLS} font-mono ${fieldErrors.assigned_agent_phone ? 'border-[#DC2626]' : ''} disabled:bg-slate-100 disabled:cursor-not-allowed`}
                     dir="ltr"
                   />
                 </div>
               </div>
-            )}
+            </div>
 
-            {sourceType === 'cooperating_office' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className={LABEL_CLS}>اسم المكتب العقاري *</label>
-                  <select
-                    value={cooperatingOfficeId}
-                    onChange={(e) => {
-                      setCooperatingOfficeId(e.target.value);
+            {/* ثانياً: نوع مصدر العقار (مباشر / غير مباشر) */}
+            <div>
+              <label className={LABEL_CLS}>نوع مصدر العقار *</label>
+              <div className="grid grid-cols-2 gap-2">
+                <label
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                    sourceType === 'direct_office'
+                      ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
+                      : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="source_mode"
+                    checked={sourceType === 'direct_office'}
+                    onChange={() => {
+                      setSourceType('direct_office');
+                      setCooperatingOfficeId('');
                       setCoopBrokerName('');
                       setCoopBrokerPhone('');
+                      setExternalBrokerId('');
+                      setExternalBrokerPhone('');
                       markDirty();
                     }}
-                    className={`${INPUT_CLS} ${fieldErrors.cooperating_office_id ? 'border-[#DC2626]' : ''}`}
-                  >
-                    <option value="">اختر المكتب...</option>
-                    {offices.map((o) => (
-                      <option key={o.id} value={o.id}>{o.office_name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={LABEL_CLS}>الشخص المسؤول *</label>
-                  <select
-                    disabled={!cooperatingOfficeId}
-                    value={coopBrokerName}
-                    onChange={(e) => {
-                      const person = officeStaffList.find((p) => p.name === e.target.value);
-                      setCoopBrokerName(e.target.value);
-                      setCoopBrokerPhone(person?.phone || '');
-                      markDirty();
-                    }}
-                    className={`${INPUT_CLS} ${fieldErrors.coop_broker_name ? 'border-[#DC2626]' : ''}`}
-                  >
-                    <option value="">{cooperatingOfficeId ? 'اختر الشخص...' : 'اختر المكتب أولاً'}</option>
-                    {officeStaffList.map((p, i) => (
-                      <option key={i} value={p.name}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={coopBrokerPhone}
-                    onChange={(e) => handleCoopPhoneChange(e.target.value)}
-                    placeholder="8 أرقام"
-                    className={`${INPUT_CLS} font-mono ${fieldErrors.coop_broker_phone ? 'border-[#DC2626]' : ''}`}
-                    dir="ltr"
+                    className="accent-[#D4AD58]"
                   />
-                </div>
+                  <span>مباشر</span>
+                </label>
+                <label
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                    sourceType !== 'direct_office'
+                      ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
+                      : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="source_mode"
+                    checked={sourceType !== 'direct_office'}
+                    onChange={() => {
+                      if (sourceType === 'direct_office') {
+                        setSourceType('cooperating_office');
+                      }
+                      markDirty();
+                    }}
+                    className="accent-[#D4AD58]"
+                  />
+                  <span>غير مباشر</span>
+                </label>
+              </div>
+            </div>
+
+            {sourceType === 'direct_office' && (
+              <div className="text-[11px] font-bold text-[#142840] bg-[#F3F4F6] border border-[#CDD5E0] rounded-xl px-3 py-2">
+                مصدر مباشر عن طريق موظف شركة فيلا المسؤول المحدد أعلاه.
               </div>
             )}
 
-            {sourceType === 'external_broker' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={LABEL_CLS}>اسم المسوق العقاري *</label>
-                  <select
-                    value={externalBrokerId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setExternalBrokerId(id);
-                      const br = externalBrokers.find((b) => String(b.id) === id);
-                      setExternalBrokerPhone(br?.phone || '');
-                      markDirty();
-                    }}
-                    className={`${INPUT_CLS} ${fieldErrors.external_broker_id ? 'border-[#DC2626]' : ''}`}
-                  >
-                    <option value="">اختر المسوق...</option>
-                    {externalBrokers.map((b) => (
-                      <option key={b.id} value={b.id}>{b.full_name}</option>
-                    ))}
-                  </select>
+            {sourceType !== 'direct_office' && (
+              <div className="space-y-3 border border-[#CDD5E0] rounded-xl p-3 bg-[#FBF9F5]">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { value: 'cooperating_office', label: 'مكتب عقاري متعاون' },
+                    { value: 'external_broker', label: 'مسوق عقاري خارجي' },
+                  ].map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                        sourceType === opt.value
+                          ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]'
+                          : 'bg-white text-[#142840] border-[#CDD5E0]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="indirect_source_type"
+                        checked={sourceType === opt.value}
+                        onChange={() => {
+                          const next = opt.value as any;
+                          setSourceType(next);
+                          if (next !== 'cooperating_office') {
+                            setCooperatingOfficeId('');
+                            setCoopBrokerName('');
+                            setCoopBrokerPhone('');
+                          }
+                          if (next !== 'external_broker') {
+                            setExternalBrokerId('');
+                            setExternalBrokerPhone('');
+                          }
+                          markDirty();
+                        }}
+                        className="accent-[#D4AD58]"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
                 </div>
-                <div>
-                  <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={externalBrokerPhone}
-                    onChange={(e) => handleExternalPhoneChange(e.target.value)}
-                    placeholder="8 أرقام"
-                    className={`${INPUT_CLS} font-mono ${fieldErrors.external_broker_phone ? 'border-[#DC2626]' : ''}`}
-                    dir="ltr"
-                  />
-                </div>
+
+                {sourceType === 'cooperating_office' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className={LABEL_CLS}>اسم المكتب العقاري *</label>
+                      <select
+                        value={cooperatingOfficeId}
+                        onChange={(e) => {
+                          setCooperatingOfficeId(e.target.value);
+                          setCoopBrokerName('');
+                          setCoopBrokerPhone('');
+                          markDirty();
+                        }}
+                        className={`${INPUT_CLS} ${fieldErrors.cooperating_office_id ? 'border-[#DC2626]' : ''}`}
+                      >
+                        <option value="">اختر المكتب...</option>
+                        {offices.map((o) => (
+                          <option key={o.id} value={o.id}>{o.office_name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={LABEL_CLS}>اسم الشخص التابع للمكتب *</label>
+                      <select
+                        disabled={!cooperatingOfficeId}
+                        value={coopBrokerName}
+                        onChange={(e) => {
+                          const person = officeStaffList.find((p) => p.name === e.target.value);
+                          setCoopBrokerName(e.target.value);
+                          setCoopBrokerPhone(person?.phone || '');
+                          markDirty();
+                        }}
+                        className={`${INPUT_CLS} ${fieldErrors.coop_broker_name ? 'border-[#DC2626]' : ''}`}
+                      >
+                        <option value="">{cooperatingOfficeId ? 'اختر الشخص...' : 'اختر المكتب أولاً'}</option>
+                        {officeStaffList.map((p, i) => (
+                          <option key={i} value={p.name}>{p.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={LABEL_CLS}>رقم هاتف الشخص * (8 أرقام)</label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={coopBrokerPhone}
+                        onChange={(e) => handleCoopPhoneChange(e.target.value)}
+                        placeholder="8 أرقام"
+                        className={`${INPUT_CLS} font-mono ${fieldErrors.coop_broker_phone ? 'border-[#DC2626]' : ''}`}
+                        dir="ltr"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {sourceType === 'external_broker' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className={LABEL_CLS}>اسم المسوق الخارجي *</label>
+                      <select
+                        value={externalBrokerId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setExternalBrokerId(id);
+                          const br = externalBrokers.find((b) => String(b.id) === id);
+                          setExternalBrokerPhone(br?.phone || '');
+                          markDirty();
+                        }}
+                        className={`${INPUT_CLS} ${fieldErrors.external_broker_id ? 'border-[#DC2626]' : ''}`}
+                      >
+                        <option value="">اختر المسوق...</option>
+                        {externalBrokers.map((b) => (
+                          <option key={b.id} value={b.id}>{b.full_name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={LABEL_CLS}>رقم هاتف المسوق الخارجي * (8 أرقام)</label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={externalBrokerPhone}
+                        onChange={(e) => handleExternalPhoneChange(e.target.value)}
+                        placeholder="8 أرقام"
+                        className={`${INPUT_CLS} font-mono ${fieldErrors.external_broker_phone ? 'border-[#DC2626]' : ''}`}
+                        dir="ltr"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

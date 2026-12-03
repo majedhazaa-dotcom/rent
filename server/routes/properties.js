@@ -712,6 +712,17 @@ router.put('/:id', requireAuth, (req, res) => {
     }
   }
 
+  // Responsible agent reassignment check: ONLY Manager / Admin can change assigned_agent_id
+  if (
+    jobRole !== 'super_admin' &&
+    jobRole !== 'sales_manager' &&
+    existing.assigned_agent_id &&
+    body.assigned_agent_id !== undefined &&
+    Number(body.assigned_agent_id) !== Number(existing.assigned_agent_id)
+  ) {
+    return res.status(403).json({ error: 'تغيير الموظف المسؤول عن العقار متاح للمدير فقط' });
+  }
+
   const { errors, fieldErrors } = validatePropertyPayloadWithDetails(body, isDraft);
   if (errors.length > 0) {
     return res.status(400).json({ error: errors[0], errors, fieldErrors });
