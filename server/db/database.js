@@ -539,7 +539,7 @@ export function initSchema() {
 
   const coreTypes = [
     { name: 'أرض فضاء', code: 'L', short_code: 'LND', value_key: 'land', icon_name: 'Map', sort_order: 1, show_group3: 1, show_group4: 1, enable_revenue: 0 },
-    { name: 'قسيمة سكنية', code: 'V', short_code: 'RES', value_key: 'villa', icon_name: 'Home', sort_order: 2, show_group3: 1, show_group4: 1, enable_revenue: 0 },
+    { name: 'بيت', code: 'V', short_code: 'RES', value_key: 'villa', icon_name: 'Home', sort_order: 2, show_group3: 1, show_group4: 1, enable_revenue: 0 },
     { name: 'عمارة استثمارية', code: 'B', short_code: 'INV', value_key: 'investment_building', icon_name: 'Building2', sort_order: 3, show_group3: 1, show_group4: 1, enable_revenue: 1 },
     { name: 'مجمع تجاري', code: 'CC', short_code: 'CMP', value_key: 'commercial_complex', icon_name: 'Building', sort_order: 4, show_group3: 1, show_group4: 1, enable_revenue: 1 },
     { name: 'شقة تمليك', code: 'A', short_code: 'APT', value_key: 'ownership_apartment', icon_name: 'DoorOpen', sort_order: 5, show_group3: 0, show_group4: 1, enable_revenue: 1 },

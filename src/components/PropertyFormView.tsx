@@ -1693,7 +1693,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         <div className={CARD_CLS}>
           <div className={CARD_HDR_NAVY}>
             <span className="font-extrabold text-sm">
-              {propertyType === 'chalet' ? 'مواصفات الشالية' : 'مواصفات القسيمة السكنية'}
+              {propertyType === 'chalet' ? 'مواصفات الشالية' : 'مواصفات البيت'}
             </span>
           </div>
           <div className="p-4 space-y-3">

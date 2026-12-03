@@ -8,7 +8,7 @@ export const OPERATION_TYPES = [
 
 export const PROPERTY_TYPES = [
   { value: 'land', label: 'أرض', code: 'L', category: 'land' },
-  { value: 'villa', label: 'قسيمة سكنية', code: 'V', category: 'villa' },
+  { value: 'villa', label: 'بيت', code: 'V', category: 'villa' },
   { value: 'investment_building', label: 'عمارة استثمارية', code: 'B', category: 'income_building' },
   { value: 'commercial_complex', label: 'مجمع تجاري', code: 'CC', category: 'income_building' },
   { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'unit' },
