@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '../../data');
-const DB_PATH = path.join(DATA_DIR, 'villa_brokerage.sqlite');
+const DB_PATH = process.env.VILLA_DB_PATH ? path.resolve(process.env.VILLA_DB_PATH) : path.join(DATA_DIR, 'villa_brokerage.sqlite');
 
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!fs.existsSync(path.dirname(DB_PATH))) {
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 }
 
 export const db = new DatabaseSync(DB_PATH);
