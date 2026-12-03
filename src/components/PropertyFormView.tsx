@@ -1543,12 +1543,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       {/* Core Group 3 & Group 4 Side-by-Side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Group 3: خصائص موقع العقار */}
+        {/* Group 3: موقع العقار */}
         <div className={CARD_CLS}>
           <div className={CARD_HDR_NAVY}>
             <span className="font-extrabold text-sm flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#D4AD58]" />
-              خصائص موقع العقار
+              موقع العقار
             </span>
           </div>
           <div className="p-4 space-y-3">
