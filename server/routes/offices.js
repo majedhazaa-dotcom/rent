@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db/database.js';
-import { requireAuth, logAudit } from '../middleware/auth.js';
+import { requireAuth, requireManagerOrAdmin, logAudit } from '../middleware/auth.js';
 import { isValidPhone, isValidName, normalizePhone } from '../../shared/validationRules.js';
 import { OPERATION_TYPES, PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 import { getSetting } from '../utils/propertyHelpers.js';
@@ -46,7 +46,7 @@ function sanitizeStaffAndBrokers(staffMembers = [], externalBrokers = []) {
 
 router.get('/', requireAuth, (req, res) => {
   const { search = '', rating = '' } = req.query;
-  const conditions = ['1=1'];
+  const conditions = ['COALESCE(co.is_active, 1) = 1'];
   const params = [];
 
   if (rating) {
@@ -127,20 +127,16 @@ router.post('/', requireAuth, (req, res) => {
   const staffPhones = parsedSB.cleanStaff.map((s) => s.phone).filter(Boolean);
   const normalizedPhones = [...new Set([...rawPhonesArr.map((p) => normalizePhone(p)), ...brokerPhones, ...staffPhones])];
 
-  if (normalizedPhones.length === 0) {
-    return res.status(400).json({ error: 'يرجى إدخال رقم هاتف واحد على الأقل (8 أرقام) للوسيط أو المكتب' });
-  }
-
   const resolvedContact = String(contact_person || '').trim() ||
     parsedSB.cleanBrokers[0]?.name ||
     parsedSB.cleanStaff[0]?.name ||
     office_name.trim();
 
-  const existingOffices = db.prepare('SELECT id, office_name, phones FROM cooperating_offices').all();
-  const duplicate = existingOffices.find((o) => {
+  const existingOffices = db.prepare('SELECT id, office_name, phones FROM cooperating_offices WHERE COALESCE(is_active, 1) = 1').all();
+  const duplicate = normalizedPhones.length > 0 ? existingOffices.find((o) => {
     const list = JSON.parse(o.phones || '[]');
     return normalizedPhones.some((p) => list.includes(p));
-  });
+  }) : null;
   if (duplicate) {
     return res.status(409).json({
       error: `هذا المكتب/الوسيط مسجل مسبقاً برقم الهاتف (${duplicate.office_name})`,
@@ -175,7 +171,7 @@ router.post('/', requireAuth, (req, res) => {
   res.status(201).json({ id: info.lastInsertRowid, message: 'تم إضافة المكتب والوسطاء بنجاح' });
 });
 
-router.put('/:id', requireAuth, (req, res) => {
+router.put('/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM cooperating_offices WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
@@ -214,10 +210,6 @@ router.put('/:id', requireAuth, (req, res) => {
   const staffPhones = parsedSB.cleanStaff.map((s) => s.phone).filter(Boolean);
   const normalizedPhones = [...new Set([...rawPhonesArr.map((p) => normalizePhone(p)), ...brokerPhones, ...staffPhones])];
 
-  if (normalizedPhones.length === 0) {
-    return res.status(400).json({ error: 'يرجى إدخال رقم هاتف واحد على الأقل (8 أرقام)' });
-  }
-
   const resolvedContact = String(contact_person || '').trim() ||
     parsedSB.cleanBrokers[0]?.name ||
     parsedSB.cleanStaff[0]?.name ||
@@ -249,6 +241,15 @@ router.put('/:id', requireAuth, (req, res) => {
   );
 
   res.json({ message: 'تم تحديث بيانات المكتب والوسطاء بنجاح' });
+});
+
+router.delete('/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT id, office_name FROM cooperating_offices WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
+  db.prepare('UPDATE cooperating_offices SET is_active = 0 WHERE id = ?').run(id);
+  logAudit(req.user.id, 'disable_office', 'cooperating_office', id, `تعطيل المكتب المتعاون (${existing.office_name}) مع الحفاظ على العقارات المرتبطة`);
+  res.json({ message: 'تم إلغاء المكتب من الاختيارات الجديدة مع الحفاظ على السجلات السابقة' });
 });
 
 // Send selected office properties safely to a cooperating office / broker (sanitized, no owner details!)

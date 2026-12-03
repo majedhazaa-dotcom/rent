@@ -1,871 +1,799 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Building, Plus, Edit3, Trash2, X, Send, MessageCircle, Copy, Check, Phone, MapPin, Users, Clock
+  Building, Plus, Edit3, Trash2, X, Phone, MapPin, Users, UserCheck, Check, AlertTriangle
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { PROPERTY_TYPES, PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 import { sanitizePhoneInput, isValidPhone } from '../../shared/validationRules.js';
 
-interface StaffSlot {
-  name: string;
-  title: string;
-  custom_title: string;
-  phone: string;
+interface BrokersDirectoryViewProps {
+  user?: any;
 }
 
-interface BrokerSlot {
+interface OfficePerson {
+  title: 'مدير' | 'مسؤول' | 'موظف';
   name: string;
   phone: string;
 }
 
-const EMPTY_STAFF = (): StaffSlot[] =>
-  Array.from({ length: 4 }, () => ({ name: '', title: 'مسوق', custom_title: '', phone: '' }));
+const JOB_TITLES: Array<'مدير' | 'مسؤول' | 'موظف'> = ['مدير', 'مسؤول', 'موظف'];
+const MAX_OFFICE_PEOPLE = 4;
 
-const EMPTY_BROKERS = (): BrokerSlot[] =>
-  Array.from({ length: 3 }, () => ({ name: '', phone: '' }));
+const INPUT_CLS = 'w-full px-3 py-2 bg-white border border-[#CDD5E0] rounded-xl text-sm font-bold text-[#142840] focus:ring-2 focus:ring-[#D4AD58] focus:border-[#D4AD58] outline-none';
+const LABEL_CLS = 'block text-xs font-extrabold text-[#142840] mb-1';
 
-const JOB_TITLE_OPTIONS = ['مدير', 'مسوق', 'موظف', 'مندوب', 'أخرى'];
+export const BrokersDirectoryView: React.FC<BrokersDirectoryViewProps> = ({ user }) => {
+  const jobRole = user?.job_role || (user?.role === 'admin' ? 'super_admin' : 'agent');
+  const isManagerOrAdmin = user?.role === 'admin' || jobRole === 'super_admin' || jobRole === 'sales_manager';
 
-export const BrokersDirectoryView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'offices' | 'external'>('offices');
-  const [offices, setOffices] = useState<any[]>([]);
-  const [externalBrokers, setExternalBrokers] = useState<any[]>([]);
-  const [extName, setExtName] = useState('');
-  const [extPhone, setExtPhone] = useState('');
-  const [extEditId, setExtEditId] = useState<number | null>(null);
-  const [extError, setExtError] = useState('');
-  const [properties, setProperties] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'offices' | 'brokers' | 'staff'>('offices');
   const [search, setSearch] = useState('');
-  const [ratingFilter, setRatingFilter] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
-  // Add / Edit Form
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  // Tab 1: Cooperating Offices
+  const [offices, setOffices] = useState<any[]>([]);
+  const [showOfficeForm, setShowOfficeForm] = useState(false);
+  const [editingOfficeId, setEditingOfficeId] = useState<number | null>(null);
   const [officeName, setOfficeName] = useState('');
   const [officeAddress, setOfficeAddress] = useState('');
-  const [brokerTier, setBrokerTier] = useState('مباشر مع المالك');
-  const [credibilityRating, setCredibilityRating] = useState('متعاون');
-  const [staffSlots, setStaffSlots] = useState<StaffSlot[]>(EMPTY_STAFF());
-  const [brokerSlots, setBrokerSlots] = useState<BrokerSlot[]>(EMPTY_BROKERS());
-  const [formError, setFormError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [officePeople, setOfficePeople] = useState<OfficePerson[]>([{ title: 'مدير', name: '', phone: '' }]);
+  const [savingOffice, setSavingOffice] = useState(false);
 
-  // Send Properties Modal
-  const [sendOffice, setSendOffice] = useState<any | null>(null);
-  const [selectedPropIds, setSelectedPropIds] = useState<number[]>([]);
-  const [propAreaFilter, setPropAreaFilter] = useState('');
-  const [propTypeFilter, setPropTypeFilter] = useState('');
-  const [recipientKey, setRecipientKey] = useState('');
-  const [generatedDispatch, setGeneratedDispatch] = useState<{ message_text: string; recipient_phone: string } | null>(null);
-  const [copiedMsg, setCopiedMsg] = useState(false);
+  // Tab 2: External Brokers
+  const [brokers, setBrokers] = useState<any[]>([]);
+  const [showBrokerForm, setShowBrokerForm] = useState(false);
+  const [editingBrokerId, setEditingBrokerId] = useState<number | null>(null);
+  const [brokerName, setBrokerName] = useState('');
+  const [brokerPhone, setBrokerPhone] = useState('');
+  const [savingBroker, setSavingBroker] = useState(false);
+
+  // Tab 3: Villa Employees
+  const [staffList, setStaffList] = useState<any[]>([]);
+  const [showStaffForm, setShowStaffForm] = useState(false);
+  const [editingStaffId, setEditingStaffId] = useState<number | null>(null);
+  const [staffTitle, setStaffTitle] = useState<'مدير' | 'مسؤول' | 'موظف'>('موظف');
+  const [staffName, setStaffName] = useState('');
+  const [staffPhone, setStaffPhone] = useState('');
+  const [savingStaff, setSavingStaff] = useState(false);
 
   const loadAll = () => {
-    const qs = new URLSearchParams({
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(ratingFilter ? { rating: ratingFilter } : {}),
-    });
-    apiFetch(`/api/offices?${qs.toString()}`).then(setOffices).catch(() => {});
-    apiFetch('/api/reports/external-brokers').then(setExternalBrokers).catch(() => {});
-    apiFetch('/api/properties?is_draft=0').then(setProperties).catch(() => {});
+    const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    apiFetch(`/api/offices${qs}`).then(setOffices).catch(() => {});
+    apiFetch('/api/reports/external-brokers').then(setBrokers).catch(() => {});
+    apiFetch('/api/reports/our-staff').then(setStaffList).catch(() => {});
   };
 
   useEffect(() => {
     loadAll();
-  }, [search, ratingFilter]);
+  }, [search]);
 
-  const openNewForm = () => {
-    setEditingId(null);
+  // --- Office Handlers ---
+  const openNewOffice = () => {
+    setEditingOfficeId(null);
     setOfficeName('');
     setOfficeAddress('');
-    setBrokerTier('مباشر مع المالك');
-    setCredibilityRating('متعاون');
-    setStaffSlots(EMPTY_STAFF());
-    setBrokerSlots(EMPTY_BROKERS());
-    setFormError('');
-    setShowForm(true);
+    setOfficePeople([{ title: 'مدير', name: '', phone: '' }]);
+    setErrorMsg('');
+    setSuccessMsg('');
+    setShowOfficeForm(true);
   };
 
-  const openEditForm = (o: any) => {
-    setEditingId(o.id);
+  const openEditOffice = (o: any) => {
+    if (!isManagerOrAdmin) return;
+    setEditingOfficeId(o.id);
     setOfficeName(o.office_name || '');
     setOfficeAddress(o.office_address || '');
-    setBrokerTier(o.broker_tier || 'مباشر مع المالك');
-    setCredibilityRating(o.credibility_rating || 'متعاون');
-
-    const loadedStaff = Array.isArray(o.staff_members) ? o.staff_members : [];
-    setStaffSlots(
-      Array.from({ length: 4 }, (_, i) => ({
-        name: loadedStaff[i]?.name || '',
-        title: loadedStaff[i]?.title || 'مسوق',
-        custom_title: loadedStaff[i]?.custom_title || '',
-        phone: loadedStaff[i]?.phone || '',
-      }))
-    );
-
-    const loadedBrokers = Array.isArray(o.external_brokers) ? o.external_brokers : [];
-    // Backward compatibility if office only had contact_person + phones
-    const fallbackBrokers =
-      loadedBrokers.length === 0 && o.phones?.length > 0
-        ? [{ name: o.contact_person || o.office_name, phone: o.phones[0] || '' }]
-        : loadedBrokers;
-
-    setBrokerSlots(
-      Array.from({ length: 3 }, (_, i) => ({
-        name: fallbackBrokers[i]?.name || '',
-        phone: fallbackBrokers[i]?.phone || '',
-      }))
-    );
-
-    setFormError('');
-    setShowForm(true);
+    const existingPeople: OfficePerson[] = (Array.isArray(o.staff_members) ? o.staff_members : [])
+      .slice(0, MAX_OFFICE_PEOPLE)
+      .map((s: any) => ({
+        title: JOB_TITLES.includes(s?.title) ? s.title : 'موظف',
+        name: s?.name || '',
+        phone: s?.phone || '',
+      }));
+    setOfficePeople(existingPeople.length > 0 ? existingPeople : [{ title: 'مدير', name: '', phone: '' }]);
+    setErrorMsg('');
+    setSuccessMsg('');
+    setShowOfficeForm(true);
   };
 
   const handleSaveOffice = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError('');
+    setErrorMsg('');
+    setSuccessMsg('');
     if (!officeName.trim() || officeName.trim().length < 2) {
-      setFormError('يرجى إدخال اسم المكتب العقاري');
+      setErrorMsg('يرجى إدخال اسم الشركة أو المكتب العقاري');
       return;
     }
+    const cleanPeople = officePeople
+      .filter((p) => p.name.trim() || p.phone.trim())
+      .slice(0, MAX_OFFICE_PEOPLE);
 
-    for (let i = 0; i < staffSlots.length; i++) {
-      const s = staffSlots[i];
-      if (s.phone && !isValidPhone(s.phone)) {
-        setFormError(`رقم هاتف الموظف #${i + 1} يجب أن يتكون من 8 أرقام إنجليزية فقط`);
+    for (let i = 0; i < cleanPeople.length; i++) {
+      const p = cleanPeople[i];
+      if (!p.name.trim()) {
+        setErrorMsg(`يرجى إدخال اسم الشخص #${i + 1}`);
+        return;
+      }
+      if (!isValidPhone(p.phone)) {
+        setErrorMsg(`رقم هاتف الشخص (${p.name}) يجب أن يتكون من 8 أرقام إنجليزية صحيحة فقط`);
         return;
       }
     }
 
-    for (let i = 0; i < brokerSlots.length; i++) {
-      const b = brokerSlots[i];
-      if ((b.name.trim() || b.phone) && !isValidPhone(b.phone)) {
-        setFormError(`رقم تليفون الوسيط #${i + 1} يجب أن يتكون من 8 أرقام إنجليزية فقط`);
-        return;
-      }
-    }
-
-    const hasAnyPhone = brokerSlots.some((b) => isValidPhone(b.phone)) || staffSlots.some((s) => isValidPhone(s.phone));
-    if (!hasAnyPhone) {
-      setFormError('يرجى إدخال رقم هاتف واحد على الأقل (8 أرقام) لأحد الوسطاء أو الموظفين');
-      return;
-    }
-
-    setSaving(true);
+    setSavingOffice(true);
     try {
-      const payload = {
+      const body = {
         office_name: officeName.trim(),
         office_address: officeAddress.trim(),
-        broker_tier: brokerTier,
-        credibility_rating: credibilityRating,
-        staff_members: staffSlots,
-        external_brokers: brokerSlots,
+        staff_members: cleanPeople.map((p) => ({
+          title: p.title,
+          name: p.name.trim(),
+          phone: sanitizePhoneInput(p.phone),
+        })),
       };
-      if (editingId) {
-        await apiFetch(`/api/offices/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      if (editingOfficeId) {
+        await apiFetch(`/api/offices/${editingOfficeId}`, { method: 'PUT', body: JSON.stringify(body) });
+        setSuccessMsg('تم تحديث بيانات المكتب والأشخاص بنجاح');
       } else {
-        await apiFetch('/api/offices', { method: 'POST', body: JSON.stringify(payload) });
+        await apiFetch('/api/offices', { method: 'POST', body: JSON.stringify(body) });
+        setSuccessMsg('تمت إضافة المكتب المتعاون بنجاح');
       }
-      setShowForm(false);
-      setEditingId(null);
+      setShowOfficeForm(false);
       loadAll();
     } catch (err: any) {
-      setFormError(err.message || 'تعذر حفظ بيانات المكتب');
+      setErrorMsg(err.message || 'تعذر حفظ بيانات المكتب');
     } finally {
-      setSaving(false);
+      setSavingOffice(false);
     }
   };
 
-  const handleDeleteOffice = async (id: number, name: string) => {
-    if (!window.confirm(`هل أنت متأكد من حذف المكتب (${name})؟`)) return;
-    await apiFetch(`/api/offices/${id}`, { method: 'DELETE' });
-    loadAll();
-  };
-
-  const openSendModal = (office: any) => {
-    setSendOffice(office);
-    setSelectedPropIds([]);
-    setPropAreaFilter('');
-    setPropTypeFilter('');
-    setGeneratedDispatch(null);
-    setCopiedMsg(false);
-
-    const recipients = getOfficeRecipients(office);
-    setRecipientKey(recipients.length > 0 ? '0' : '');
-  };
-
-  const getOfficeRecipients = (office: any) => {
-    const list: { label: string; name: string; phone: string }[] = [];
-    (office?.external_brokers || []).forEach((b: any) => {
-      if (b.name || b.phone) {
-        list.push({ label: `وسيط: ${b.name || 'بدون اسم'} (${b.phone || '-'})`, name: b.name || office.office_name, phone: b.phone || '' });
-      }
-    });
-    (office?.staff_members || []).forEach((s: any) => {
-      if (s.name || s.phone) {
-        const title = s.title === 'أخرى' ? (s.custom_title || 'أخرى') : s.title;
-        list.push({ label: `${title}: ${s.name || 'بدون اسم'} (${s.phone || '-'})`, name: s.name || office.office_name, phone: s.phone || '' });
-      }
-    });
-    if (list.length === 0 && office?.phones?.length > 0) {
-      list.push({ label: `${office.contact_person || office.office_name} (${office.phones[0]})`, name: office.contact_person || office.office_name, phone: office.phones[0] });
+  const handleDisableOffice = async (o: any) => {
+    if (!isManagerOrAdmin) return;
+    if (!window.confirm(`هل تريد إلغاء المكتب «${o.office_name}»؟ (سيتم تعطيله من الاختيارات الجديدة مع الحفاظ على العقارات المرتبطة به)`)) return;
+    try {
+      await apiFetch(`/api/offices/${o.id}`, { method: 'DELETE' });
+      setSuccessMsg('تم إلغاء المكتب من الاختيارات الجديدة مع الحفاظ على السجلات السابقة');
+      loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر إلغاء المكتب');
     }
-    return list;
   };
 
-  const handleGenerateDispatch = async () => {
-    if (!sendOffice || selectedPropIds.length === 0) return;
-    const recipients = getOfficeRecipients(sendOffice);
-    const chosen = recipientKey !== '' ? recipients[Number(recipientKey)] : null;
-    const res = await apiFetch(`/api/offices/${sendOffice.id}/send-properties`, {
-      method: 'POST',
-      body: JSON.stringify({
-        property_ids: selectedPropIds,
-        recipient_name: chosen?.name || sendOffice.office_name,
-        recipient_phone: chosen?.phone || '',
-      }),
-    });
-    setGeneratedDispatch({
-      message_text: res.message_text,
-      recipient_phone: res.recipient_phone,
-    });
-    loadAll();
+  // --- Broker Handlers ---
+  const openNewBroker = () => {
+    setEditingBrokerId(null);
+    setBrokerName('');
+    setBrokerPhone('');
+    setErrorMsg('');
+    setSuccessMsg('');
+    setShowBrokerForm(true);
   };
 
-  const filteredPropsForSend = properties.filter((p) => {
-    if (p.followup_status !== 'available' && p.followup_status !== 'negotiating') return false;
-    if (propTypeFilter && p.property_type !== propTypeFilter) return false;
-    if (propAreaFilter && !String(p.area || '').includes(propAreaFilter.trim())) return false;
-    return true;
+  const handleSaveBroker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    if (!brokerName.trim() || brokerName.trim().length < 2) {
+      setErrorMsg('يرجى إدخال اسم المسوق');
+      return;
+    }
+    const cleanPhone = sanitizePhoneInput(brokerPhone);
+    if (!isValidPhone(cleanPhone)) {
+      setErrorMsg('رقم الهاتف يجب أن يتكون من 8 أرقام إنجليزية صحيحة فقط');
+      return;
+    }
+    setSavingBroker(true);
+    try {
+      if (editingBrokerId) {
+        await apiFetch(`/api/reports/external-brokers/${editingBrokerId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ full_name: brokerName.trim(), phone: cleanPhone }),
+        });
+        setSuccessMsg('تم تعديل بيانات الوسيط بنجاح');
+      } else {
+        await apiFetch('/api/reports/external-brokers', {
+          method: 'POST',
+          body: JSON.stringify({ full_name: brokerName.trim(), phone: cleanPhone }),
+        });
+        setSuccessMsg('تمت إضافة الوسيط بنجاح');
+      }
+      setShowBrokerForm(false);
+      loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر حفظ بيانات الوسيط');
+    } finally {
+      setSavingBroker(false);
+    }
+  };
+
+  const handleDisableBroker = async (b: any) => {
+    if (!isManagerOrAdmin) return;
+    if (!window.confirm(`هل تريد إلغاء الوسيط «${b.full_name}»؟ (سيتم تعطيله من الاختيارات الجديدة مع الحفاظ على العقارات المرتبطة به)`)) return;
+    try {
+      await apiFetch(`/api/reports/external-brokers/${b.id}`, { method: 'DELETE' });
+      setSuccessMsg('تم إلغاء الوسيط من الاختيارات الجديدة مع الحفاظ على السجلات السابقة');
+      loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر إلغاء الوسيط');
+    }
+  };
+
+  // --- Villa Staff Handlers ---
+  const openNewStaff = () => {
+    setEditingStaffId(null);
+    setStaffTitle('موظف');
+    setStaffName('');
+    setStaffPhone('');
+    setErrorMsg('');
+    setSuccessMsg('');
+    setShowStaffForm(true);
+  };
+
+  const handleSaveStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    if (!staffName.trim() || staffName.trim().length < 2) {
+      setErrorMsg('يرجى إدخال اسم الموظف');
+      return;
+    }
+    const cleanPhone = sanitizePhoneInput(staffPhone);
+    if (!isValidPhone(cleanPhone)) {
+      setErrorMsg('رقم الهاتف يجب أن يتكون من 8 أرقام إنجليزية صحيحة فقط');
+      return;
+    }
+    setSavingStaff(true);
+    try {
+      if (editingStaffId) {
+        await apiFetch(`/api/reports/our-staff/${editingStaffId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ full_name: staffName.trim(), job_title: staffTitle, phone: cleanPhone }),
+        });
+        setSuccessMsg('تم تعديل بيانات الموظف بنجاح');
+      } else {
+        await apiFetch('/api/reports/our-staff', {
+          method: 'POST',
+          body: JSON.stringify({ full_name: staffName.trim(), job_title: staffTitle, phone: cleanPhone }),
+        });
+        setSuccessMsg('تمت إضافة الموظف بنجاح');
+      }
+      setShowStaffForm(false);
+      loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر حفظ بيانات الموظف');
+    } finally {
+      setSavingStaff(false);
+    }
+  };
+
+  const handleDisableStaff = async (emp: any) => {
+    if (!isManagerOrAdmin) return;
+    if (!window.confirm(`هل تريد إلغاء الموظف «${emp.full_name}»؟ (سيتم تعطيله من الاختيارات الجديدة مع الحفاظ على العقارات المرتبطة به)`)) return;
+    try {
+      await apiFetch(`/api/reports/our-staff/${emp.id}`, { method: 'DELETE' });
+      setSuccessMsg('تم إلغاء الموظف من الاختيارات الجديدة مع الحفاظ على السجلات السابقة');
+      loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'تعذر إلغاء الموظف');
+    }
+  };
+
+  const filteredBrokers = brokers.filter((b) => {
+    const q = search.trim();
+    if (!q) return true;
+    return String(b.full_name || '').includes(q) || String(b.phone || '').includes(q);
+  });
+
+  const filteredStaff = staffList.filter((s) => {
+    const q = search.trim();
+    if (!q) return true;
+    return String(s.full_name || '').includes(q) || String(s.phone || '').includes(q) || String(s.job_title || '').includes(q);
   });
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
-            <Building className="w-5 h-5 text-emerald-700" />
-            المكاتب المتعاونة والوسطاء
-          </h1>
-          <p className="text-xs text-slate-500">إدارة قائمة المكاتب المتعاونة وموظفيها، وقائمة الوسطاء الخارجيين</p>
+    <div className="space-y-4" dir="rtl">
+      {/* Page Header */}
+      <div className="bg-[#142840] text-white rounded-2xl px-5 py-4 border-b-2 border-[#D4AD58] shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#D4AD58] to-[#F3D78D] text-[#142840] flex items-center justify-center">
+            <Building className="w-5 h-5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-black text-white">المكاتب المتعاونة والوسطاء والموظفين</h1>
+            <p className="text-xs text-[#F3D78D]">إدارة جهات الاتصال المعتمدة ومصادر العقارات في شركة فيلا العقارية</p>
+          </div>
         </div>
+
         {activeTab === 'offices' && (
-        <button
-          type="button"
-          onClick={() => (showForm && !editingId ? setShowForm(false) : openNewForm())}
-          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          إضافة مكتب متعاون
-        </button>
+          <button
+            type="button"
+            onClick={openNewOffice}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black cursor-pointer shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة مكتب متعاون
+          </button>
+        )}
+        {activeTab === 'brokers' && (
+          <button
+            type="button"
+            onClick={openNewBroker}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black cursor-pointer shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة وسيط
+          </button>
+        )}
+        {activeTab === 'staff' && (
+          <button
+            type="button"
+            onClick={openNewStaff}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black cursor-pointer shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة موظف
+          </button>
         )}
       </div>
 
-      {/* Two Lists Tabs: المكاتب المتعاونة / الوسطاء الخارجيون */}
-      <div className="flex flex-wrap gap-2 border-b border-emerald-200 pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('offices')}
-          className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-            activeTab === 'offices' ? 'bg-emerald-900 text-amber-300 shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          المكاتب المتعاونة ({offices.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('external')}
-          className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-            activeTab === 'external' ? 'bg-emerald-900 text-amber-300 shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          الوسطاء الخارجيون ({externalBrokers.length})
-        </button>
-      </div>
-
-      {activeTab === 'external' ? (
-        <div className="space-y-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!extName.trim() || extName.trim().length < 2) {
-                setExtError('يرجى إدخال اسم الوسيط الخارجي');
-                return;
-              }
-              const clean = sanitizePhoneInput(extPhone);
-              if (clean.length !== 8) {
-                setExtError('يجب أن يتكون رقم التلفون من 8 أرقام إنجليزية فقط (لا أكثر ولا أقل)');
-                return;
-              }
-              setExtError('');
-              try {
-                if (extEditId) {
-                  await apiFetch(`/api/reports/external-brokers/${extEditId}`, {
-                    method: 'PUT',
-                    body: JSON.stringify({ full_name: extName.trim(), phone: clean }),
-                  });
-                } else {
-                  await apiFetch('/api/reports/external-brokers', {
-                    method: 'POST',
-                    body: JSON.stringify({ full_name: extName.trim(), phone: clean }),
-                  });
-                }
-                setExtEditId(null);
-                setExtName('');
-                setExtPhone('');
-                loadAll();
-              } catch (err: any) {
-                setExtError(err.message || 'تعذر حفظ الوسيط الخارجي');
-              }
-            }}
-            className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3 shadow-xs"
-          >
-            <div className="text-sm font-extrabold text-emerald-950">
-              {extEditId ? 'تعديل وسيط خارجي' : 'إضافة وسيط خارجي جديد'}
-            </div>
-            {extError && <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold">{extError}</div>}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">اسم الوسيط *</label>
-                <input
-                  type="text"
-                  value={extName}
-                  onChange={(e) => setExtName(e.target.value)}
-                  placeholder="الاسم الكامل للوسيط"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">رقم التلفون (8 أرقام) *</label>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={8}
-                  pattern="\d{8}"
-                  value={extPhone}
-                  onChange={(e) => setExtPhone(sanitizePhoneInput(e.target.value))}
-                  placeholder="99887766"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
-                  dir="ltr"
-                  required
-                />
-              </div>
-              <div className="flex gap-2">
-                <button type="submit" className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer">
-                  {extEditId ? 'حفظ التعديل' : 'إضافة وسيط'}
-                </button>
-                {extEditId && (
-                  <button type="button" onClick={() => { setExtEditId(null); setExtName(''); setExtPhone(''); }} className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
-                    إلغاء
-                  </button>
-                )}
-              </div>
-            </div>
-          </form>
-
-          <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
-            {externalBrokers.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">لا يوجد وسطاء خارجيون مسجلون بعد.</div>
-            ) : (
-              externalBrokers.map((b) => (
-                <div key={b.id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
-                  <div>
-                    <div className="text-sm font-bold text-slate-900">{b.full_name}</div>
-                    <div className="text-xs text-slate-500 font-mono" dir="ltr">{b.phone || 'بدون رقم'}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => { setExtEditId(b.id); setExtName(b.full_name || ''); setExtPhone(b.phone || ''); }}
-                      className="p-2 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-700"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm('هل تريد حذف هذا الوسيط الخارجي؟')) return;
-                        await apiFetch(`/api/reports/external-brokers/${b.id}`, { method: 'DELETE' });
-                        loadAll();
-                      }}
-                      className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+      {/* 3 Horizontal Tabs (RTL: 1. المكاتب المتعاونة | 2. الوسطاء | 3. موظفين فيلا) */}
+      <div className="bg-white rounded-2xl border border-[#CDD5E0] p-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'offices', label: 'المكاتب المتعاونة', count: offices.length, icon: <Building className="w-4 h-4" /> },
+            { id: 'brokers', label: 'الوسطاء', count: brokers.length, icon: <UserCheck className="w-4 h-4" /> },
+            { id: 'staff', label: 'موظفين فيلا', count: staffList.length, icon: <Users className="w-4 h-4" /> },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => { setActiveTab(tab.id as any); setErrorMsg(''); setSuccessMsg(''); }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                  active
+                    ? 'bg-[#142840] text-[#F3D78D] border border-[#D4AD58] shadow-xs'
+                    : 'bg-[#F3F4F6] text-[#142840] border border-[#CDD5E0] hover:border-[#D4AD58]'
+                }`}
+              >
+                <span className={active ? 'text-[#D4AD58]' : 'text-[#142840]'}>{tab.icon}</span>
+                <span>{tab.label}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${active ? 'bg-[#D4AD58] text-[#142840]' : 'bg-white text-[#142840]'}`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ) : (
-        <>
 
-      {/* Search & Filter */}
-      <div className="bg-white border border-emerald-100 rounded-2xl p-3 flex flex-wrap items-center gap-2.5 shadow-xs">
         <input
-          placeholder="بحث باسم المكتب، العنوان، الموظف، الوسيط، أو رقم الهاتف..."
+          type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+          placeholder="بحث بالاسم أو الهاتف..."
+          className="w-full sm:w-64 px-3 py-1.5 bg-[#F3F4F6] border border-[#CDD5E0] rounded-xl text-xs font-bold text-[#142840] outline-none focus:border-[#D4AD58]"
         />
-        <select
-          value={ratingFilter}
-          onChange={(e) => setRatingFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold"
-        >
-          <option value="">كل التقييمات</option>
-          <option value="جاد وموثوق">جاد وموثوق</option>
-          <option value="متعاون">متعاون</option>
-          <option value="بطيء الاستجابة">بطيء الاستجابة</option>
-          <option value="غير متجاوب">غير متجاوب</option>
-        </select>
       </div>
 
-      {/* Add / Edit Office Form */}
-      {showForm && (
-        <form onSubmit={handleSaveOffice} noValidate className="bg-white border-2 border-emerald-300 rounded-2xl p-5 space-y-5 shadow-md">
-          <div className="flex items-center justify-between border-b border-emerald-100 pb-3">
-            <span className="font-extrabold text-sm text-emerald-950">
-              {editingId ? `تعديل بيانات المكتب #${editingId}` : 'إضافة مكتب / وسيط جديد'}
-            </span>
-            <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-red-50 border border-[#DC2626] text-[#DC2626] text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+      {successMsg && (
+        <div className="p-3 rounded-xl bg-[#E0F1DF] border border-[#237B3B] text-[#237B3B] text-xs font-bold flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
 
-          {formError && (
-            <div className="bg-rose-50 border border-rose-300 text-rose-800 px-3 py-2 rounded-xl text-xs font-bold">
-              {formError}
-            </div>
+      {/* TAB 1: المكاتب المتعاونة */}
+      {activeTab === 'offices' && (
+        <div className="space-y-4">
+          {showOfficeForm && (
+            <form onSubmit={handleSaveOffice} className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+              <div className="bg-[#142840] text-white px-4 py-2.5 flex items-center justify-between border-b-2 border-[#D4AD58]">
+                <span className="text-sm font-extrabold">
+                  {editingOfficeId ? 'تعديل بيانات المكتب المتعاون' : 'إضافة مكتب متعاون جديد'}
+                </span>
+                <button type="button" onClick={() => setShowOfficeForm(false)} className="text-slate-300 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={LABEL_CLS}>اسم الشركة أو المكتب العقاري *</label>
+                    <input type="text" required value={officeName} onChange={(e) => setOfficeName(e.target.value)} className={INPUT_CLS} placeholder="اسم المكتب العقاري" />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>عنوان المكتب</label>
+                    <input type="text" value={officeAddress} onChange={(e) => setOfficeAddress(e.target.value)} className={INPUT_CLS} placeholder="المنطقة / الشارع / المبنى" />
+                  </div>
+                </div>
+
+                {/* Staff inside office (max 4) */}
+                <div className="bg-[#F3F4F6] border border-[#CDD5E0] rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[#142840]">
+                      الأشخاص العاملون في المكتب (الحد الأقصى {MAX_OFFICE_PEOPLE} أشخاص)
+                    </span>
+                    {officePeople.length < MAX_OFFICE_PEOPLE && (
+                      <button
+                        type="button"
+                        onClick={() => setOfficePeople((prev) => [...prev, { title: 'موظف', name: '', phone: '' }])}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#142840] text-[#F3D78D] text-xs font-bold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-[#D4AD58]" />
+                        إضافة شخص
+                      </button>
+                    )}
+                  </div>
+
+                  {officePeople.map((person, idx) => (
+                    <div key={idx} className="bg-white border border-[#CDD5E0] rounded-xl p-2.5 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                      <div>
+                        <label className={LABEL_CLS}>المسمى الوظيفي</label>
+                        <select
+                          value={person.title}
+                          onChange={(e) => setOfficePeople((prev) => prev.map((p, i) => i === idx ? { ...p, title: e.target.value as any } : p))}
+                          className={INPUT_CLS}
+                        >
+                          {JOB_TITLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={LABEL_CLS}>اسم الشخص</label>
+                        <input
+                          type="text"
+                          value={person.name}
+                          onChange={(e) => setOfficePeople((prev) => prev.map((p, i) => i === idx ? { ...p, name: e.target.value } : p))}
+                          placeholder="الاسم"
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLS}>رقم الهاتف (8 أرقام)</label>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={person.phone}
+                          onChange={(e) => setOfficePeople((prev) => prev.map((p, i) => i === idx ? { ...p, phone: sanitizePhoneInput(e.target.value) } : p))}
+                          placeholder="8 أرقام"
+                          className={`${INPUT_CLS} font-mono`}
+                          dir="ltr"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        {(isManagerOrAdmin || !editingOfficeId) && officePeople.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setOfficePeople((prev) => prev.filter((_, i) => i !== idx))}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-red-50 text-[#DC2626] text-xs font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            إلغاء الشخص
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowOfficeForm(false)}
+                    className="px-4 py-2 rounded-xl bg-[#F3F4F6] border border-[#CDD5E0] text-[#142840] text-xs font-bold cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingOffice}
+                    className="px-5 py-2 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {savingOffice ? 'جاري الحفظ...' : 'حفظ بيانات المكتب'}
+                  </button>
+                </div>
+              </div>
+            </form>
           )}
 
-          {/* 1. Basic Office Info */}
-          <div className="space-y-2.5">
-            <div className="text-xs font-extrabold text-emerald-900">1. البيانات الأساسية للمكتب</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  اسم المكتب العقاري <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  required
-                  placeholder="مثال: مكتب الديرة العقاري"
-                  value={officeName}
-                  onChange={(e) => setOfficeName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
+          {/* Offices List */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {offices.length === 0 ? (
+              <div className="md:col-span-2 bg-white rounded-2xl border border-[#CDD5E0] p-8 text-center text-xs text-slate-500">
+                لا توجد مكاتب متعاونة مسجلة.
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">عنوان المكتب</label>
-                <input
-                  placeholder="المنطقة / الشارع / المبنى"
-                  value={officeAddress}
-                  onChange={(e) => setOfficeAddress(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">تصنيف القرب من المالك</label>
-                <select value={brokerTier} onChange={(e) => setBrokerTier(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold">
-                  <option value="مباشر مع المالك">مباشر مع المالك</option>
-                  <option value="طرف أول">طرف أول</option>
-                  <option value="طرف ثاني">طرف ثاني</option>
-                  <option value="طرف ثالث">طرف ثالث</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">تقييم المصداقية</label>
-                <select value={credibilityRating} onChange={(e) => setCredibilityRating(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold">
-                  <option value="جاد وموثوق">جاد وموثوق</option>
-                  <option value="متعاون">متعاون</option>
-                  <option value="بطيء الاستجابة">بطيء الاستجابة</option>
-                  <option value="غير متجاوب">غير متجاوب</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Office Staff (4 Structured Rows) */}
-          <div className="space-y-2.5 bg-emerald-50/50 border border-emerald-200 rounded-xl p-3.5">
-            <div className="text-xs font-extrabold text-emerald-950">2. طاقم عمل المكتب (4 خانات منظمة)</div>
-            <div className="space-y-2">
-              {staffSlots.map((slot, idx) => {
-                const phoneInvalid = slot.phone && !isValidPhone(slot.phone);
+            ) : (
+              offices.map((o) => {
+                const people: any[] = Array.isArray(o.staff_members) ? o.staff_members : [];
                 return (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
-                    <input
-                      placeholder={`اسم الموظف #${idx + 1}`}
-                      value={slot.name}
-                      onChange={(e) => setStaffSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, name: e.target.value } : s)))}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                    />
-                    <select
-                      value={slot.title}
-                      onChange={(e) => setStaffSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, title: e.target.value } : s)))}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-bold"
-                    >
-                      {JOB_TITLE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                    </select>
-                    {slot.title === 'أخرى' ? (
-                      <input
-                        placeholder="اكتب المسمى المخصص..."
-                        value={slot.custom_title}
-                        onChange={(e) => setStaffSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, custom_title: e.target.value } : s)))}
-                        className="px-2.5 py-1.5 rounded-lg border border-emerald-300 text-xs"
-                      />
-                    ) : (
-                      <div className="hidden sm:flex items-center text-[11px] text-slate-400 px-2">المسمى: {slot.title}</div>
-                    )}
-                    <div>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        pattern="[0-9]{8}"
-                        maxLength={8}
-                        dir="ltr"
-                        placeholder="هاتف (اختياري - 8 أرقام)"
-                        value={slot.phone}
-                        onChange={(e) => setStaffSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, phone: sanitizePhoneInput(e.target.value) } : s)))}
-                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs text-right ${
-                          phoneInvalid ? 'border-rose-500 bg-rose-50/40' : 'border-slate-200'
-                        }`}
-                      />
+                  <div key={o.id} className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+                    <div className="bg-[#142840] text-white px-4 py-2.5 flex items-center justify-between border-b-2 border-[#D4AD58]">
+                      <div className="flex items-center gap-2">
+                        <Building className="w-4 h-4 text-[#D4AD58]" />
+                        <span className="text-sm font-extrabold">{o.office_name}</span>
+                      </div>
+                      {isManagerOrAdmin && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditOffice(o)}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-[#D4AD58] text-[#F3D78D] hover:text-[#142840] cursor-pointer"
+                            title="تعديل المكتب"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDisableOffice(o)}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-[#DC2626] text-red-200 hover:text-white cursor-pointer"
+                            title="إلغاء المكتب"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. External Brokers (3 Structured Rows) */}
-          <div className="space-y-2.5 bg-[#FBF9F5] border border-[#D4B48E] rounded-xl p-3.5">
-            <div className="text-xs font-extrabold text-slate-900">3. الوسطاء المرتبطون / المتعاونون (3 خانات منظمة — رقم التليفون 8 أرقام فقط)</div>
-            <div className="space-y-2">
-              {brokerSlots.map((slot, idx) => {
-                const phoneInvalid = (slot.name.trim() || slot.phone) && !isValidPhone(slot.phone);
-                return (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
-                    <input
-                      placeholder={`اسم الوسيط #${idx + 1}`}
-                      value={slot.name}
-                      onChange={(e) => setBrokerSlots((prev) => prev.map((b, i) => (i === idx ? { ...b, name: e.target.value } : b)))}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                    />
-                    <div>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        pattern="[0-9]{8}"
-                        maxLength={8}
-                        dir="ltr"
-                        placeholder="رقم التليفون (8 أرقام إنجليزية فقط)"
-                        value={slot.phone}
-                        onChange={(e) => setBrokerSlots((prev) => prev.map((b, i) => (i === idx ? { ...b, phone: sanitizePhoneInput(e.target.value) } : b)))}
-                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs text-right ${
-                          phoneInvalid ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300' : 'border-slate-200'
-                        }`}
-                      />
-                      {phoneInvalid && (
-                        <p className="text-[10px] font-bold text-rose-600 mt-0.5">يجب أن يتكون رقم التليفون من 8 أرقام إنجليزية فقط</p>
+                    <div className="p-3.5 space-y-2.5">
+                      {o.office_address && (
+                        <div className="text-xs text-slate-600 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#D4AD58] shrink-0" />
+                          <span>{o.office_address}</span>
+                        </div>
+                      )}
+                      {people.length > 0 ? (
+                        <table className="w-full text-xs border border-[#CDD5E0] rounded-xl overflow-hidden">
+                          <thead className="bg-[#F3F4F6] text-[#142840]">
+                            <tr>
+                              <th className="text-right px-2.5 py-1.5">المسمى</th>
+                              <th className="text-right px-2.5 py-1.5">الاسم</th>
+                              <th className="text-left px-2.5 py-1.5">الهاتف</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#CDD5E0]">
+                            {people.map((p, idx) => (
+                              <tr key={idx}>
+                                <td className="px-2.5 py-1.5 font-bold text-[#142840]">{p.title || 'موظف'}</td>
+                                <td className="px-2.5 py-1.5 font-bold">{p.name}</td>
+                                <td className="px-2.5 py-1.5 text-left font-mono" dir="ltr">{p.phone}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className="text-xs text-slate-400">لا يوجد أشخاص مسجلون لهذا المكتب.</div>
                       )}
                     </div>
                   </div>
                 );
-              })}
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-extrabold cursor-pointer"
-            >
-              {saving ? 'جاري الحفظ...' : editingId ? 'حفظ تعديلات المكتب والوسطاء' : 'حفظ المكتب والوسطاء'}
-            </button>
-            <button type="button" onClick={() => setShowForm(false)} className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer">
-              إلغاء
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Offices Directory Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {offices.map((o) => (
-          <div key={o.id} className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-sm space-y-3 flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-extrabold text-base text-emerald-950">{o.office_name}</h3>
-                  {o.office_address && (
-                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3.5 h-3.5 text-emerald-700" />
-                      {o.office_address}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditForm(o)}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    تعديل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteOffice(o.id, o.office_name)}
-                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
-                  {o.broker_tier || 'مباشر مع المالك'}
-                </span>
-                <span className="bg-[#8D91AC]/15 text-slate-800 px-2 py-0.5 rounded-full font-bold">
-                  التقييم: {o.credibility_rating || 'متعاون'}
-                </span>
-                <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">
-                  العقارات المشتركة: {o.shared_properties_count || 0}
-                </span>
-              </div>
-
-              {/* Staff Members */}
-              {Array.isArray(o.staff_members) && o.staff_members.length > 0 && (
-                <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 space-y-1">
-                  <div className="text-[11px] font-extrabold text-emerald-900 flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" />
-                    طاقم عمل المكتب:
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {o.staff_members.map((s: any, idx: number) => (
-                      <span key={idx} className="bg-white border border-emerald-200 px-2 py-0.5 rounded-lg text-[11px] text-slate-800">
-                        <b>{s.name}</b> ({s.title === 'أخرى' ? s.custom_title || 'أخرى' : s.title})
-                        {s.phone && <span className="mr-1 font-mono text-emerald-800" dir="ltr">• {s.phone}</span>}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* External Brokers */}
-              {Array.isArray(o.external_brokers) && o.external_brokers.length > 0 ? (
-                <div className="bg-[#FBF9F5] border border-[#D4B48E]/60 rounded-xl p-2.5 space-y-1">
-                  <div className="text-[11px] font-extrabold text-slate-800 flex items-center gap-1">
-                    <Phone className="w-3.5 h-3.5 text-[#8D91AC]" />
-                    الوسطاء المرتبطون:
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {o.external_brokers.map((b: any, idx: number) => (
-                      <span key={idx} className="bg-white border border-[#D4B48E]/50 px-2 py-0.5 rounded-lg text-[11px] text-slate-800">
-                        <b>{b.name}</b> <span className="font-mono text-emerald-800" dir="ltr">({b.phone})</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                o.phones?.length > 0 && (
-                  <div className="text-xs text-slate-500">
-                    التواصل: {o.contact_person} (<span dir="ltr">{o.phones.join(' ، ')}</span>)
-                  </div>
-                )
-              )}
-
-              {/* Dispatch History (سجل المتابعة) */}
-              {Array.isArray(o.dispatches) && o.dispatches.length > 0 && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
-                  <div className="text-[11px] font-extrabold text-slate-700 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-[#8D91AC]" />
-                    سجل المتابعة (آخر العقارات المرسلة إليهم):
-                  </div>
-                  <div className="space-y-1 max-h-24 overflow-y-auto text-[11px]">
-                    {o.dispatches.slice(0, 3).map((d: any) => (
-                      <div key={d.id} className="flex items-center justify-between gap-2 text-slate-600">
-                        <span>
-                          إرسال ({(d.property_codes || []).join('، ')}) ← <b>{d.recipient_name || o.office_name}</b>
-                        </span>
-                        <span className="text-[10px] text-slate-400" dir="ltr">{String(d.created_at || '').slice(0, 10)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openSendModal(o)}
-              className="w-full bg-[#8D91AC] hover:bg-[#767a96] text-white py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-            >
-              <Send className="w-3.5 h-3.5" />
-              إرسال عقارات للمكتب
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* Send Office Properties Modal */}
-      {sendOffice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border-2 border-[#D4B48E] rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
-            <div className="bg-emerald-900 text-white px-5 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 font-extrabold text-sm">
-                <Send className="w-4 h-4 text-lime-300" />
-                <span>إرسال عقارات مكتبنا إلى: {sendOffice.office_name}</span>
-              </div>
-              <button type="button" onClick={() => setSendOffice(null)} className="text-emerald-200 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {generatedDispatch ? (
-              <div className="p-5 space-y-4">
-                <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 py-2 rounded-xl text-xs font-bold">
-                  تم تجهيز العرض الآمن وتوثيق الإرسال في سجل المكتب (بدون كشف أرقام الملاك أو البيانات السرية).
-                </div>
-                <textarea
-                  readOnly
-                  rows={9}
-                  value={generatedDispatch.message_text}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono"
-                />
-                <div className="flex flex-wrap gap-2">
-                  {generatedDispatch.recipient_phone && (
-                    <a
-                      href={`https://wa.me/965${generatedDispatch.recipient_phone}?text=${encodeURIComponent(generatedDispatch.message_text)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      إرسال عبر واتساب مباشرة ({generatedDispatch.recipient_phone})
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(generatedDispatch.message_text);
-                      setCopiedMsg(true);
-                      setTimeout(() => setCopiedMsg(false), 2000);
-                    }}
-                    className="flex-1 bg-[#8D91AC] hover:bg-[#767a96] text-white py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedMsg ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                    {copiedMsg ? 'تم نسخ العرض' : 'نسخ العرض'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSendOffice(null)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
-                  >
-                    إغلاق
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="p-5 space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">اختر المستلم من طاقم/وسطاء المكتب:</label>
-                  <select
-                    value={recipientKey}
-                    onChange={(e) => setRecipientKey(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold"
-                  >
-                    {getOfficeRecipients(sendOffice).map((rec, idx) => (
-                      <option key={idx} value={String(idx)}>{rec.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Quick Filters */}
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    placeholder="فلترة سريعة حسب المنطقة..."
-                    value={propAreaFilter}
-                    onChange={(e) => setPropAreaFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs"
-                  />
-                  <select
-                    value={propTypeFilter}
-                    onChange={(e) => setPropTypeFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
-                  >
-                    <option value="">كل أنواع العقارات</option>
-                    {PROPERTY_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>{t.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Multi-select Properties */}
-                <div className="max-h-64 overflow-y-auto space-y-1.5 border border-emerald-100 rounded-xl p-2.5 bg-emerald-50/40">
-                  {filteredPropsForSend.length === 0 ? (
-                    <div className="text-center text-xs text-slate-400 py-6">لا توجد عقارات متاحة مطابقة للفلتر</div>
-                  ) : (
-                    filteredPropsForSend.map((p) => {
-                      const checked = selectedPropIds.includes(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
-                            checked ? 'bg-emerald-100 border-emerald-500 font-bold text-emerald-950' : 'bg-white border-slate-200'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setSelectedPropIds((prev) => (prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]))
-                              }
-                              className="rounded text-emerald-700"
-                            />
-                            <span>
-                              {p.property_code} — {PROPERTY_TYPE_MAP[p.property_type]?.label} ({p.governorate} / {p.area})
-                            </span>
-                          </div>
-                          <span className="text-emerald-800 font-extrabold">
-                            {p.asking_price ? `${Number(p.asking_price).toLocaleString('en-US')} د.ك` : 'على السوم'}
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={selectedPropIds.length === 0}
-                    onClick={handleGenerateDispatch}
-                    className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-extrabold cursor-pointer"
-                  >
-                    توليد رسالة العرض الآمن ({selectedPropIds.length} عقار)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSendOffice(null)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              </div>
+              })
             )}
           </div>
         </div>
       )}
-        </>
+
+      {/* TAB 2: الوسطاء */}
+      {activeTab === 'brokers' && (
+        <div className="space-y-4">
+          {showBrokerForm && (
+            <form onSubmit={handleSaveBroker} className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+              <div className="bg-[#142840] text-white px-4 py-2.5 flex items-center justify-between border-b-2 border-[#D4AD58]">
+                <span className="text-sm font-extrabold">{editingBrokerId ? 'تعديل بيانات الوسيط' : 'إضافة وسيط جديد'}</span>
+                <button type="button" onClick={() => setShowBrokerForm(false)} className="text-slate-300 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className={LABEL_CLS}>المسمى الوظيفي (ثابت)</label>
+                  <input type="text" readOnly value="مسوق خاص" className={`${INPUT_CLS} bg-[#F3F4F6] text-slate-600`} />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>اسم المسوق *</label>
+                  <input type="text" required value={brokerName} onChange={(e) => setBrokerName(e.target.value)} placeholder="الاسم الكامل" className={INPUT_CLS} />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={8}
+                    required
+                    value={brokerPhone}
+                    onChange={(e) => setBrokerPhone(sanitizePhoneInput(e.target.value))}
+                    placeholder="8 أرقام"
+                    className={`${INPUT_CLS} font-mono`}
+                    dir="ltr"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button type="submit" disabled={savingBroker} className="flex-1 px-4 py-2 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">
+                    {savingBroker ? 'جاري الحفظ...' : 'حفظ'}
+                  </button>
+                  <button type="button" onClick={() => setShowBrokerForm(false)} className="px-3 py-2 rounded-xl bg-[#F3F4F6] border border-[#CDD5E0] text-xs font-bold cursor-pointer">
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-[#142840] text-white text-xs">
+                <tr>
+                  <th className="text-right px-4 py-2.5">المسمى الوظيفي</th>
+                  <th className="text-right px-4 py-2.5">اسم المسوق</th>
+                  <th className="text-right px-4 py-2.5">رقم الهاتف</th>
+                  {isManagerOrAdmin && <th className="text-left px-4 py-2.5">إجراءات</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#CDD5E0]">
+                {filteredBrokers.length === 0 ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 4 : 3} className="px-4 py-8 text-center text-xs text-slate-400">
+                      لا يوجد وسطاء مسجلون.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredBrokers.map((b) => (
+                    <tr key={b.id} className="hover:bg-[#F3F4F6]/60">
+                      <td className="px-4 py-2.5">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F3D78D]/40 text-[#142840] text-xs font-extrabold">مسوق خاص</span>
+                      </td>
+                      <td className="px-4 py-2.5 font-extrabold text-[#142840]">{b.full_name}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs" dir="ltr">{b.phone}</td>
+                      {isManagerOrAdmin && (
+                        <td className="px-4 py-2.5 text-left">
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingBrokerId(b.id);
+                                setBrokerName(b.full_name || '');
+                                setBrokerPhone(b.phone || '');
+                                setShowBrokerForm(true);
+                              }}
+                              className="p-1.5 rounded-lg bg-[#F3F4F6] hover:bg-[#F3D78D] text-[#142840] cursor-pointer"
+                              title="تعديل"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDisableBroker(b)}
+                              className="p-1.5 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white cursor-pointer"
+                              title="إلغاء"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: موظفين فيلا */}
+      {activeTab === 'staff' && (
+        <div className="space-y-4">
+          {showStaffForm && (
+            <form onSubmit={handleSaveStaff} className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+              <div className="bg-[#142840] text-white px-4 py-2.5 flex items-center justify-between border-b-2 border-[#D4AD58]">
+                <span className="text-sm font-extrabold">{editingStaffId ? 'تعديل بيانات الموظف' : 'إضافة موظف في شركة فيلا'}</span>
+                <button type="button" onClick={() => setShowStaffForm(false)} className="text-slate-300 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className={LABEL_CLS}>المسمى الوظيفي</label>
+                  <select value={staffTitle} onChange={(e) => setStaffTitle(e.target.value as any)} className={INPUT_CLS}>
+                    {JOB_TITLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>اسم الموظف *</label>
+                  <input type="text" required value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="الاسم الكامل" className={INPUT_CLS} />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={8}
+                    required
+                    value={staffPhone}
+                    onChange={(e) => setStaffPhone(sanitizePhoneInput(e.target.value))}
+                    placeholder="8 أرقام"
+                    className={`${INPUT_CLS} font-mono`}
+                    dir="ltr"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button type="submit" disabled={savingStaff} className="flex-1 px-4 py-2 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">
+                    {savingStaff ? 'جاري الحفظ...' : 'حفظ'}
+                  </button>
+                  <button type="button" onClick={() => setShowStaffForm(false)} className="px-3 py-2 rounded-xl bg-[#F3F4F6] border border-[#CDD5E0] text-xs font-bold cursor-pointer">
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white rounded-2xl border border-[#CDD5E0] shadow-xs overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-[#142840] text-white text-xs">
+                <tr>
+                  <th className="text-right px-4 py-2.5">المسمى الوظيفي</th>
+                  <th className="text-right px-4 py-2.5">اسم الموظف</th>
+                  <th className="text-right px-4 py-2.5">رقم الهاتف</th>
+                  {isManagerOrAdmin && <th className="text-left px-4 py-2.5">إجراءات</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#CDD5E0]">
+                {filteredStaff.length === 0 ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 4 : 3} className="px-4 py-8 text-center text-xs text-slate-400">
+                      لا يوجد موظفون مسجلون.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStaff.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-[#F3F4F6]/60">
+                      <td className="px-4 py-2.5">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#E0F1DF] text-[#237B3B] text-xs font-extrabold">
+                          {emp.job_title || 'موظف'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 font-extrabold text-[#142840]">{emp.full_name}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs" dir="ltr">{emp.phone || '—'}</td>
+                      {isManagerOrAdmin && (
+                        <td className="px-4 py-2.5 text-left">
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStaffId(emp.id);
+                                setStaffTitle(JOB_TITLES.includes(emp.job_title) ? emp.job_title : 'موظف');
+                                setStaffName(emp.full_name || '');
+                                setStaffPhone(emp.phone || '');
+                                setShowStaffForm(true);
+                              }}
+                              className="p-1.5 rounded-lg bg-[#F3F4F6] hover:bg-[#F3D78D] text-[#142840] cursor-pointer"
+                              title="تعديل"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDisableStaff(emp)}
+                              className="p-1.5 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white cursor-pointer"
+                              title="إلغاء"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

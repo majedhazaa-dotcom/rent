@@ -460,6 +460,7 @@ export function initSchema() {
     CREATE TABLE IF NOT EXISTS our_staff (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       full_name TEXT NOT NULL,
+      job_title TEXT NOT NULL DEFAULT 'موظف',
       phone TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER REFERENCES users(id),
@@ -484,6 +485,12 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  const ourStaffCols = db.prepare(`PRAGMA table_info(our_staff)`).all().map((c) => c.name);
+  if (!ourStaffCols.includes('job_title')) db.exec(`ALTER TABLE our_staff ADD COLUMN job_title TEXT NOT NULL DEFAULT 'موظف';`);
+
+  const coopCols2 = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
+  if (!coopCols2.includes('is_active')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;`);
 
   if (db.prepare('SELECT COUNT(*) AS cnt FROM site_natures').get().cnt === 0) {
     const insSn = db.prepare('INSERT OR IGNORE INTO site_natures (name, sort_order, is_active) VALUES (?, ?, 1)');

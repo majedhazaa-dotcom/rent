@@ -588,51 +588,53 @@ router.delete('/site-natures/:id', requireAuth, requireAdmin, (req, res) => {
   res.json({ message: 'تم تعطيل طبيعة الموقع' });
 });
 
-// Our Staff (موظفينا)
+// Our Staff (موظفين فيلا)
 router.get('/our-staff', requireAuth, (_, res) => {
-  const rows = db.prepare('SELECT id, full_name, phone, is_active, created_at FROM our_staff WHERE is_active = 1 ORDER BY id ASC').all();
+  const rows = db.prepare('SELECT id, full_name, job_title, phone, is_active, created_at FROM our_staff WHERE is_active = 1 ORDER BY id ASC').all();
   res.json(rows);
 });
 
 router.post('/our-staff', requireAuth, (req, res) => {
-  const { full_name, phone = '' } = req.body || {};
+  const { full_name, job_title = 'موظف', phone = '' } = req.body || {};
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
   }
   const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone && cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  if (cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
   }
+  const cleanTitle = ['مدير', 'مسؤول', 'موظف'].includes(String(job_title).trim()) ? String(job_title).trim() : 'موظف';
   const info = db.prepare(`
-    INSERT INTO our_staff (full_name, phone, is_active, created_by)
-    VALUES (?, ?, 1, ?)
-  `).run(String(full_name).trim(), cleanPhone, req.user.id);
+    INSERT INTO our_staff (full_name, job_title, phone, is_active, created_by)
+    VALUES (?, ?, ?, 1, ?)
+  `).run(String(full_name).trim(), cleanTitle, cleanPhone, req.user.id);
   const row = db.prepare('SELECT * FROM our_staff WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(row);
 });
 
-router.put('/our-staff/:id', requireAuth, (req, res) => {
+router.put('/our-staff/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   const id = Number(req.params.id);
-  const { full_name, phone = '' } = req.body || {};
+  const { full_name, job_title = 'موظف', phone = '' } = req.body || {};
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
   }
   const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone && cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  if (cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
   }
-  db.prepare('UPDATE our_staff SET full_name = ?, phone = ? WHERE id = ?').run(String(full_name).trim(), cleanPhone, id);
+  const cleanTitle = ['مدير', 'مسؤول', 'موظف'].includes(String(job_title).trim()) ? String(job_title).trim() : 'موظف';
+  db.prepare('UPDATE our_staff SET full_name = ?, job_title = ?, phone = ? WHERE id = ?').run(String(full_name).trim(), cleanTitle, cleanPhone, id);
   res.json(db.prepare('SELECT * FROM our_staff WHERE id = ?').get(id));
 });
 
-router.delete('/our-staff/:id', requireAuth, (req, res) => {
+router.delete('/our-staff/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   db.prepare('UPDATE our_staff SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
-  res.json({ message: 'تم حذف الموظف من القائمة' });
+  res.json({ message: 'تم إلغاء الموظف من الاختيارات الجديدة مع الحفاظ على السجلات السابقة' });
 });
 
 // Marketers / Office Agents list for property source selection
 router.get('/agents-list', requireAuth, (_, res) => {
-  const rows = db.prepare('SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 ORDER BY full_name ASC, id ASC').all();
+  const rows = db.prepare('SELECT id, full_name, job_title, phone FROM our_staff WHERE is_active = 1 ORDER BY full_name ASC, id ASC').all();
   res.json(rows);
 });
 
@@ -659,15 +661,15 @@ router.post('/external-brokers', requireAuth, (req, res) => {
   res.status(201).json(row);
 });
 
-router.put('/external-brokers/:id', requireAuth, (req, res) => {
+router.put('/external-brokers/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   const id = Number(req.params.id);
   const { full_name, phone = '', notes = '' } = req.body || {};
   if (!full_name || String(full_name).trim().length < 2) {
-    return res.status(400).json({ error: 'يرجى إدخال اسم الوسيط الخارجي' });
+    return res.status(400).json({ error: 'يرجى إدخال اسم المسوق' });
   }
   const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone && cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  if (cleanPhone.length !== 8) {
+    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
   }
   db.prepare('UPDATE external_brokers SET full_name = ?, phone = ?, notes = ? WHERE id = ?').run(
     String(full_name).trim(),
@@ -678,9 +680,9 @@ router.put('/external-brokers/:id', requireAuth, (req, res) => {
   res.json(db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(id));
 });
 
-router.delete('/external-brokers/:id', requireAuth, (req, res) => {
+router.delete('/external-brokers/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   db.prepare('UPDATE external_brokers SET is_active = 0 WHERE id = ?').run(Number(req.params.id));
-  res.json({ message: 'تم حذف الوسيط الخارجي' });
+  res.json({ message: 'تم إلغاء الوسيط من الاختيارات الجديدة مع الحفاظ على السجلات السابقة' });
 });
 
 export default router;
