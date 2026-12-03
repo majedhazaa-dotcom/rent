@@ -3,7 +3,7 @@ import {
   Building, Plus, Edit3, Trash2, X, Phone, MapPin, Users, UserCheck, Check, AlertTriangle
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { sanitizePhoneInput, isValidPhone } from '../../shared/validationRules.js';
+import { sanitizePhoneInput, hasInvalidPhoneChars, isValidPhone, KUWAIT_PHONE_ERROR_MSG } from '../../shared/validationRules.js';
 
 interface BrokersDirectoryViewProps {
   user?: any;
@@ -462,9 +462,12 @@ export const BrokersDirectoryView: React.FC<BrokersDirectoryViewProps> = ({ user
                           value={person.phone}
                           onChange={(e) => setOfficePeople((prev) => prev.map((p, i) => i === idx ? { ...p, phone: sanitizePhoneInput(e.target.value) } : p))}
                           placeholder="8 أرقام"
-                          className={`${INPUT_CLS} font-mono`}
+                          className={`${INPUT_CLS} font-mono ${person.phone && !isValidPhone(person.phone) ? 'border-[#DC2626]' : ''}`}
                           dir="ltr"
                         />
+                        {person.phone && !isValidPhone(person.phone) && (
+                          <p className="text-[10px] font-bold text-[#DC2626] mt-1">{KUWAIT_PHONE_ERROR_MSG}</p>
+                        )}
                       </div>
                       <div className="flex justify-end">
                         {(isManagerOrAdmin || !editingOfficeId) && officePeople.length > 1 && (
@@ -607,9 +610,12 @@ export const BrokersDirectoryView: React.FC<BrokersDirectoryViewProps> = ({ user
                     value={brokerPhone}
                     onChange={(e) => setBrokerPhone(sanitizePhoneInput(e.target.value))}
                     placeholder="8 أرقام"
-                    className={`${INPUT_CLS} font-mono`}
+                    className={`${INPUT_CLS} font-mono ${brokerPhone && !isValidPhone(brokerPhone) ? 'border-[#DC2626]' : ''}`}
                     dir="ltr"
                   />
+                  {brokerPhone && !isValidPhone(brokerPhone) && (
+                    <p className="text-[10px] font-bold text-[#DC2626] mt-1">{KUWAIT_PHONE_ERROR_MSG}</p>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <button type="submit" disabled={savingBroker} className="flex-1 px-4 py-2 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">
@@ -716,9 +722,12 @@ export const BrokersDirectoryView: React.FC<BrokersDirectoryViewProps> = ({ user
                     value={staffPhone}
                     onChange={(e) => setStaffPhone(sanitizePhoneInput(e.target.value))}
                     placeholder="8 أرقام"
-                    className={`${INPUT_CLS} font-mono`}
+                    className={`${INPUT_CLS} font-mono ${staffPhone && !isValidPhone(staffPhone) ? 'border-[#DC2626]' : ''}`}
                     dir="ltr"
                   />
+                  {staffPhone && !isValidPhone(staffPhone) && (
+                    <p className="text-[10px] font-bold text-[#DC2626] mt-1">{KUWAIT_PHONE_ERROR_MSG}</p>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <button type="submit" disabled={savingStaff} className="flex-1 px-4 py-2 rounded-xl bg-[#237B3B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">

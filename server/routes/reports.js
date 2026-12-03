@@ -3,6 +3,7 @@ import { db } from '../db/database.js';
 import { requireAuth, requireAdmin, requireManagerOrAdmin, normalizeJobRole } from '../middleware/auth.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 import { findMatchesForRequest, computePropertyPulse } from '../utils/matchingEngine.js';
+import { isValidPhone, KUWAIT_PHONE_ERROR_MSG } from '../../shared/validationRules.js';
 
 const router = express.Router();
 
@@ -599,9 +600,9 @@ router.post('/our-staff', requireAuth, (req, res) => {
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
   }
-  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
+  const cleanPhone = String(phone ?? '').trim();
+  if (!isValidPhone(cleanPhone)) {
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
   const cleanTitle = ['مدير', 'مسؤول', 'موظف'].includes(String(job_title).trim()) ? String(job_title).trim() : 'موظف';
   const info = db.prepare(`
@@ -618,9 +619,9 @@ router.put('/our-staff/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
   }
-  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
+  const cleanPhone = String(phone ?? '').trim();
+  if (!isValidPhone(cleanPhone)) {
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
   const cleanTitle = ['مدير', 'مسؤول', 'موظف'].includes(String(job_title).trim()) ? String(job_title).trim() : 'موظف';
   db.prepare('UPDATE our_staff SET full_name = ?, job_title = ?, phone = ? WHERE id = ?').run(String(full_name).trim(), cleanTitle, cleanPhone, id);
@@ -649,9 +650,9 @@ router.post('/external-brokers', requireAuth, (req, res) => {
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم المسوق الخارجي' });
   }
-  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone && cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+  const cleanPhone = String(phone ?? '').trim();
+  if (cleanPhone && !isValidPhone(cleanPhone)) {
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
   const info = db.prepare(`
     INSERT INTO external_brokers (full_name, phone, notes, is_active, created_by)
@@ -667,9 +668,9 @@ router.put('/external-brokers/:id', requireAuth, requireManagerOrAdmin, (req, re
   if (!full_name || String(full_name).trim().length < 2) {
     return res.status(400).json({ error: 'يرجى إدخال اسم المسوق' });
   }
-  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(0, 8);
-  if (cleanPhone.length !== 8) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام إنجليزية فقط' });
+  const cleanPhone = String(phone ?? '').trim();
+  if (!isValidPhone(cleanPhone)) {
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
   db.prepare('UPDATE external_brokers SET full_name = ?, phone = ?, notes = ? WHERE id = ?').run(
     String(full_name).trim(),

@@ -19,24 +19,27 @@ const FAKE_PHONE_PATTERNS = new Set([
   '50000000', '60000000', '90000000', '20000000',
 ]);
 
+export const KUWAIT_PHONE_REGEX = /^(?:[2569][0-9]{7}|41[0-9]{6})$/;
+export const KUWAIT_PHONE_ERROR_MSG = 'يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط';
+
 export function toWesternDigits(val = '') {
   return String(val).replace(/[٠-٩]/g, (d) => ARABIC_DIGITS_MAP[d] ?? d);
 }
 
+export function hasInvalidPhoneChars(val = '') {
+  return /[^0-9]/.test(String(val ?? ''));
+}
+
 export function normalizeKuwaitPhone(val = '') {
-  const digits = toWesternDigits(val).replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('00965') && digits.length >= 13) return digits.slice(5, 13);
-  if (digits.startsWith('965') && digits.length >= 11) return digits.slice(3, 11);
-  return digits;
+  return String(val ?? '').trim();
 }
 
 export function normalizePhone(val = '') {
-  return normalizeKuwaitPhone(val);
+  return String(val ?? '').trim();
 }
 
 export function sanitizePhoneInput(val = '') {
-  return normalizeKuwaitPhone(val).slice(0, 8);
+  return String(val ?? '').replace(/[^0-9]/g, '').slice(0, 8);
 }
 
 export function sanitizeWholeAmountInput(val = '') {
@@ -57,8 +60,8 @@ export function formatWholeKwd(val) {
 }
 
 export function isValidPhone(val) {
-  const cleaned = normalizeKuwaitPhone(val);
-  if (!/^\d{8}$/.test(cleaned)) return false;
+  const cleaned = String(val ?? '').trim();
+  if (cleaned.length !== 8 || !KUWAIT_PHONE_REGEX.test(cleaned)) return false;
   if (FAKE_PHONE_PATTERNS.has(cleaned)) return false;
   if (/^(\d)\1{7}$/.test(cleaned)) return false;
   return true;
@@ -154,12 +157,12 @@ export function validatePropertyFields(body = {}, options = {}) {
 
     // الموظف المسؤول عن العقار من شركة فيلا إلزامي لجميع العقارات دون استثناء
     const respName = String(body.assigned_agent_name || '').trim();
-    const respPhone = sanitizePhoneInput(body.assigned_agent_phone || '');
+    const respPhone = String(body.assigned_agent_phone ?? '').trim();
     if (!respName && !body.assigned_agent_id) {
       fieldErrors.assigned_agent_id = 'يرجى اختيار الموظف المسؤول عن العقار من شركة فيلا';
     }
-    if (respPhone.length !== 8) {
-      fieldErrors.assigned_agent_phone = 'يجب أن يتكون رقم هاتف الموظف المسؤول من 8 أرقام';
+    if (!isValidPhone(respPhone)) {
+      fieldErrors.assigned_agent_phone = KUWAIT_PHONE_ERROR_MSG;
     }
 
     if (src === 'cooperating_office') {
@@ -169,15 +172,15 @@ export function validatePropertyFields(body = {}, options = {}) {
       if (!String(body.coop_broker_name || '').trim()) {
         fieldErrors.coop_broker_name = 'يرجى اختيار الشخص التابع للمكتب العقاري';
       }
-      if (sanitizePhoneInput(body.coop_broker_phone || '').length !== 8) {
-        fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف الشخص التابع للمكتب من 8 أرقام';
+      if (!isValidPhone(body.coop_broker_phone)) {
+        fieldErrors.coop_broker_phone = KUWAIT_PHONE_ERROR_MSG;
       }
     } else if (src === 'external_broker') {
       if (!body.external_broker_id && !String(body.external_broker_name || '').trim()) {
         fieldErrors.external_broker_id = 'يرجى اختيار المسوق العقاري الخارجي';
       }
-      if (sanitizePhoneInput(body.external_broker_phone || '').length !== 8) {
-        fieldErrors.external_broker_phone = 'يجب أن يتكون رقم هاتف المسوق الخارجي من 8 أرقام';
+      if (!isValidPhone(body.external_broker_phone)) {
+        fieldErrors.external_broker_phone = KUWAIT_PHONE_ERROR_MSG;
       }
     }
   } else {
@@ -198,10 +201,13 @@ export function validatePropertyFields(body = {}, options = {}) {
 
   const ownerPhone = String(body.owner_phone_override ?? body.owner_phone ?? '').trim();
   if (ownerPhone && !isValidPhone(ownerPhone)) {
-    fieldErrors.owner_phone = 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط';
+    fieldErrors.owner_phone = KUWAIT_PHONE_ERROR_MSG;
   }
   if (body.coop_broker_phone && !isValidPhone(body.coop_broker_phone)) {
-    fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف المكتب/الوسيط من 8 أرقام فقط';
+    fieldErrors.coop_broker_phone = KUWAIT_PHONE_ERROR_MSG;
+  }
+  if (body.external_broker_phone && !isValidPhone(body.external_broker_phone)) {
+    fieldErrors.external_broker_phone = KUWAIT_PHONE_ERROR_MSG;
   }
   if (body.commission_split_preset === 'نسبة مخصصة') {
     const ourPct = Number(body.our_split_pct);
@@ -245,10 +251,10 @@ export function validateClientFields(body = {}) {
     fieldErrors.full_name = 'يرجى إدخال اسم العميل كاملاً (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
   }
   if (!isValidPhone(phone)) {
-    fieldErrors.phone = 'يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط';
+    fieldErrors.phone = KUWAIT_PHONE_ERROR_MSG;
   }
   if (body.secondary_phone && !isValidPhone(body.secondary_phone)) {
-    fieldErrors.secondary_phone = 'يجب أن يتكون رقم الهاتف الإضافي من 8 أرقام فقط';
+    fieldErrors.secondary_phone = KUWAIT_PHONE_ERROR_MSG;
   }
   if (!isValidAddress(address)) {
     fieldErrors.address = 'يرجى إدخال عنوان العميل كاملاً بوضوح (المحافظة/المنطقة والتفاصيل بحد أدنى 6 أحرف مفهومة)';
@@ -283,7 +289,7 @@ export function validateClientRequestFields(body = {}, client = null) {
       fieldErrors.client_name = 'يرجى إدخال اسم العميل كاملاً (كلمتين على الأقل، 5 أحرف فأكثر بدون أرقام أو رموز)';
     }
     if (!isValidPhone(body.client_phone)) {
-      fieldErrors.client_phone = 'يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط';
+      fieldErrors.client_phone = KUWAIT_PHONE_ERROR_MSG;
     }
     if (body.client_address && !isValidAddress(body.client_address)) {
       fieldErrors.client_address = 'يرجى إدخال عنوان واضح بحد أدنى 6 أحرف مفهومة';

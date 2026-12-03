@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Users, Plus, Edit3, Trash2, Phone, Check, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { sanitizePhoneInput } from '../../shared/validationRules.js';
+import { sanitizePhoneInput, isValidPhone, KUWAIT_PHONE_ERROR_MSG } from '../../shared/validationRules.js';
 
 export const OurStaffView: React.FC = () => {
   const [staff, setStaff] = useState<any[]>([]);
@@ -38,8 +38,8 @@ export const OurStaffView: React.FC = () => {
       return;
     }
     const cleanPhone = sanitizePhoneInput(phone);
-    if (cleanPhone.length !== 8) {
-      setError('يجب أن يتكون رقم التلفون من 8 أرقام إنجليزية فقط (لا أكثر ولا أقل)');
+    if (!isValidPhone(cleanPhone)) {
+      setError(KUWAIT_PHONE_ERROR_MSG);
       return;
     }
     setSaving(true);

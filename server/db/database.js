@@ -588,6 +588,9 @@ export function initSchema() {
 
   // Database-level Mandatory Validation Triggers (CHECK Constraints on INSERT/UPDATE)
   db.exec(`
+    DROP TRIGGER IF EXISTS trg_clients_validate_insert;
+    DROP TRIGGER IF EXISTS trg_clients_validate_update;
+
     CREATE TRIGGER IF NOT EXISTS trg_clients_validate_insert
     BEFORE INSERT ON clients
     FOR EACH ROW
@@ -595,8 +598,11 @@ export function initSchema() {
       SELECT CASE
         WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
-        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NEW.phone GLOB '*[^0-9]*'
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط')
+        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.secondary_phone IS NOT NULL AND length(trim(NEW.secondary_phone)) > 0
+             AND (length(NEW.secondary_phone) != 8 OR NOT (NEW.secondary_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.secondary_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
         WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
           THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
       END;
@@ -609,8 +615,11 @@ export function initSchema() {
       SELECT CASE
         WHEN NEW.full_name IS NULL OR length(trim(NEW.full_name)) < 5 OR instr(trim(NEW.full_name), ' ') = 0
           THEN RAISE(ABORT, 'DB_VALIDATION: اسم العميل يجب أن يكون ثنائياً (كلمتين على الأقل)')
-        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NEW.phone GLOB '*[^0-9]*'
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف العميل من 8 أرقام فقط')
+        WHEN NEW.phone IS NULL OR length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.secondary_phone IS NOT NULL AND length(trim(NEW.secondary_phone)) > 0
+             AND (length(NEW.secondary_phone) != 8 OR NOT (NEW.secondary_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.secondary_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
         WHEN NEW.address IS NULL OR length(trim(NEW.address)) < 6
           THEN RAISE(ABORT, 'DB_VALIDATION: عنوان العميل مطلوب وبحد أدنى 6 أحرف')
       END;
@@ -629,8 +638,14 @@ export function initSchema() {
         WHEN NEW.is_draft = 0 AND (NEW.area IS NULL OR length(trim(NEW.area)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
-             AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
+             AND (length(NEW.owner_phone_override) != 8 OR NOT (NEW.owner_phone_override GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.owner_phone_override GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.assigned_agent_phone IS NOT NULL AND length(trim(NEW.assigned_agent_phone)) > 0
+             AND (length(NEW.assigned_agent_phone) != 8 OR NOT (NEW.assigned_agent_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.assigned_agent_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.coop_broker_phone IS NOT NULL AND length(trim(NEW.coop_broker_phone)) > 0
+             AND (length(NEW.coop_broker_phone) != 8 OR NOT (NEW.coop_broker_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.coop_broker_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
         WHEN NEW.assigned_agent_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_agent_id)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن موظفي شركة فيلا')
@@ -653,8 +668,14 @@ export function initSchema() {
         WHEN NEW.is_draft = 0 AND (NEW.area IS NULL OR length(trim(NEW.area)) = 0)
           THEN RAISE(ABORT, 'DB_VALIDATION: المنطقة مطلوبة')
         WHEN NEW.owner_phone_override IS NOT NULL AND length(trim(NEW.owner_phone_override)) > 0
-             AND (length(NEW.owner_phone_override) != 8 OR NEW.owner_phone_override GLOB '*[^0-9]*')
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب أن يتكون رقم هاتف المالك من 8 أرقام فقط')
+             AND (length(NEW.owner_phone_override) != 8 OR NOT (NEW.owner_phone_override GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.owner_phone_override GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.assigned_agent_phone IS NOT NULL AND length(trim(NEW.assigned_agent_phone)) > 0
+             AND (length(NEW.assigned_agent_phone) != 8 OR NOT (NEW.assigned_agent_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.assigned_agent_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
+        WHEN NEW.coop_broker_phone IS NOT NULL AND length(trim(NEW.coop_broker_phone)) > 0
+             AND (length(NEW.coop_broker_phone) != 8 OR NOT (NEW.coop_broker_phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.coop_broker_phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+          THEN RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط')
         WHEN NEW.assigned_agent_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_agent_id)
           THEN RAISE(ABORT, 'DB_VALIDATION: رقم الهاتف غير مسجل ضمن موظفي شركة فيلا')
@@ -679,6 +700,44 @@ export function initSchema() {
       END;
     END;
 
+    DROP TRIGGER IF EXISTS trg_our_staff_phone_insert;
+    DROP TRIGGER IF EXISTS trg_our_staff_phone_update;
+    CREATE TRIGGER IF NOT EXISTS trg_our_staff_phone_insert
+    BEFORE INSERT ON our_staff
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_our_staff_phone_update
+    BEFORE UPDATE ON our_staff
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_external_brokers_phone_insert;
+    DROP TRIGGER IF EXISTS trg_external_brokers_phone_update;
+    CREATE TRIGGER IF NOT EXISTS trg_external_brokers_phone_insert
+    BEFORE INSERT ON external_brokers
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_external_brokers_phone_update
+    BEFORE UPDATE ON external_brokers
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+
     CREATE TRIGGER IF NOT EXISTS trg_requests_validate_update
     BEFORE UPDATE ON client_requests
     FOR EACH ROW
@@ -689,6 +748,44 @@ export function initSchema() {
         WHEN NEW.budget_max IS NULL OR NEW.budget_max <= 0
           THEN RAISE(ABORT, 'DB_VALIDATION: الميزانية القصوى مطلوبة')
       END;
+    END;
+
+    DROP TRIGGER IF EXISTS trg_our_staff_phone_insert;
+    DROP TRIGGER IF EXISTS trg_our_staff_phone_update;
+    CREATE TRIGGER IF NOT EXISTS trg_our_staff_phone_insert
+    BEFORE INSERT ON our_staff
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_our_staff_phone_update
+    BEFORE UPDATE ON our_staff
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_external_brokers_phone_insert;
+    DROP TRIGGER IF EXISTS trg_external_brokers_phone_update;
+    CREATE TRIGGER IF NOT EXISTS trg_external_brokers_phone_insert
+    BEFORE INSERT ON external_brokers
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_external_brokers_phone_update
+    BEFORE UPDATE ON external_brokers
+    FOR EACH ROW
+    WHEN NEW.phone IS NOT NULL AND length(trim(NEW.phone)) > 0
+      AND (length(NEW.phone) != 8 OR NOT (NEW.phone GLOB '[2569][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' OR NEW.phone GLOB '41[0-9][0-9][0-9][0-9][0-9][0-9]'))
+    BEGIN
+      SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
     END;
   `);
 }

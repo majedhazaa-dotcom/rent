@@ -15,7 +15,7 @@ import {
   validateClientPayload,
   validateClientRequestPayload,
 } from '../utils/validation.js';
-import { normalizeKuwaitPhone } from '../../shared/validationRules.js';
+import { isValidPhone, KUWAIT_PHONE_ERROR_MSG } from '../../shared/validationRules.js';
 import { findMatchesForRequest, findClientsMatchingPriceDrop, computePropertyPulse } from '../utils/matchingEngine.js';
 import { maskPropertyOwner, maskClientForUser, logAudit } from '../middleware/auth.js';
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
@@ -454,11 +454,7 @@ test('Chalet property type supports independent CH code, validation, WhatsApp pa
   }
 });
 
-test('Property source requires Villa responsible staff and enforces exclusive list matching with country-code normalization', () => {
-  assert.equal(normalizeKuwaitPhone('+965 9911-2233'), '99112233');
-  assert.equal(normalizeKuwaitPhone('0096599887766'), '99887766');
-  assert.equal(normalizeKuwaitPhone('96599776655'), '99776655');
-
+test('Property source requires Villa responsible staff and enforces exclusive list matching', () => {
   db.exec('SAVEPOINT source_validation_test');
   try {
     const staffId = db.prepare(`INSERT INTO our_staff (full_name, job_title, phone, is_active) VALUES ('سعد الفضلي', 'موظف', '99112233', 1)`).run().lastInsertRowid;
@@ -503,7 +499,7 @@ test('Property source requires Villa responsible staff and enforces exclusive li
       ...base,
       source_type: 'cooperating_office',
       assigned_agent_id: staffId,
-      assigned_agent_phone: '+96599112233',
+      assigned_agent_phone: '99112233',
       cooperating_office_id: officeId,
       coop_broker_name: 'خالد المكتب',
       coop_broker_phone: '99112233',
@@ -515,18 +511,18 @@ test('Property source requires Villa responsible staff and enforces exclusive li
       ...base,
       source_type: 'external_broker',
       assigned_agent_id: staffId,
-      assigned_agent_phone: '0096599112233',
+      assigned_agent_phone: '99112233',
       external_broker_id: extId,
       external_broker_phone: '99887766',
     });
     assert.equal(crossExt.fieldErrors.external_broker_phone, 'رقم الهاتف غير مسجل ضمن قائمة المسوقين الخارجيين');
 
-    // 5. All 3 valid cases pass (even with country codes)
+    // 5. All 3 valid cases pass with strict 8-digit English Kuwaiti phones
     assert.equal(validatePropertyPayload({
       ...base,
       source_type: 'direct_office',
       assigned_agent_id: staffId,
-      assigned_agent_phone: '+965 99112233',
+      assigned_agent_phone: '99112233',
     }).length, 0);
 
     assert.equal(validatePropertyPayload({
@@ -536,7 +532,7 @@ test('Property source requires Villa responsible staff and enforces exclusive li
       assigned_agent_phone: '99112233',
       cooperating_office_id: officeId,
       coop_broker_name: 'خالد المكتب',
-      coop_broker_phone: '0096599887766',
+      coop_broker_phone: '99887766',
     }).length, 0);
 
     assert.equal(validatePropertyPayload({
@@ -545,7 +541,7 @@ test('Property source requires Villa responsible staff and enforces exclusive li
       assigned_agent_id: staffId,
       assigned_agent_phone: '99112233',
       external_broker_id: extId,
-      external_broker_phone: '96599776655',
+      external_broker_phone: '99776655',
     }).length, 0);
 
     // 6. DB trigger rejects invalid assigned_agent_id
@@ -676,4 +672,33 @@ test('Approved property entry suite: ROI example (1M / 5600 / 6500), unit count 
     db.exec('ROLLBACK TO all_types_test');
     db.exec('RELEASE all_types_test');
   }
+});
+
+test('Strict Kuwaiti phone validation: prefixes (2,5,6,9,41), 8 English digits only, rejects Arabic/country-code/symbols, DB triggers', () => {
+  // Valid Kuwaiti prefixes: 2, 5, 6, 9, 41
+  for (const valid of ['22458899', '55112233', '66112233', '99112233', '41001122']) {
+    assert.equal(isValidPhone(valid), true, `Expected ${valid} to be valid`);
+  }
+
+  // Rejected: Arabic digits, country code, symbols, spaces, wrong length, invalid prefixes
+  for (const invalid of ['٩٩٨٨٧٧٦٦', '+96599887766', '0096599887766', '96599887766', '9988 7766', '9988-7766', '9988776', '998877665', '12345678', '31234567', '40123456', '42123456', '71234567', '81234567']) {
+    assert.equal(isValidPhone(invalid), false, `Expected ${invalid} to be rejected`);
+  }
+
+  const clientBad = validateClientPayload({ full_name: 'فهد العتيبي', phone: '31234567', address: 'العاصمة - السرة ق3' });
+  assert.ok(clientBad.includes(KUWAIT_PHONE_ERROR_MSG));
+
+  // Smart parser ignores +965 prefixed and Arabic-digit numbers
+  const parsedPrefixed = parseWhatsappOfferText('للبيع بيت في السرة ت +96599887766');
+  assert.equal(parsedPrefixed.parsed.phone, undefined);
+  const parsedValid = parseWhatsappOfferText('للبيع بيت في السرة ت 41001122');
+  assert.equal(parsedValid.parsed.phone, '41001122');
+
+  // DB triggers reject invalid prefix on clients and our_staff
+  assert.throws(() => {
+    db.prepare(`INSERT INTO clients (full_name, phone, address) VALUES ('فهد العتيبي', '31234567', 'العاصمة - السرة ق3')`).run();
+  }, /DB_VALIDATION/);
+  assert.throws(() => {
+    db.prepare(`INSERT INTO our_staff (full_name, job_title, phone, is_active) VALUES ('موظف اختبار', 'موظف', '42123456', 1)`).run();
+  }, /DB_VALIDATION/);
 });

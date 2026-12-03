@@ -7,6 +7,7 @@ import {
   isValidPhone,
   isValidFullName,
   normalizePhone,
+  KUWAIT_PHONE_ERROR_MSG,
 } from '../../shared/validationRules.js';
 
 interface ShareBundleModalProps {
@@ -77,7 +78,7 @@ export const ShareBundleModal: React.FC<ShareBundleModalProps> = ({
   }, [phone, initialClientId]);
 
   const isPrelinkedClient = Boolean(initialClientId && matchedClientId === initialClientId);
-  const phoneError = !isPrelinkedClient && phone && !isValidPhone(phone) ? 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' : '';
+  const phoneError = !isPrelinkedClient && phone && !isValidPhone(phone) ? KUWAIT_PHONE_ERROR_MSG : '';
   const nameError = !isPrelinkedClient && name && !isValidFullName(name) ? 'يرجى إدخال الاسم الثنائي للعميل (كلمتين على الأقل بدون أرقام أو رموز)' : '';
   const isValid = selectedPropertyIds.length > 0 && (isPrelinkedClient || (isValidPhone(phone) && isValidFullName(name)));
 

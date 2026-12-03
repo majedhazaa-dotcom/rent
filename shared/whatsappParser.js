@@ -184,8 +184,9 @@ export function parseWhatsappOfferText(rawText = '') {
     }
   }
 
-  // 11. Phone (8 digits, excluding PACI)
-  const all8Digits = western.match(/\b\d{8}\b/g) || [];
+  // 11. Phone (strictly 8 English digits matching Kuwaiti prefixes, no +965 or Arabic digits)
+  const strippedPrefixed = original.replace(/(?:\+|00)\s*965[\s\-]?[0-9٠-٩]{8}/g, ' ');
+  const all8Digits = strippedPrefixed.match(/\b[0-9]{8}\b/g) || [];
   const candidatePhone = all8Digits.find((d) => d !== parsed.paci_number && isValidPhone(d));
   if (candidatePhone) {
     mark('phone', candidatePhone);

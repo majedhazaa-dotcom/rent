@@ -21,6 +21,9 @@ import { PropertyTypeBuilderModal } from './PropertyTypeBuilderModal';
 import { SharePropertyModal, ShareVisibilityOptions } from './SharePropertyModal';
 import {
   sanitizePhoneInput,
+  hasInvalidPhoneChars,
+  isValidPhone,
+  KUWAIT_PHONE_ERROR_MSG,
   normalizeKuwaitPhone,
   sanitizeWholeAmountInput,
   formatAmountInput,
@@ -473,12 +476,16 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     return filtered;
   }, [selectedOffice]);
 
-  // Reverse phone -> name binding for Group 1 (exclusive per list, country-code normalized)
+  // Reverse phone -> name binding for Group 1 (exclusive per list, strict 8-digit English Kuwaiti phone)
   const handleDirectPhoneChange = (val: string) => {
-    const clean = normalizeKuwaitPhone(val);
+    const hasBad = hasInvalidPhoneChars(val);
+    const clean = sanitizePhoneInput(val);
     setAssignedAgentPhone(clean);
-    if (clean.length === 8) {
-      const matched = agents.find((a) => normalizeKuwaitPhone(a.phone || '') === clean);
+    if (hasBad || (clean.length > 0 && clean.length < 8) || (clean.length === 8 && !isValidPhone(clean))) {
+      setAssignedAgentId('');
+      setFieldErrors((prev) => ({ ...prev, assigned_agent_phone: KUWAIT_PHONE_ERROR_MSG }));
+    } else if (clean.length === 8) {
+      const matched = agents.find((a) => String(a.phone || '').trim() === clean);
       if (matched) {
         setAssignedAgentId(String(matched.id));
         setFieldErrors((prev) => ({ ...prev, assigned_agent_id: '', assigned_agent_phone: '' }));
@@ -493,16 +500,20 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   const handleCoopPhoneChange = (val: string) => {
-    const clean = normalizeKuwaitPhone(val);
+    const hasBad = hasInvalidPhoneChars(val);
+    const clean = sanitizePhoneInput(val);
     setCoopBrokerPhone(clean);
-    if (clean.length === 8) {
+    if (hasBad || (clean.length > 0 && clean.length < 8) || (clean.length === 8 && !isValidPhone(clean))) {
+      setCoopBrokerName('');
+      setFieldErrors((prev) => ({ ...prev, coop_broker_phone: KUWAIT_PHONE_ERROR_MSG }));
+    } else if (clean.length === 8) {
       let foundPerson: { officeId: string; name: string } | null = null;
       const targetOffices = cooperatingOfficeId
         ? offices.filter((o) => String(o.id) === cooperatingOfficeId)
         : offices;
       for (const off of targetOffices) {
         const staff = Array.isArray(off.staff_members) ? off.staff_members : [];
-        const person = staff.find((s: any) => normalizeKuwaitPhone(s.phone || '') === clean);
+        const person = staff.find((s: any) => String(s.phone || '').trim() === clean);
         if (person) {
           foundPerson = { officeId: String(off.id), name: person.name };
           break;
@@ -523,10 +534,14 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   };
 
   const handleExternalPhoneChange = (val: string) => {
-    const clean = normalizeKuwaitPhone(val);
+    const hasBad = hasInvalidPhoneChars(val);
+    const clean = sanitizePhoneInput(val);
     setExternalBrokerPhone(clean);
-    if (clean.length === 8) {
-      const matched = externalBrokers.find((b) => normalizeKuwaitPhone(b.phone || '') === clean);
+    if (hasBad || (clean.length > 0 && clean.length < 8) || (clean.length === 8 && !isValidPhone(clean))) {
+      setExternalBrokerId('');
+      setFieldErrors((prev) => ({ ...prev, external_broker_phone: KUWAIT_PHONE_ERROR_MSG }));
+    } else if (clean.length === 8) {
+      const matched = externalBrokers.find((b) => String(b.phone || '').trim() === clean);
       if (matched) {
         setExternalBrokerId(String(matched.id));
         setFieldErrors((prev) => ({ ...prev, external_broker_id: '', external_broker_phone: '' }));
@@ -1442,11 +1457,23 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   inputMode="numeric"
                   maxLength={8}
                   value={ownerPhone}
-                  onChange={(e) => { setOwnerPhone(sanitizePhoneInput(e.target.value)); markDirty(); }}
-                  placeholder="8 أرقام"
-                  className={`${INPUT_CLS} font-mono`}
+                  onChange={(e) => {
+                    const hasBad = hasInvalidPhoneChars(e.target.value);
+                    const clean = sanitizePhoneInput(e.target.value);
+                    setOwnerPhone(clean);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      owner_phone: (hasBad || (clean.length > 0 && !isValidPhone(clean))) ? KUWAIT_PHONE_ERROR_MSG : '',
+                    }));
+                    markDirty();
+                  }}
+                  placeholder="8 أرقام (اختياري)"
+                  className={`${INPUT_CLS} font-mono ${fieldErrors.owner_phone ? 'border-[#DC2626]' : ''}`}
                   dir="ltr"
                 />
+                {fieldErrors.owner_phone && (
+                  <p className="text-[11px] font-bold text-[#DC2626] mt-1">{fieldErrors.owner_phone}</p>
+                )}
               </div>
             </div>
           )}
@@ -1499,7 +1526,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <input
                     type="tel"
                     inputMode="numeric"
-                    maxLength={16}
+                    maxLength={8}
                     value={assignedAgentPhone}
                     disabled={Boolean(propertyId) && !isAdmin}
                     onChange={(e) => handleDirectPhoneChange(e.target.value)}
@@ -1656,7 +1683,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={16}
+                        maxLength={8}
                         value={coopBrokerPhone}
                         onChange={(e) => handleCoopPhoneChange(e.target.value)}
                         placeholder="8 أرقام"
@@ -1696,7 +1723,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={16}
+                        maxLength={8}
                         value={externalBrokerPhone}
                         onChange={(e) => handleExternalPhoneChange(e.target.value)}
                         placeholder="8 أرقام"

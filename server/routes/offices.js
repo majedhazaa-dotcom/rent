@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db/database.js';
 import { requireAuth, requireManagerOrAdmin, logAudit } from '../middleware/auth.js';
-import { isValidPhone, isValidName, normalizePhone } from '../../shared/validationRules.js';
+import { isValidPhone, isValidName, normalizePhone, KUWAIT_PHONE_ERROR_MSG } from '../../shared/validationRules.js';
 import { OPERATION_TYPES, PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 import { getSetting } from '../utils/propertyHelpers.js';
 
@@ -20,7 +20,7 @@ function sanitizeStaffAndBrokers(staffMembers = [], externalBrokers = []) {
 
   for (const s of cleanStaff) {
     if (s.phone && !isValidPhone(s.phone)) {
-      return { error: `رقم هاتف الموظف (${s.name || 'غير مسمى'}) يجب أن يتكون من 8 أرقام فقط` };
+      return { error: KUWAIT_PHONE_ERROR_MSG };
     }
   }
 
@@ -34,10 +34,10 @@ function sanitizeStaffAndBrokers(staffMembers = [], externalBrokers = []) {
 
   for (const b of cleanBrokers) {
     if (b.name && !isValidPhone(b.phone)) {
-      return { error: `رقم تليفون الوسيط (${b.name}) يجب أن يتكون من 8 أرقام إنجليزية فقط` };
+      return { error: KUWAIT_PHONE_ERROR_MSG };
     }
     if (b.phone && !isValidPhone(b.phone)) {
-      return { error: 'رقم تليفون الوسيط يجب أن يتكون من 8 أرقام إنجليزية فقط' };
+      return { error: KUWAIT_PHONE_ERROR_MSG };
     }
   }
 
@@ -120,7 +120,7 @@ router.post('/', requireAuth, (req, res) => {
     : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   if (rawPhonesArr.some((p) => !isValidPhone(p))) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
 
   const brokerPhones = parsedSB.cleanBrokers.map((b) => b.phone).filter(Boolean);
@@ -203,7 +203,7 @@ router.put('/:id', requireAuth, requireManagerOrAdmin, (req, res) => {
     ? phones.map((s) => String(s).trim()).filter(Boolean)
     : String(phones || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (rawPhonesArr.some((p) => !isValidPhone(p))) {
-    return res.status(400).json({ error: 'يجب أن يتكون رقم الهاتف من 8 أرقام فقط' });
+    return res.status(400).json({ error: KUWAIT_PHONE_ERROR_MSG });
   }
 
   const brokerPhones = parsedSB.cleanBrokers.map((b) => b.phone).filter(Boolean);
