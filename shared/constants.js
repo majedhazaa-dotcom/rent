@@ -6,7 +6,7 @@ export const OPERATION_TYPES = [
 ];
 
 export const PROPERTY_TYPES = [
-  { value: 'land', label: 'أرض فضاء', code: 'L', category: 'land' },
+  { value: 'land', label: 'أرض', code: 'L', category: 'land' },
   { value: 'villa', label: 'قسيمة سكنية', code: 'V', category: 'villa' },
   { value: 'investment_building', label: 'عمارة استثمارية', code: 'B', category: 'income_building' },
   { value: 'commercial_complex', label: 'مجمع تجاري', code: 'CC', category: 'income_building' },
@@ -29,14 +29,13 @@ export const PROPERTY_TYPE_MAP = {
 
 export const SITE_NATURES = [
   'شارع واحد',
-  'زاوية',
-  'رأس',
   'بطن وظهر',
+  'زاوية',
   'أخرى',
 ];
 
 export const SOURCE_TYPES = [
-  { value: 'direct_office', label: 'عقار مباشر لمكتبنا' },
+  { value: 'direct_office', label: 'مباشر لمكتبنا' },
   { value: 'cooperating_office', label: 'مكتب عقاري متعاون' },
   { value: 'external_broker', label: 'مسوق عقاري خارجي' },
 ];
@@ -54,7 +53,7 @@ export const FOLLOW_UP_STATUSES = [
   { value: 'sold', label: 'تم البيع', color: 'slate' },
   { value: 'rented', label: 'تم التأجير', color: 'teal' },
   { value: 'withdrawn', label: 'مسحوب', color: 'gray' },
-  { value: 'stopped', label: 'مجمد', color: 'gray' },
+  { value: 'stopped', label: 'متوقف', color: 'gray' },
 ];
 
 export const KUWAIT_LOCATIONS = {

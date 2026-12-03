@@ -37,10 +37,11 @@ export function validatePropertyPayload(body, isDraft = false, options = {}) {
 /**
  * Detects duplicate properties matching PACI Number OR (Area + Plot Number [+ Block]).
  */
-export function findDuplicateProperties({ governorate, area, block, plot_number, paci_number, excludeId = null }) {
+export function findDuplicateProperties({ governorate, area, block, plot_number, paci_number, unit_number, property_type, excludeId = null }) {
   const cleanArea = String(area || '').trim();
   const cleanBlock = String(block || '').trim();
   const cleanPlot = String(plot_number || '').trim();
+  const cleanUnit = String(unit_number || '').trim();
   const cleanPaci = normalizePhone(paci_number || '');
 
   const hasLocationKey = Boolean(cleanArea && cleanPlot);
@@ -59,15 +60,23 @@ export function findDuplicateProperties({ governorate, area, block, plot_number,
   }
 
   if (hasLocationKey) {
-    orConditions.push(
-      `(TRIM(p.area) = ? AND TRIM(p.plot_number) = ? AND (? = '' OR TRIM(p.block) = '' OR TRIM(p.block) = ?))`
-    );
-    params.push(cleanArea, cleanPlot, cleanBlock, cleanBlock);
+    const isUnitType = ['ownership_apartment', 'shop', 'office'].includes(property_type);
+    if (isUnitType && cleanUnit) {
+      orConditions.push(
+        `(TRIM(p.area) = ? AND TRIM(p.plot_number) = ? AND (? = '' OR TRIM(p.block) = '' OR TRIM(p.block) = ?) AND TRIM(COALESCE(p.unit_number, '')) = ?)`
+      );
+      params.push(cleanArea, cleanPlot, cleanBlock, cleanBlock, cleanUnit);
+    } else {
+      orConditions.push(
+        `(TRIM(p.area) = ? AND TRIM(p.plot_number) = ? AND (? = '' OR TRIM(p.block) = '' OR TRIM(p.block) = ?))`
+      );
+      params.push(cleanArea, cleanPlot, cleanBlock, cleanBlock);
+    }
   }
 
   const sql = `
     SELECT p.id, p.property_code, p.is_draft, p.operation_type, p.property_type,
-      p.governorate, p.area, p.block, p.plot_number, p.paci_number,
+      p.governorate, p.area, p.block, p.plot_number, p.unit_number, p.paci_number,
       p.asking_price, p.followup_status, p.source_type,
       p.created_by, u.full_name AS created_by_name, p.created_at
     FROM properties p

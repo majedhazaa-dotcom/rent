@@ -147,24 +147,29 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
 
   const validProp = validatePropertyPayload({
     operation_type: 'sale',
-    property_type: 'commercial_building',
+    property_type: 'investment_building',
     governorate: 'العاصمة',
     area: 'السرة',
     block: '3',
+    street: '10',
     plot_number: '149',
+    area_sqm: 500,
     site_nature: 'شارع واحد',
-    owner_name_override: 'محمد العتيبي',
-    owner_phone_override: '99887766',
+    source_type: 'direct_office',
+    assigned_agent_name: 'محمد العتيبي',
+    assigned_agent_phone: '99887766',
   });
   assert.equal(validProp.length, 0);
 
   const intlPhoneProp = validatePropertyPayload({
     operation_type: 'sale',
-    property_type: 'commercial_building',
+    property_type: 'investment_building',
     governorate: 'العاصمة',
     area: 'السرة',
     block: '3',
+    street: '10',
     plot_number: '149',
+    area_sqm: 500,
     site_nature: 'شارع واحد',
     owner_name_override: 'محمد العتيبي',
     owner_phone_override: '+96599887766',
@@ -173,16 +178,19 @@ test('Dual-layer validation: two-word names, valid Kuwaiti/intl phones, full add
 
   const missingPlot = validatePropertyPayload({
     operation_type: 'sale',
-    property_type: 'commercial_building',
+    property_type: 'investment_building',
     governorate: 'العاصمة',
     area: 'السرة',
     block: '3',
+    street: '10',
     plot_number: '',
+    area_sqm: 500,
     site_nature: 'شارع واحد',
-    owner_name_override: 'محمد العتيبي',
-    owner_phone_override: '99887766',
+    source_type: 'direct_office',
+    assigned_agent_name: 'محمد العتيبي',
+    assigned_agent_phone: '99887766',
   });
-  assert.equal(missingPlot.length, 0);
+  assert.ok(missingPlot.length > 0);
 
   // Client Request validation: requires preferred_areas and budget_max > 0, and supports manual client_name + client_phone
   const seedClient = db.prepare('SELECT id FROM clients LIMIT 1').get();
@@ -303,7 +311,9 @@ test('External brokers custom commission split must sum to 100%', () => {
     governorate: 'العاصمة',
     area: 'السرة',
     block: '3',
+    street: '10',
     plot_number: '149',
+    area_sqm: 500,
     site_nature: 'شارع واحد',
     source_type: 'cooperating_office',
     coop_broker_name: 'مكتب الخليج',

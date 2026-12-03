@@ -126,14 +126,54 @@ export function validatePropertyFields(body = {}, options = {}) {
     if (!body.area || !String(body.area).trim()) {
       fieldErrors.area = 'يرجى اختيار المنطقة';
     }
+    if (!String(body.block ?? body.block_number ?? '').trim()) {
+      fieldErrors.block = 'يرجى إدخال القطعة';
+    }
+    if (!String(body.street ?? '').trim()) {
+      fieldErrors.street = 'يرجى إدخال الشارع';
+    }
+    if (!String(body.plot_number ?? '').trim()) {
+      fieldErrors.plot_number = 'يرجى إدخال رقم العقار';
+    }
+    if (body.area_sqm === undefined || body.area_sqm === null || body.area_sqm === '' || Number(body.area_sqm) <= 0) {
+      fieldErrors.area_sqm = 'مساحة العقار بالمتر المربع إلزامية ويجب أن تكون أكبر من صفر';
+    }
+
+    const src = body.source_type || 'direct_office';
+    if (!['direct_office', 'cooperating_office', 'external_broker', 'direct_owner'].includes(src)) {
+      fieldErrors.source_type = 'يرجى تحديد مصدر العقار';
+    }
+    if (src === 'direct_office') {
+      const respName = String(body.assigned_agent_name || '').trim();
+      const respPhone = sanitizePhoneInput(body.assigned_agent_phone || '');
+      if (!respName && !body.assigned_agent_id) {
+        fieldErrors.assigned_agent_id = 'يرجى اختيار الموظف المسؤول عن العقار';
+      }
+      if (respPhone.length !== 8) {
+        fieldErrors.assigned_agent_phone = 'يجب أن يتكون رقم هاتف المسؤول من 8 أرقام';
+      }
+    } else if (src === 'cooperating_office') {
+      if (!body.cooperating_office_id && !String(body.coop_broker_name || '').trim()) {
+        fieldErrors.cooperating_office_id = 'يرجى اختيار المكتب العقاري المتعاون';
+      }
+      if (!String(body.coop_broker_name || '').trim()) {
+        fieldErrors.coop_broker_name = 'يرجى اختيار الشخص المسؤول داخل المكتب';
+      }
+      if (sanitizePhoneInput(body.coop_broker_phone || '').length !== 8) {
+        fieldErrors.coop_broker_phone = 'يجب أن يتكون رقم هاتف الشخص المسؤول من 8 أرقام';
+      }
+    } else if (src === 'external_broker') {
+      if (!body.external_broker_id && !String(body.external_broker_name || '').trim()) {
+        fieldErrors.external_broker_id = 'يرجى اختيار المسوق العقاري الخارجي';
+      }
+      if (body.external_broker_phone !== undefined && sanitizePhoneInput(body.external_broker_phone || '').length !== 8) {
+        fieldErrors.external_broker_phone = 'يجب أن يتكون رقم هاتف المسوق الخارجي من 8 أرقام';
+      }
+    }
   } else {
     if (body.governorate && !KUWAIT_LOCATIONS[body.governorate]) {
       fieldErrors.governorate = 'يرجى اختيار المحافظة الكويتية';
     }
-  }
-
-  if (!isDraft && body.area_sqm !== undefined && body.area_sqm !== null && body.area_sqm !== '' && Number(body.area_sqm) <= 0) {
-    fieldErrors.area_sqm = 'المساحة بالمتر المربع يجب أن تكون أكبر من صفر';
   }
 
   if (body.asking_price !== undefined && body.asking_price !== null && body.asking_price !== '' && !isWholeKwdAmount(body.asking_price)) {
@@ -265,4 +305,22 @@ export function validateClientRequestFields(body = {}, client = null) {
     errors: Object.values(fieldErrors),
     fieldErrors,
   };
+}
+
+/**
+ * Non-blocking illogical value detector (Section 9)
+ */
+export function detectIllogicalPropertyValues(body = {}) {
+  const warnings = [];
+  const area = Number(body.area_sqm) || 0;
+  const price = Number(body.asking_price) || 0;
+  if (area > 0 && price > 0) {
+    const perSqm = price / area;
+    if (perSqm > 25000) {
+      warnings.push(`تنبيه: السعر المدخل (${price.toLocaleString('en-US')} د.ك) مرتفع جداً مقارنة بالمساحة (${area.toLocaleString('en-US')} م² — حوالي ${Math.round(perSqm).toLocaleString('en-US')} د.ك/م²). يرجى التأكد من صحة المبلغ.`);
+    } else if (perSqm < 50) {
+      warnings.push(`تنبيه: السعر المدخل (${price.toLocaleString('en-US')} د.ك) منخفض جداً مقارنة بالمساحة (${area.toLocaleString('en-US')} م²). يرجى التأكد من صحة المبلغ.`);
+    }
+  }
+  return warnings;
 }

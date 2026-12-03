@@ -119,11 +119,11 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen flex bg-emerald-50/40 text-slate-800">
+    <div className="min-h-screen flex bg-[#F3F4F6] text-[#142840]">
       {/* Sidebar (Desktop) */}
-      <aside className="no-print hidden lg:flex w-64 bg-emerald-950 text-white flex-col justify-between p-4 shrink-0">
+      <aside className="no-print hidden lg:flex w-64 bg-[#142840] text-white flex-col justify-between p-4 shrink-0 border-l border-[#D4AD58]/20">
         <div className="space-y-6">
-          <div className="pb-4 border-b border-emerald-800/70">
+          <div className="pb-4 border-b border-white/10">
             <BrandLogo
               size="sm"
               light
@@ -137,9 +137,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowMorningBrief(true)}
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 transition cursor-pointer mb-2"
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-[#D4AD58]/20 hover:bg-[#D4AD58]/30 text-[#F3D78D] border border-[#D4AD58]/40 transition cursor-pointer mb-2"
             >
-              <Bell className="w-4 h-4 text-amber-300" />
+              <Bell className="w-4 h-4 text-[#D4AD58]" />
               أولويات اليوم
             </button>
             {navItems
@@ -155,11 +155,11 @@ export function App() {
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
                       active
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-emerald-100/80 hover:bg-emerald-900 hover:text-white'
+                        ? 'bg-[#D4AD58] text-[#142840] shadow-sm'
+                        : 'text-slate-200 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    {item.icon}
+                    <span className={active ? 'text-[#142840]' : 'text-[#D4AD58]'}>{item.icon}</span>
                     {item.label}
                   </button>
                 );
@@ -167,19 +167,19 @@ export function App() {
           </nav>
         </div>
 
-        <div className="pt-4 border-t border-emerald-800/70 space-y-3">
+        <div className="pt-4 border-t border-white/10 space-y-3">
           {(companySettings.company_email || companySettings.company_instagram || companySettings.company_twitter || companySettings.company_tiktok) && (
-            <div className="bg-emerald-900/40 rounded-xl p-2.5 text-[10px] text-emerald-100 space-y-0.5" dir="ltr">
+            <div className="bg-white/5 rounded-xl p-2.5 text-[10px] text-slate-200 space-y-0.5" dir="ltr">
               {companySettings.company_email && <div>✉ {companySettings.company_email}</div>}
               {companySettings.company_instagram && <div>IG: @{companySettings.company_instagram}</div>}
               {companySettings.company_twitter && <div>X: @{companySettings.company_twitter}</div>}
               {companySettings.company_tiktok && <div>TikTok: @{companySettings.company_tiktok}</div>}
             </div>
           )}
-          <div className="bg-emerald-900/70 rounded-xl p-3 space-y-2">
+          <div className="bg-white/10 rounded-xl p-3 space-y-2">
             <div>
               <div className="text-xs font-extrabold text-white">{user.full_name}</div>
-              <div className="text-[11px] text-emerald-300 mt-0.5">
+              <div className="text-[11px] text-[#F3D78D] mt-0.5">
                 {user.job_role === 'super_admin' || user.role === 'admin'
                   ? 'الدور: المدير العام'
                   : user.job_role === 'sales_manager'
@@ -210,8 +210,8 @@ export function App() {
                   }}
                   className={`py-1 px-1.5 rounded-lg text-[10px] font-bold cursor-pointer border ${
                     user.username === acc.username
-                      ? 'bg-amber-300 text-emerald-950 border-amber-300'
-                      : 'bg-emerald-950/60 hover:bg-emerald-800 text-emerald-100 border-emerald-700/60'
+                      ? 'bg-[#F3D78D] text-[#142840] border-[#F3D78D]'
+                      : 'bg-[#142840] hover:bg-white/15 text-slate-200 border-white/20'
                   }`}
                 >
                   {acc.label}
@@ -221,9 +221,9 @@ export function App() {
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-900 hover:bg-red-900/60 text-emerald-100 text-xs font-bold transition cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-white/10 hover:bg-[#DC2626] text-white text-xs font-bold transition cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4 text-[#D4AD58]" />
             تسجيل الخروج
           </button>
         </div>
@@ -232,7 +232,7 @@ export function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile Header */}
-        <header className="no-print lg:hidden bg-emerald-950 text-white p-3.5 flex items-center justify-between">
+        <header className="no-print lg:hidden bg-[#142840] text-white p-3.5 flex items-center justify-between">
           <BrandLogo
             size="sm"
             light
@@ -240,7 +240,7 @@ export function App() {
             companyActivity={companySettings.company_activity}
             companyLogo={companySettings.company_logo}
           />
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-emerald-900">
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-white/10 text-[#D4AD58]">
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </header>

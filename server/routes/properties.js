@@ -208,14 +208,35 @@ router.get('/kuwait-finder/:paci', requireAuth, async (req, res) => {
   }
 });
 
+router.post('/smart-parse-media', requireAuth, uploadMedia.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'يرجى إرفاق صورة أو رسالة صوتية للتحليل' });
+  }
+  const hasAiKey = Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+  if (!hasAiKey) {
+    return res.json({
+      available: false,
+      file_name: req.file.originalname,
+      message: 'خدمة تحليل الصور والرسائل الصوتية بالذكاء الاصطناعي غير مفعلة حالياً في البيئة الحالية (تتطلب ضبط GEMINI_API_KEY أو OPENAI_API_KEY). يمكنك استخدام الإدخال من نص رسالة واتساب أو الإدخال اليدوي.',
+    });
+  }
+  return res.json({
+    available: false,
+    file_name: req.file.originalname,
+    message: 'يرجى مراجعة إعدادات ربط الذكاء الاصطناعي قبل تفعيل التحليل الآلي.',
+  });
+});
+
 router.get('/check-duplicate', requireAuth, (req, res) => {
-  const { governorate, area, block, plot_number, paci_number, phone, property_type, exclude_id } = req.query;
+  const { governorate, area, block, plot_number, paci_number, unit_number, phone, property_type, exclude_id } = req.query;
   const duplicates = findDuplicateProperties({
     governorate,
     area,
     block,
     plot_number,
     paci_number,
+    unit_number,
+    property_type,
     excludeId: exclude_id,
   });
   const phone_matches = findPhoneMatchedProperties({
@@ -405,6 +426,8 @@ router.post('/', requireAuth, (req, res) => {
     block: body.block,
     plot_number: body.plot_number,
     paci_number: body.paci_number,
+    unit_number: body.unit_number,
+    property_type: body.property_type,
   });
   if (duplicates.length > 0) {
     const firstDup = duplicates[0];
@@ -584,6 +607,8 @@ router.post('/', requireAuth, (req, res) => {
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
           JSON.stringify({
             rental_status: u.rental_status || 'مؤجر',
+            rented_count: u.rented_count ?? null,
+            vacant_count: u.vacant_count ?? null,
             expected_rent: u.expected_rent ?? null,
             note: u.notes || '',
           })
@@ -685,6 +710,8 @@ router.put('/:id', requireAuth, (req, res) => {
     block: body.block,
     plot_number: body.plot_number,
     paci_number: body.paci_number,
+    unit_number: body.unit_number,
+    property_type: body.property_type,
     excludeId: id,
   });
   if (duplicates.length > 0) {
@@ -902,6 +929,8 @@ router.put('/:id', requireAuth, (req, res) => {
           u.bathrooms_count ? Number(u.bathrooms_count) : null,
           JSON.stringify({
             rental_status: u.rental_status || 'مؤجر',
+            rented_count: u.rented_count ?? null,
+            vacant_count: u.vacant_count ?? null,
             expected_rent: u.expected_rent ?? null,
             note: u.notes || '',
           })

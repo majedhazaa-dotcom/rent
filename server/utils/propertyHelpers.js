@@ -57,16 +57,22 @@ export function calculateIncomeMetrics(units = [], askingPrice = 0, options = {}
 
   if (revenueMode === 'detailed') {
     for (const u of units) {
-      const count = Number(u.unit_count) || 1;
-      const isRented = (u.rental_status || 'مؤجر') !== 'شاغر' && (u.rental_status || '') !== 'شاغرة';
+      const total = Math.max(0, Number(u.unit_count) || 1);
+      const hasCounts = u.rented_count !== undefined || u.vacant_count !== undefined;
+      let rented = 0;
+      let vacant = 0;
+      if (hasCounts) {
+        rented = Math.min(total, Math.max(0, Number(u.rented_count) || 0));
+        vacant = u.vacant_count !== undefined ? Math.max(0, Number(u.vacant_count) || 0) : Math.max(0, total - rented);
+      } else {
+        const isRented = (u.rental_status || 'مؤجر') !== 'شاغر' && (u.rental_status || '') !== 'شاغرة';
+        rented = isRented ? total : 0;
+        vacant = isRented ? 0 : total;
+      }
       const rent = Number(u.monthly_rent) || 0;
       const expRent = Number(u.expected_rent ?? u.monthly_rent) || 0;
-      if (isRented) {
-        monthlyIncome += count * rent;
-        expectedMonthlyIncome += count * rent;
-      } else {
-        expectedMonthlyIncome += count * expRent;
-      }
+      monthlyIncome += rented * rent;
+      expectedMonthlyIncome += rented * rent + vacant * expRent;
     }
   } else {
     monthlyIncome = Number(manualMonthlyIncome) || 0;
