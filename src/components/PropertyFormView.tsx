@@ -4,7 +4,7 @@ import {
   Building2, Calculator, MapPin, Home, Store, Building, Briefcase,
   Layers, Landmark, Factory, DoorOpen, Map as MapIcon, MessageCircle, X,
   Image as ImageIcon, Video, Check, FolderOpen, Tag, Sparkles, Mic, Camera,
-  ExternalLink, ShieldAlert, Clock, Copy
+  ExternalLink, ShieldAlert, Clock, Copy, Lock, User
 } from 'lucide-react';
 import {
   PROPERTY_TYPES,
@@ -155,7 +155,12 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [daysSinceFollowup, setDaysSinceFollowup] = useState<number>(0);
   const [propertyType, setPropertyType] = useState('land');
 
-  // Group 1: Source
+  // Group 1 (new): Owner Data (Confidential)
+  const [ownerName, setOwnerName] = useState('');
+  const [ownerPhone, setOwnerPhone] = useState('');
+  const [ownerDetailsHidden, setOwnerDetailsHidden] = useState(false);
+
+  // Group 2: Source
   const [sourceType, setSourceType] = useState<'direct_office' | 'cooperating_office' | 'external_broker'>('direct_office');
   const [assignedAgentId, setAssignedAgentId] = useState<string>('');
   const [assignedAgentPhone, setAssignedAgentPhone] = useState<string>('');
@@ -255,13 +260,17 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         setDaysSinceFollowup(Number(p.days_since_followup) || 0);
         setPropertyType(p.property_type || 'land');
 
+        setOwnerName(p.owner_name_override || p.owner_client_name || '');
+        setOwnerPhone(p.owner_phone_override || p.owner_client_phone || '');
+        setOwnerDetailsHidden(Boolean(p.owner_details_hidden));
+
         const mappedSource = p.source_type === 'direct_owner' ? 'direct_office' : (p.source_type || 'direct_office');
         setSourceType(mappedSource as any);
         setAssignedAgentId(p.assigned_agent_id ? String(p.assigned_agent_id) : '');
         setAssignedAgentPhone(p.assigned_agent_phone || '');
         setCooperatingOfficeId(p.cooperating_office_id ? String(p.cooperating_office_id) : '');
         setCoopBrokerName(p.coop_broker_name || '');
-        setCoopBrokerPhone(p.coop_broker_phone || p.owner_phone_override || '');
+        setCoopBrokerPhone(p.coop_broker_phone || '');
         setExternalBrokerId(p.external_broker_id ? String(p.external_broker_id) : '');
         setExternalBrokerPhone(p.external_broker_phone || '');
         setSourceNotes(p.source_notes || '');
@@ -693,6 +702,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
     is_draft: isDraft,
     operation_type: operationType,
     property_type: propertyType,
+    owner_name_override: ownerName.trim(),
+    owner_phone_override: sanitizePhoneInput(ownerPhone),
     source_type: sourceType,
     assigned_agent_id: sourceType === 'direct_office' && assignedAgentId ? Number(assignedAgentId) : null,
     assigned_agent_name: sourceType === 'direct_office' ? (selectedAgent?.full_name || '') : '',
@@ -822,6 +833,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   const previewPropertyObj = {
     ...buildPayload(false),
+    owner_name_override: '',
+    owner_phone_override: '',
     id: propertyId || undefined,
     property_code: propertyCode || 'معاينة',
     property_type_name: currentTypeObj?.label,
@@ -1078,7 +1091,55 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         </div>
       </div>
 
-      {/* Core Groups 1 & 2 Side-by-Side */}
+      {/* Core Group 1: بيانات مالك العقار (Confidential - Internal Only) */}
+      <div className={CARD_CLS}>
+        <div className={CARD_HDR_NAVY}>
+          <span className="font-extrabold text-sm flex items-center gap-2">
+            <User className="w-4 h-4 text-[#D4AD58]" />
+            بيانات مالك العقار
+          </span>
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[#F3D78D] text-[11px] font-bold">
+            <Lock className="w-3 h-3 text-[#D4AD58]" />
+            سري — للاستخدام الداخلي فقط (لا يظهر في المشاركة أو PDF)
+          </span>
+        </div>
+        <div className="p-4">
+          {ownerDetailsHidden ? (
+            <div className="p-3 rounded-xl bg-[#F3F4F6] border border-[#CDD5E0] text-xs font-bold text-[#142840] flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#D4AD58]" />
+              <span>بيانات مالك العقار محمية ومخفية حسب صلاحيات حسابك.</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={LABEL_CLS}>اسم مالك العقار</label>
+                <input
+                  type="text"
+                  value={ownerName}
+                  onChange={(e) => { setOwnerName(e.target.value); markDirty(); }}
+                  placeholder="الاسم الكامل للمالك"
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم هاتف مالك العقار (8 أرقام)</label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={ownerPhone}
+                  onChange={(e) => { setOwnerPhone(sanitizePhoneInput(e.target.value)); markDirty(); }}
+                  placeholder="8 أرقام"
+                  className={`${INPUT_CLS} font-mono`}
+                  dir="ltr"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Core Groups 2 & 3 Side-by-Side (مصدر العقار & عنوان العقار) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Group 1: مصدر العقار */}
         <div className={CARD_CLS}>
