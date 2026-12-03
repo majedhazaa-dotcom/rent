@@ -806,30 +806,33 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
   return (
     <div className="space-y-4 pb-10" dir="rtl">
-      {/* Sticky Top Row: Fixed Property Types Bar */}
-      <div className="sticky top-0 z-30 bg-white rounded-2xl border border-[#CDD5E0] shadow-sm p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-black text-[#142840]">
-              {propertyId ? `ملف العقار ${propertyCode || `#${propertyId}`}` : 'إدخال عقار جديد'}
+      {/* Sticky Top Row: Navy Header + Fixed Property Types Bar */}
+      <div className="sticky top-0 z-30 bg-white rounded-2xl border border-[#CDD5E0] shadow-sm overflow-hidden">
+        <div className="bg-[#142840] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#D4AD58]">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#D4AD58] to-[#F3D78D] text-[#142840] inline-flex items-center justify-center font-black">
+              <Plus className="w-4 h-4" />
+            </span>
+            <h1 className="text-base font-black text-white">
+              {propertyId ? `ملف العقار ${propertyCode || `#${propertyId}`}` : 'إدخال بيانات عقار جديد'}
             </h1>
             {propertyCode && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#142840] text-[#F3D78D] text-xs font-extrabold">{propertyCode}</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#F3D78D] text-[#142840] text-xs font-black">{propertyCode}</span>
             )}
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowSmartEntry(!showSmartEntry)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-extrabold cursor-pointer hover:bg-[#1e3a5c]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black cursor-pointer shadow-xs"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AD58]" />
+              <Sparkles className="w-3.5 h-3.5" />
               الإدخال الذكي للعقارات
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div className="p-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           {activeTypeCards.map((t) => {
             const active = propertyType === t.value;
             return (
@@ -1947,9 +1950,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             type="button"
             disabled={saving}
             onClick={() => handleSave(false)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#237B3B] hover:bg-emerald-800 text-white font-extrabold text-sm cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] hover:brightness-95 text-[#142840] font-black text-sm cursor-pointer disabled:opacity-60 shadow-sm border border-[#D4AD58]"
           >
-            <Save className="w-4 h-4" />
+            <Check className="w-4 h-4" />
             {saving ? 'جاري الحفظ...' : 'حفظ العقار'}
           </button>
           <button

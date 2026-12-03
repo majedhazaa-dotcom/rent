@@ -155,7 +155,7 @@ export function App() {
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
                       active
-                        ? 'bg-[#D4AD58] text-[#142840] shadow-sm'
+                        ? 'bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] shadow-md'
                         : 'text-slate-200 hover:bg-white/10 hover:text-white'
                     }`}
                   >
