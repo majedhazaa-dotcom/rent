@@ -418,8 +418,26 @@ test('Chalet property type supports independent CH code, validation, WhatsApp pa
 
   db.exec('SAVEPOINT chalet_test');
   try {
-    const code = generateNextPropertyCode('chalet');
-    assert.ok(code.startsWith('CH-'));
+    const admin = db.prepare(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`).get();
+    const code1 = generateNextPropertyCode('chalet');
+    const code2 = generateNextPropertyCode('chalet');
+    assert.match(code1, /^CH-\d{4}$/);
+    assert.match(code2, /^CH-\d{4}$/);
+    assert.notEqual(code1, code2);
+
+    const ins = db.prepare(`
+      INSERT INTO properties (
+        property_code, is_draft, operation_type, property_type,
+        governorate, area, block, street, plot_number, site_nature, chalet_row,
+        area_sqm, asking_price, general_specs, created_by, followup_status
+      ) VALUES (?, 0, 'sale', 'chalet', 'الأحمدي', 'الخيران', '1', '5', '88', 'شارع واحد', 'صف أول', 400, 280000, ?, ?, 'available')
+    `).run(code1, JSON.stringify({ floors: 'دورين', has_basement: false }), admin.id);
+
+    const found = db.prepare(`SELECT * FROM properties WHERE property_type = 'chalet' AND chalet_row = ? AND property_code = ?`).get('صف أول', code1);
+    assert.ok(found);
+    assert.equal(found.id, ins.lastInsertRowid);
+    assert.equal(found.chalet_row, 'صف أول');
+    assert.equal(found.property_code, code1);
   } finally {
     db.exec('ROLLBACK TO chalet_test');
     db.exec('RELEASE chalet_test');
