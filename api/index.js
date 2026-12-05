@@ -1035,6 +1035,7 @@ app.post('/api/deals', requireAuth, async (req, res) => {
   if (error) return res.status(400).json({ error: error.message });
   if (body.mark_property_closed) {
     await sb.from('properties').update({ followup_status: body.deal_type === 'rent' ? 'rented' : 'sold' }).eq('id', Number(body.property_id));
+    await syncMatchesSupabase(sb);
   }
   res.status(201).json({ id: data.id, deal_number: dealNumber, message: `تم تسجيل الصفقة ${dealNumber}` });
 });
