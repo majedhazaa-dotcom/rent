@@ -43,7 +43,7 @@ async function requireAuth(req, res, next) {
     const sb = getSupabase();
     const { data: user, error } = await sb
       .from('users')
-      .select('id, username, full_name, role, job_role, phone, can_view_owner_details, cooperating_office_id, is_active')
+      .select('id, username, full_name, role, phone, can_view_owner_details, cooperating_office_id, is_active')
       .eq('id', payload.id)
       .single();
 
