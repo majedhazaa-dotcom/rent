@@ -20,7 +20,27 @@ const FAKE_PHONE_PATTERNS = new Set([
 ]);
 
 export const KUWAIT_PHONE_REGEX = /^(?:[2569][0-9]{7}|41[0-9]{6})$/;
+export const KUWAIT_MOBILE_REGEX = /^(?:[569][0-9]{7}|41[0-9]{6})$/;
+export const KUWAIT_LANDLINE_REGEX = /^2[0-9]{7}$/;
 export const KUWAIT_PHONE_ERROR_MSG = 'يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط';
+export const KUWAIT_MOBILE_ERROR_MSG = 'يرجى إدخال رقم موبايل كويتي صحيح (8 أرقام تبدأ بـ 5 أو 6 أو 9 أو 41)';
+export const KUWAIT_LANDLINE_ERROR_MSG = 'يرجى إدخال رقم هاتف أرضي كويتي صحيح (8 أرقام تبدأ بـ 2)';
+
+export function isValidKuwaitMobile(val) {
+  const cleaned = String(val ?? '').trim();
+  return cleaned.length === 8 && KUWAIT_MOBILE_REGEX.test(cleaned) && !FAKE_PHONE_PATTERNS.has(cleaned);
+}
+
+export function isValidKuwaitLandline(val) {
+  const cleaned = String(val ?? '').trim();
+  return cleaned.length === 8 && KUWAIT_LANDLINE_REGEX.test(cleaned) && !FAKE_PHONE_PATTERNS.has(cleaned);
+}
+
+export function toKuwaitWhatsappNumber(val) {
+  const cleaned = String(val ?? '').trim();
+  if (!isValidKuwaitMobile(cleaned)) return null;
+  return `965${cleaned}`;
+}
 
 export function toWesternDigits(val = '') {
   return String(val).replace(/[٠-٩]/g, (d) => ARABIC_DIGITS_MAP[d] ?? d);

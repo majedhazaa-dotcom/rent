@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2, Image as ImageIcon, Map, List, Upload
+  Search, Plus, Eye, Edit3, MessageCircle, Check, FileText, Building2, AlertTriangle, Trash2, Download, Link2, Image as ImageIcon, Map, List, Upload, Send
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { UnifiedDispatchModal } from './UnifiedDispatchModal';
 import {
   OPERATION_TYPES,
   PROPERTY_TYPES,
@@ -28,6 +29,7 @@ export const PropertiesListView: React.FC<{
   const [tab, setTab] = useState<'active' | 'drafts'>('active');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [showImportModal, setShowImportModal] = useState(false);
+  const [dispatchProp, setDispatchProp] = useState<{ id: number; code: string } | null>(null);
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -385,6 +387,16 @@ export const PropertiesListView: React.FC<{
                       {copiedId === p.id ? <Check className="w-3.5 h-3.5" /> : <MessageCircle className="w-3.5 h-3.5" />}
                       {copiedId === p.id ? 'نُسخت' : 'واتساب'}
                     </button>
+                    {!p.is_draft && (
+                      <button
+                        onClick={() => setDispatchProp({ id: p.id, code: p.property_code || `#${p.id}` })}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#142840] hover:bg-[#1e3a5c] text-[#F3D78D] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        title="إرسال عبر النافذة الموحدة"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        إرسال
+                      </button>
+                    )}
                     <button
                       onClick={() => handleOpenPreview(p.id)}
                       className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
@@ -498,6 +510,13 @@ export const PropertiesListView: React.FC<{
           </div>
         </div>
       )}
+      <UnifiedDispatchModal
+        open={Boolean(dispatchProp)}
+        onClose={() => setDispatchProp(null)}
+        entityType="property"
+        entityId={dispatchProp?.id || null}
+        entityCode={dispatchProp?.code || ''}
+      />
     </div>
   );
 };

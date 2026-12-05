@@ -6,6 +6,8 @@ import multer from 'multer';
 import { getSupabase } from './supabase.js';
 import { registerClientRequestRoutes } from './_lib/clientRequests.js';
 import { registerMatchingRoutes, syncMatchesSupabase } from './_lib/matching.js';
+import { registerSourcesRoutes } from './_lib/sources.js';
+import { registerExternalSearchRoutes } from './_lib/externalSearch.js';
 import {
   OPERATION_TYPES,
   PROPERTY_TYPE_MAP,
@@ -1310,6 +1312,20 @@ registerMatchingRoutes(app, {
   getSupabase,
   normalizeJobRole,
   generateWhatsappMessage,
+  logAudit,
+});
+
+registerSourcesRoutes(app, {
+  requireAuth,
+  getSupabase,
+  normalizeJobRole,
+  getSetting,
+  logAudit,
+});
+
+registerExternalSearchRoutes(app, {
+  requireAuth,
+  getSupabase,
   logAudit,
 });
 

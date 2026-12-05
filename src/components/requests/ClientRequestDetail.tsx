@@ -9,6 +9,7 @@ import {
   CARD_HDR_NAVY, INPUT_CLS, LABEL_CLS, BTN_NAVY, BTN_GOLD, BTN_LIGHT, STATUS_BADGE, APPROVAL_BADGE,
   fmtNum, fmtDate, budgetText, areaRangeText, areasText, typeLabel, printRequestText,
 } from './requestUi';
+import { UnifiedDispatchModal } from '../UnifiedDispatchModal';
 
 interface Props {
   requestId: number;
@@ -28,6 +29,7 @@ const FEEDBACK_LABEL: Record<string, string> = { liked: 'أعجبني', disliked
 const ENTRY_LABEL: Record<string, string> = { call: 'مكالمة', whatsapp: 'واتساب', meeting: 'اجتماع', followup: 'متابعة', note: 'ملاحظة' };
 
 export const ClientRequestDetail: React.FC<Props> = ({ requestId, meta, propertyTypes, initialTab = 'card', onClose, onChanged, onEdit, onCopy, onOpenProperty }) => {
+  const [dispatchOpen, setDispatchOpen] = useState(false);
   const [r, setR] = useState<any>(null);
   const [tab, setTab] = useState<DetailTab>(initialTab);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -364,6 +366,9 @@ export const ClientRequestDetail: React.FC<Props> = ({ requestId, meta, property
                 {r.can_edit && <button type="button" className={BTN_GOLD} onClick={() => onEdit(r.id)}>تعديل الطلب</button>}
                 {!isPartner && <button type="button" className={BTN_LIGHT} onClick={() => onCopy(r.id)}>نسخ كطلب جديد</button>}
                 <button type="button" className={BTN_LIGHT} onClick={() => share('whatsapp')}><MessageCircle className="w-4 h-4" /> مشاركة واتساب</button>
+                {Number(r.is_draft) !== 1 && (
+                  <button type="button" className={BTN_NAVY} onClick={() => setDispatchOpen(true)}><Send className="w-4 h-4 text-[#D4AD58]" /> إرسال موحد للمصادر</button>
+                )}
                 <button type="button" className={BTN_LIGHT} onClick={() => share('print')}><Printer className="w-4 h-4" /> طباعة</button>
                 {!isPartner && <button type="button" className={BTN_LIGHT} onClick={() => share('circular')}><Megaphone className="w-4 h-4" /> تحويل إلى تعميم عقاري</button>}
               </div>
@@ -450,6 +455,13 @@ export const ClientRequestDetail: React.FC<Props> = ({ requestId, meta, property
           )}
         </div>
       </div>
+      <UnifiedDispatchModal
+        open={dispatchOpen}
+        onClose={() => setDispatchOpen(false)}
+        entityType="client_request"
+        entityId={r.id}
+        entityCode={r.request_code || `#${r.id}`}
+      />
     </div>
   );
 };

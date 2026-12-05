@@ -193,9 +193,14 @@ export function scorePair(req, prop, s) {
   const areas = parseJson(req.preferred_areas, []);
   const blocks = parseJson(req.area_blocks, {});
   const specs = parseJson(req.specs_json ?? req.specs, {});
+  const propTs = parseJson(prop.technical_specs, {});
   const allKuwait = Boolean(req.all_kuwait);
   const reasons = [];
   const diffs = [];
+  if (prop.operation_type === 'exchange' && (propTs.exchange_target_type || propTs.exchange_target_area)) {
+    const tLabel = PROPERTY_TYPE_MAP[propTs.exchange_target_type]?.label || propTs.exchange_target_type || '';
+    reasons.push(`تفاصيل البدل المطلوب: ${[tLabel, propTs.exchange_target_area].filter(Boolean).join(' في ')}${propTs.exchange_price_diff ? ` (فرق السعر ${propTs.exchange_price_diff} د.ك)` : ''}`);
+  }
 
   let areaRank = 0;
   if (!allKuwait) {

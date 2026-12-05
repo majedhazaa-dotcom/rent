@@ -210,9 +210,13 @@ export function scorePair(req, prop, s = getMatchSettings()) {
   const areas = parseJson(req.preferred_areas, []);
   const blocks = parseJson(req.area_blocks, {});
   const specs = parseJson(req.specs_json ?? req.specs, {});
+  const propTs = parseJson(prop.technical_specs, {});
   const allKuwait = Number(req.all_kuwait) === 1;
   const reasons = [];
   const diffs = [];
+  if (prop.operation_type === 'exchange' && (propTs.exchange_target_type || propTs.exchange_target_area)) {
+    reasons.push(`تفاصيل البدل المطلوب: ${[propTs.exchange_target_type, propTs.exchange_target_area].filter(Boolean).join(' في ')}${propTs.exchange_price_diff ? ` (فرق السعر ${propTs.exchange_price_diff} د.ك)` : ''}`);
+  }
 
   // Location — mandatory condition
   let areaRank = 0;

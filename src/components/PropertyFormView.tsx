@@ -19,6 +19,7 @@ import { apiFetch } from '../api/client';
 import { A4PreviewModal } from './A4PreviewModal';
 import { PropertyTypeBuilderModal } from './PropertyTypeBuilderModal';
 import { SharePropertyModal, ShareVisibilityOptions } from './SharePropertyModal';
+import { UnifiedDispatchModal } from './UnifiedDispatchModal';
 import {
   sanitizePhoneInput,
   hasInvalidPhoneChars,
@@ -139,10 +140,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [showA4Modal, setShowA4Modal] = useState(false);
   const [a4Visibility, setA4Visibility] = useState<Partial<ShareVisibilityOptions>>({});
   const [showShareModal, setShowShareModal] = useState(false);
+  const [dispatchTarget, setDispatchTarget] = useState<{ id: number; code: string } | null>(null);
 
   // Form fields
   const [propertyCode, setPropertyCode] = useState('');
   const [operationType, setOperationType] = useState<'sale' | 'buy' | 'rent' | 'other' | 'exchange'>('sale');
+  const [exchangeTargetType, setExchangeTargetType] = useState('');
+  const [exchangeTargetArea, setExchangeTargetArea] = useState('');
+  const [exchangePriceDiff, setExchangePriceDiff] = useState('');
+  const [exchangeNotes, setExchangeNotes] = useState('');
   const [createdByName, setCreatedByName] = useState(user?.full_name || '');
   const [createdAt, setCreatedAt] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
@@ -314,6 +320,10 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
         const gs = p.general_specs || {};
         const ts = p.technical_specs || {};
+        setExchangeTargetType(ts.exchange_target_type || '');
+        setExchangeTargetArea(ts.exchange_target_area || '');
+        setExchangePriceDiff(ts.exchange_price_diff || '');
+        setExchangeNotes(ts.exchange_notes || '');
         setFloors(gs.floors || '');
         setHasBasement(gs.has_basement ? 'يوجد سرداب' : 'لا يوجد سرداب');
         setHasElevator(gs.elevator ? 'نعم' : 'لا');
@@ -899,7 +909,7 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const applyParsedOffer = (item: { raw: string; parsed: any }) => {
     const p = item.parsed?.parsed || item.parsed || {};
     if (p.property_type) setPropertyType(p.property_type);
-    if (p.operation_type && ['sale', 'buy', 'rent', 'other'].includes(p.operation_type)) setOperationType(p.operation_type);
+    if (p.operation_type && ['sale', 'buy', 'rent', 'other', 'exchange'].includes(p.operation_type)) setOperationType(p.operation_type);
     if (p.governorate) setGovernorate(p.governorate);
     if (p.area) setArea(p.area);
     if (p.block) setBlock(p.block);
@@ -989,7 +999,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
       halls,
       bathrooms,
     },
-    technical_specs: { finishing: buildingCondition },
+    technical_specs: {
+      finishing: buildingCondition,
+      ...(operationType === 'exchange' ? {
+        exchange_target_type: exchangeTargetType,
+        exchange_target_area: exchangeTargetArea,
+        exchange_price_diff: exchangePriceDiff,
+        exchange_notes: exchangeNotes,
+      } : {}),
+    },
     custom_fields_json: customFieldValues,
     revenue_mode: isIncomeBuilding ? revenueMode : 'total',
     monthly_income: liveIncome.actualMonthly,
@@ -1374,37 +1392,91 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
 
       {/* Operation Type (نوع العملية) - Directly below Property Types row and before Source Group */}
       <div className={CARD_CLS}>
-        <div className="p-3.5 flex flex-wrap items-center gap-3">
-          <span className="text-sm font-black text-[#142840] ml-2">نوع العملية:</span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
-            {[
-              { value: 'sale', label: 'بيع' },
-              { value: 'buy', label: 'شراء' },
-              { value: 'rent', label: 'تأجير' },
-              { value: 'other', label: 'أخرى' },
-            ].map((op) => {
-              const selected = operationType === op.value;
-              return (
-                <label
-                  key={op.value}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border-2 text-xs font-extrabold cursor-pointer transition ${
-                    selected
-                      ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58] shadow-xs'
-                      : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0] hover:border-[#D4AD58]'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="operation_type"
-                    checked={selected}
-                    onChange={() => { setOperationType(op.value as any); markDirty(); }}
-                    className="accent-[#D4AD58]"
-                  />
-                  <span>{op.label}</span>
-                </label>
-              );
-            })}
+        <div className="p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-black text-[#142840] ml-2">نوع العملية:</span>
+            <div className="grid grid-cols-3 gap-2.5 flex-1">
+              {[
+                { value: 'sale', label: 'بيع' },
+                { value: 'rent', label: 'تأجير' },
+                { value: 'exchange', label: 'بدل' },
+                ...(propertyId && operationType === 'buy' ? [{ value: 'buy', label: 'شراء (سجل سابق)' }] : []),
+              ].map((op) => {
+                const selected = operationType === op.value;
+                return (
+                  <label
+                    key={op.value}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border-2 text-xs font-extrabold cursor-pointer transition ${
+                      selected
+                        ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58] shadow-xs'
+                        : 'bg-[#F3F4F6] text-[#142840] border-[#CDD5E0] hover:border-[#D4AD58]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="operation_type"
+                      checked={selected}
+                      onChange={() => { setOperationType(op.value as any); markDirty(); }}
+                      className="accent-[#D4AD58]"
+                    />
+                    <span>{op.label}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
+
+          {operationType === 'exchange' && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 pt-2 border-t border-[#CDD5E0] bg-[#FFFDF7] p-3 rounded-xl">
+              <div>
+                <label className="block text-[11px] font-black text-[#142840] mb-1">نوع العقار المطلوب للبدل</label>
+                <select
+                  value={exchangeTargetType}
+                  onChange={(e) => { setExchangeTargetType(e.target.value); markDirty(); }}
+                  className={INPUT_CLS}
+                >
+                  <option value="">اختر نوع العقار المطلوب...</option>
+                  {PROPERTY_TYPES.map((t: any) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-[#142840] mb-1">المنطقة المطلوبة للبدل</label>
+                <select
+                  value={exchangeTargetArea}
+                  onChange={(e) => { setExchangeTargetArea(e.target.value); markDirty(); }}
+                  className={INPUT_CLS}
+                >
+                  <option value="">اختر المنطقة المطلوبة...</option>
+                  {Object.entries(KUWAIT_LOCATIONS).map(([gov, areas]) => (
+                    <optgroup key={gov} label={gov}>
+                      {(areas as string[]).map((a) => <option key={a} value={a}>{a}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-[#142840] mb-1">فرق السعر إن وجد (د.ك)</label>
+                <input
+                  value={exchangePriceDiff}
+                  onChange={(e) => { setExchangePriceDiff(formatAmountInput(e.target.value)); markDirty(); }}
+                  placeholder="مثال: 50,000"
+                  className={INPUT_CLS}
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-[#142840] mb-1">ملاحظات البدل</label>
+                <input
+                  value={exchangeNotes}
+                  onChange={(e) => { setExchangeNotes(e.target.value); markDirty(); }}
+                  placeholder="تفاصيل أو شروط البدل..."
+                  className={INPUT_CLS}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -2952,6 +3024,15 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <MessageCircle className="w-4 h-4" />
             إرسال عرض العقار بالواتساب
           </button>
+          {propertyId && !previewPropertyObj.is_draft && (
+            <button
+              type="button"
+              onClick={() => setDispatchTarget({ id: propertyId, code: previewPropertyObj.property_code || `#${propertyId}` })}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#142840] hover:bg-[#1e3a5c] text-[#F3D78D] border border-[#D4AD58] font-extrabold text-sm cursor-pointer"
+            >
+              إرسال موحد للمصادر والمجموعات
+            </button>
+          )}
         </div>
 
         <button
@@ -3075,10 +3156,30 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   إضافة عقار جديد
                 </button>
               </div>
+              {!saveConfirmation.is_draft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = { id: saveConfirmation.id, code: saveConfirmation.property_code };
+                    setSaveConfirmation(null);
+                    setDispatchTarget(t);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black cursor-pointer"
+                >
+                  إرسال العقار للمصادر والمجموعات (واتساب)
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
+      <UnifiedDispatchModal
+        open={Boolean(dispatchTarget)}
+        onClose={() => setDispatchTarget(null)}
+        entityType="property"
+        entityId={dispatchTarget?.id || null}
+        entityCode={dispatchTarget?.code || ''}
+      />
     </div>
   );
 };

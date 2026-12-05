@@ -4,6 +4,7 @@ import {
   BookmarkPlus, Send, Link2, RotateCcw, Settings2, ChevronDown, ChevronUp, Copy, MessageCircle,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { UnifiedDispatchModal } from './UnifiedDispatchModal';
 
 type TabKey = 'dashboard' | 'new' | 'requests' | 'properties' | 'partners' | 'following' | 'shared' | 'excluded' | 'results';
 
@@ -71,6 +72,7 @@ export const MatchingView: React.FC<{ onOpenProperty?: (id: number) => void }> =
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [offerText, setOfferText] = useState('');
+  const [dispatchTarget, setDispatchTarget] = useState<{ type: 'property' | 'client_request'; id: number; code: string } | null>(null);
   const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
   const [showSettings, setShowSettings] = useState(false);
 
@@ -410,6 +412,7 @@ export const MatchingView: React.FC<{ onOpenProperty?: (id: number) => void }> =
                   <>
                     <button type="button" disabled={busy} className={BTN_NAVY} onClick={() => act(detail.id, 'follow', { note: window.prompt('ملاحظة المتابعة (اختياري):') || '' })}><BookmarkPlus className="w-4 h-4" /> إضافة إلى المتابعة</button>
                     <button type="button" disabled={busy} className={BTN_GOLD} onClick={() => act(detail.id, 'prepare-offer', {}, (res) => setOfferText(res.text))}><Send className="w-4 h-4" /> تجهيز عرض للعميل</button>
+                    <button type="button" disabled={busy} className={BTN_LIGHT} onClick={() => setDispatchTarget({ type: 'property', id: detail.property_id, code: detail.property?.code || `#${detail.property_id}` })}><Send className="w-4 h-4 text-[#D4AD58]" /> إرسال موحد للمصادر</button>
                     {isManager && (
                       <button type="button" disabled={busy} className={BTN_LIGHT} onClick={() => { const note = window.prompt('بيانات الفرصة المشتركة (الأطراف، النسب، ملاحظات):'); if (note !== null) act(detail.id, 'shared', { note }); }}>
                         <Link2 className="w-4 h-4" /> تسجيل فرصة مشتركة
@@ -425,6 +428,13 @@ export const MatchingView: React.FC<{ onOpenProperty?: (id: number) => void }> =
           </div>
         </div>
       )}
+      <UnifiedDispatchModal
+        open={Boolean(dispatchTarget)}
+        onClose={() => setDispatchTarget(null)}
+        entityType={dispatchTarget?.type || 'property'}
+        entityId={dispatchTarget?.id || null}
+        entityCode={dispatchTarget?.code || ''}
+      />
     </div>
   );
 };

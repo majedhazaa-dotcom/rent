@@ -511,6 +511,124 @@ export function initSchema() {
   const coopCols2 = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
   if (!coopCols2.includes('is_active')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;`);
 
+  // Real Estate Sources & Unified Dispatch tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS source_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO source_groups (name, sort_order, is_active) VALUES ('A', 1, 1), ('B', 2, 1), ('C', 3, 1), ('D', 4, 1);
+
+    CREATE TABLE IF NOT EXISTS source_job_titles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO source_job_titles (name, sort_order, is_active) VALUES ('مدير', 1, 1), ('مسؤول', 2, 1), ('موظف', 3, 1);
+
+    CREATE TABLE IF NOT EXISTS dispatch_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK(entity_type IN ('property', 'client_request')),
+      entity_id INTEGER NOT NULL,
+      entity_code TEXT DEFAULT '',
+      recipients_json TEXT NOT NULL DEFAULT '[]',
+      groups_json TEXT NOT NULL DEFAULT '[]',
+      message_text TEXT NOT NULL DEFAULT '',
+      media_urls TEXT NOT NULL DEFAULT '[]',
+      channel TEXT NOT NULL DEFAULT 'whatsapp',
+      status TEXT NOT NULL DEFAULT 'prepared' CHECK(status IN ('prepared', 'confirmed', 'cancelled')),
+      sent_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      confirmed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_dispatch_logs_entity ON dispatch_logs(entity_type, entity_id);
+  `);
+  const coopCols3 = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
+  if (!coopCols3.includes('landline_phone')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN landline_phone TEXT DEFAULT '';`);
+  if (!coopCols3.includes('group_id')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN group_id INTEGER REFERENCES source_groups(id) ON DELETE SET NULL;`);
+  if (!coopCols3.includes('address')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN address TEXT DEFAULT '';`);
+  if (!coopCols3.includes('staff_members')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN staff_members TEXT NOT NULL DEFAULT '[]';`);
+  if (!ourStaffCols.includes('group_id')) db.exec(`ALTER TABLE our_staff ADD COLUMN group_id INTEGER REFERENCES source_groups(id) ON DELETE SET NULL;`);
+  const brokerCols2 = db.prepare(`PRAGMA table_info(external_brokers)`).all().map((c) => c.name);
+  if (!brokerCols2.includes('group_id')) db.exec(`ALTER TABLE external_brokers ADD COLUMN group_id INTEGER REFERENCES source_groups(id) ON DELETE SET NULL;`);
+
+  // External Real Estate Search tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS external_sites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      url TEXT UNIQUE NOT NULL,
+      site_type TEXT NOT NULL DEFAULT 'auto',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      supports_offers INTEGER NOT NULL DEFAULT 1,
+      supports_buyers INTEGER NOT NULL DEFAULT 0,
+      last_checked_at TEXT,
+      last_status TEXT NOT NULL DEFAULT 'unchecked',
+      last_status_note TEXT DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO external_sites (name, url, site_type, is_active, supports_offers, supports_buyers, last_status, last_status_note)
+    VALUES (
+      'عقارات الصغير (Alsughayer)',
+      'https://alsughayer.co/collections/عقارات-و-أراضي-للبيع-و-الإيجار-في-الكويت',
+      'shopify_json',
+      1, 1, 0, 'ready', 'يدعم قراءة الإعلانات العامة بصيغة JSON المسموحة'
+    );
+
+    CREATE TABLE IF NOT EXISTS external_search_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      search_mode TEXT NOT NULL CHECK(search_mode IN ('offers', 'buyers', 'custom')),
+      criteria_json TEXT NOT NULL DEFAULT '{}',
+      site_ids_json TEXT NOT NULL DEFAULT '[]',
+      total_results INTEGER NOT NULL DEFAULT 0,
+      site_summaries_json TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS external_search_results (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id INTEGER REFERENCES external_search_runs(id) ON DELETE SET NULL,
+      site_id INTEGER REFERENCES external_sites(id) ON DELETE CASCADE,
+      site_name TEXT NOT NULL DEFAULT '',
+      external_ad_id TEXT DEFAULT '',
+      external_url TEXT NOT NULL,
+      listing_kind TEXT NOT NULL DEFAULT 'offer' CHECK(listing_kind IN ('offer', 'buyer_request')),
+      advertiser_name TEXT DEFAULT '',
+      title TEXT NOT NULL DEFAULT '',
+      operation_type TEXT DEFAULT '',
+      property_type TEXT DEFAULT '',
+      governorate TEXT DEFAULT '',
+      area TEXT DEFAULT '',
+      area_sqm REAL,
+      price REAL,
+      specs_text TEXT DEFAULT '',
+      ad_date TEXT DEFAULT '',
+      matched_request_id INTEGER REFERENCES client_requests(id) ON DELETE SET NULL,
+      matched_property_id INTEGER REFERENCES properties(id) ON DELETE SET NULL,
+      match_score INTEGER,
+      match_reasons TEXT NOT NULL DEFAULT '[]',
+      match_differences TEXT NOT NULL DEFAULT '[]',
+      missing_fields TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new', 'saved', 'following', 'excluded', 'imported')),
+      imported_entity_type TEXT,
+      imported_entity_id INTEGER,
+      follow_note TEXT DEFAULT '',
+      exclusion_reason TEXT DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, external_url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_ext_results_status ON external_search_results(status, site_id);
+  `);
+
   const orderedSiteNatures = [
     'شارع واحد',
     'شارع وسكة جانبية',

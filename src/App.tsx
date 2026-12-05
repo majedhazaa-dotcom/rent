@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles
+  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles, Search
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -17,8 +17,10 @@ import { PublicOfferView } from './components/PublicOfferView';
 import { MorningBriefModal } from './components/MorningBriefModal';
 import { ClientRequestsView } from './components/ClientRequestsView';
 import { MatchingView, NewMatchesAlert } from './components/MatchingView';
+import { RealEstateSourcesView } from './components/RealEstateSourcesView';
+import { ExternalSearchView } from './components/ExternalSearchView';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'deals' | 'brokers' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'sources' | 'external_search' | 'deals' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
@@ -112,6 +114,8 @@ export function App() {
     { key: 'property_form', label: 'إدخال عقار جديد', icon: <PlusCircle className="w-4 h-4" /> },
     { key: 'client_requests', label: 'طلبات العملاء', icon: <ClipboardList className="w-4 h-4" /> },
     { key: 'matching', label: 'المطابقة والفرص العقارية', icon: <Sparkles className="w-4 h-4" /> },
+    { key: 'sources', label: 'المصادر العقارية', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'external_search', label: 'البحث العقاري الخارجي', icon: <Search className="w-4 h-4" /> },
     { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
     { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
     { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
@@ -312,6 +316,8 @@ export function App() {
           {view === 'matching' && <MatchingView onOpenProperty={openEditProperty} />}
           {view === 'deals' && <OfficesAndDealsView user={user} />}
           {view === 'brokers' && <BrokersDirectoryView user={user} />}
+          {view === 'sources' && <RealEstateSourcesView />}
+          {view === 'external_search' && <ExternalSearchView onOpenProperty={openEditProperty} />}
           {view === 'reports' && (
             <ReportsAndSettingsView
               user={user}

@@ -13,6 +13,8 @@ import reportsRoutes from './routes/reports.js';
 import sharedOffersRoutes, { publicOfferRouter } from './routes/sharedOffers.js';
 import clientRequestsRoutes from './routes/clientRequests.js';
 import matchingRoutes from './routes/matching.js';
+import sourcesRoutes, { dispatchRouter } from './routes/sources.js';
+import externalSearchRoutes from './routes/externalSearch.js';
 import { ensureMatchTables, syncMatches } from './utils/opportunityEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +45,9 @@ app.use('/api/properties', propertiesRoutes);
 app.use('/api/clients', clientsRoutes);
 app.use('/api/client-requests', clientRequestsRoutes);
 app.use('/api/matching', matchingRoutes);
+app.use('/api/sources', sourcesRoutes);
+app.use('/api/dispatch', dispatchRouter);
+app.use('/api/external-search', externalSearchRoutes);
 app.use('/api/offices', officesRoutes);
 app.use('/api/deals', dealsRoutes);
 app.use('/api/reports', reportsRoutes);
