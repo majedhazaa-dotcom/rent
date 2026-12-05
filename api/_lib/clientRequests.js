@@ -1,6 +1,6 @@
-import { PROPERTY_TYPE_MAP } from '../shared/constants.js';
-import { validateClientRequestV2, requestStatusLabel } from '../shared/requestRules.js';
-import { isValidPhone, isValidFullName } from '../shared/validationRules.js';
+import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
+import { validateClientRequestV2, requestStatusLabel } from '../../shared/requestRules.js';
+import { isValidPhone, isValidFullName } from '../../shared/validationRules.js';
 import { MATCH_SETTING_DEFAULTS, scorePair, syncMatchesSupabase } from './matching.js';
 
 const parseJson = (raw, fallback) => {

@@ -1,5 +1,5 @@
-import { PROPERTY_TYPE_MAP } from '../shared/constants.js';
-import { requestStatusLabel } from '../shared/requestRules.js';
+import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
+import { requestStatusLabel } from '../../shared/requestRules.js';
 
 export const MATCH_SETTING_DEFAULTS = {
   match_weight_area: { value: '70', label: 'وزن المنطقة (شرط أساسي) %' },

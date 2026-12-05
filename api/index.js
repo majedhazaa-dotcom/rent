@@ -4,8 +4,8 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import { getSupabase } from './supabase.js';
-import { registerClientRequestRoutes } from './clientRequests.js';
-import { registerMatchingRoutes, syncMatchesSupabase } from './matching.js';
+import { registerClientRequestRoutes } from './_lib/clientRequests.js';
+import { registerMatchingRoutes, syncMatchesSupabase } from './_lib/matching.js';
 import {
   OPERATION_TYPES,
   PROPERTY_TYPE_MAP,
