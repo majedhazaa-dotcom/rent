@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X, Bell, Building
+  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -15,8 +15,10 @@ import { BrokersDirectoryView } from './components/BrokersDirectoryView';
 import { ReportsAndSettingsView } from './components/ReportsAndSettingsView';
 import { PublicOfferView } from './components/PublicOfferView';
 import { MorningBriefModal } from './components/MorningBriefModal';
+import { ClientRequestsView } from './components/ClientRequestsView';
+import { MatchingView, NewMatchesAlert } from './components/MatchingView';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'deals' | 'brokers' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'deals' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
@@ -108,6 +110,8 @@ export function App() {
   const navItems: { key: ViewKey; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
     { key: 'dashboard', label: 'الرئيسية', icon: <LayoutDashboard className="w-4 h-4" /> },
     { key: 'property_form', label: 'إدخال عقار جديد', icon: <PlusCircle className="w-4 h-4" /> },
+    { key: 'client_requests', label: 'طلبات العملاء', icon: <ClipboardList className="w-4 h-4" /> },
+    { key: 'matching', label: 'المطابقة والفرص العقارية', icon: <Sparkles className="w-4 h-4" /> },
     { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
     { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
     { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
@@ -267,6 +271,9 @@ export function App() {
         )}
 
         <main className="flex-1 p-4 md:p-7 overflow-y-auto">
+          {view === 'dashboard' && !user.cooperating_office_id && (
+            <NewMatchesAlert onOpen={() => setView('matching')} />
+          )}
           {view === 'dashboard' && (
             <DashboardView
               user={user}
@@ -299,6 +306,10 @@ export function App() {
           {view === 'clients' && (
             <ClientsAndMatchingView onOpenProperty={openEditProperty} />
           )}
+          {view === 'client_requests' && (
+            <ClientRequestsView user={user} companySettings={companySettings} onOpenProperty={openEditProperty} />
+          )}
+          {view === 'matching' && <MatchingView onOpenProperty={openEditProperty} />}
           {view === 'deals' && <OfficesAndDealsView user={user} />}
           {view === 'brokers' && <BrokersDirectoryView user={user} />}
           {view === 'reports' && (

@@ -9,12 +9,12 @@ export const OPERATION_TYPES = [
 export const PROPERTY_TYPES = [
   { value: 'land', label: 'أرض', code: 'L', category: 'land' },
   { value: 'villa', label: 'بيت', code: 'V', category: 'villa' },
+  { value: 'chalet', label: 'شالية', code: 'CH', category: 'villa' },
   { value: 'investment_building', label: 'عمارة استثمارية', code: 'B', category: 'income_building' },
   { value: 'commercial_complex', label: 'مجمع تجاري', code: 'CC', category: 'income_building' },
   { value: 'ownership_apartment', label: 'شقة تمليك', code: 'A', category: 'unit' },
   { value: 'shop', label: 'محل تجاري', code: 'S', category: 'unit' },
   { value: 'office', label: 'مكتب تجاري', code: 'O', category: 'unit' },
-  { value: 'chalet', label: 'شالية', code: 'CH', category: 'villa' },
 ];
 
 export const LEGACY_PROPERTY_TYPE_LABELS = {

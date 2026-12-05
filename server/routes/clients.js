@@ -4,6 +4,7 @@ import { requireAuth, maskPropertyOwner, maskClientForUser, logAudit } from '../
 import { validateClientPayloadWithDetails, validateClientRequestPayloadWithDetails, findOverCirculatedProperty } from '../utils/validation.js';
 import { normalizePhone } from '../../shared/validationRules.js';
 import { findMatchesForRequest } from '../utils/matchingEngine.js';
+import { generateNextRequestCode } from '../utils/requestHelpers.js';
 
 const router = express.Router();
 
@@ -288,11 +289,12 @@ router.post('/requests', requireAuth, (req, res) => {
 
   const info = db.prepare(`
     INSERT INTO client_requests (
-      client_id, operation_type, property_type,
+      request_code, client_id, operation_type, property_type,
       preferred_governorates, preferred_areas,
       budget_min, budget_max, min_area_sqm, notes, status, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
   `).run(
+    generateNextRequestCode(),
     resolvedClientId,
     body.operation_type,
     body.property_type,

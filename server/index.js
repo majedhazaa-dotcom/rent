@@ -11,6 +11,9 @@ import officesRoutes from './routes/offices.js';
 import dealsRoutes from './routes/deals.js';
 import reportsRoutes from './routes/reports.js';
 import sharedOffersRoutes, { publicOfferRouter } from './routes/sharedOffers.js';
+import clientRequestsRoutes from './routes/clientRequests.js';
+import matchingRoutes from './routes/matching.js';
+import { ensureMatchTables, syncMatches } from './utils/opportunityEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3001;
@@ -18,6 +21,14 @@ const PORT = process.env.PORT || 3001;
 // Initialize relational database schema and seed data
 initSchema();
 seedDatabase();
+
+// المطابقة والفرص العقارية: storage + automatic re-sync (new/approved/edited properties & requests, price, area,
+// specs, reactivation and availability changes are all picked up without touching the other sections' code)
+ensureMatchTables();
+try { syncMatches({ force: true }); } catch (err) { console.error('match sync failed:', err.message); }
+setInterval(() => {
+  try { syncMatches({ force: true }); } catch (err) { console.error('match sync failed:', err.message); }
+}, 60000).unref();
 
 const app = express();
 app.use(cors());
@@ -30,6 +41,8 @@ app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 app.use('/api/auth', authRoutes);
 app.use('/api/properties', propertiesRoutes);
 app.use('/api/clients', clientsRoutes);
+app.use('/api/client-requests', clientRequestsRoutes);
+app.use('/api/matching', matchingRoutes);
 app.use('/api/offices', officesRoutes);
 app.use('/api/deals', dealsRoutes);
 app.use('/api/reports', reportsRoutes);

@@ -33,6 +33,7 @@ import {
 import { parseWhatsappOfferText } from '../../shared/whatsappParser.js';
 import { AREA_COORDINATES } from '../../shared/kuwaitCoordinates.js';
 import { compressImageFile } from '../utils/mediaCompress';
+import { TYPE_ICON_MAP } from '../utils/propertyTypes';
 
 interface PropertyFormViewProps {
   propertyId?: number | null;
@@ -55,20 +56,7 @@ interface IncomeUnitRow {
   notes: string;
 }
 
-const TYPE_ICON_MAP: Record<string, React.ReactNode> = {
-  Map: <MapIcon className="w-5 h-5" />,
-  MapPin: <MapPin className="w-5 h-5" />,
-  Home: <Home className="w-5 h-5" />,
-  Building2: <Building2 className="w-5 h-5" />,
-  Building: <Building className="w-5 h-5" />,
-  DoorOpen: <DoorOpen className="w-5 h-5" />,
-  Store: <Store className="w-5 h-5" />,
-  Briefcase: <Briefcase className="w-5 h-5" />,
-  Factory: <Factory className="w-5 h-5" />,
-  Layers: <Layers className="w-5 h-5" />,
-  Landmark: <Landmark className="w-5 h-5" />,
-  Waves: <Waves className="w-5 h-5" />,
-};
+// TYPE_ICON_MAP is imported from the central property types list (src/utils/propertyTypes)
 
 const VILLA_FLOORS = [
   'دور واحد', 'دور وربع', 'دور ونصف', 'دورين', 'دورين وربع', 'دورين ونصف',

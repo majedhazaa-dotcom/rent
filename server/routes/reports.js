@@ -93,6 +93,7 @@ router.get('/morning-brief', requireAuth, (req, res) => {
     FROM client_requests cr
     JOIN clients c ON c.id = cr.client_id
     WHERE cr.status = 'active' AND COALESCE(cr.is_deleted, 0) = 0 AND COALESCE(c.is_deleted, 0) = 0
+      AND COALESCE(cr.is_draft, 0) = 0 AND COALESCE(cr.approval_status, 'approved') = 'approved'
       ${isManager ? '' : 'AND cr.created_by = ?'}
   `).all(...(isManager ? [] : [req.user.id]));
 

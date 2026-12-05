@@ -9,6 +9,7 @@ export function normalizeJobRole(user) {
   if (jr === 'admin' || jr === 'super_admin') return 'super_admin';
   if (jr === 'sales_manager') return 'sales_manager';
   if (jr === 'coordinator') return 'coordinator';
+  if (jr === 'office_partner') return 'office_partner';
   return 'agent';
 }
 
@@ -29,7 +30,7 @@ export function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = db.prepare(
-      'SELECT id, username, full_name, role, job_role, phone, can_view_owner_details, is_active FROM users WHERE id = ?'
+      'SELECT id, username, full_name, role, job_role, phone, can_view_owner_details, is_active, cooperating_office_id FROM users WHERE id = ?'
     ).get(payload.id);
 
     if (!user || !user.is_active) {

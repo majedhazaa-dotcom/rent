@@ -4,6 +4,8 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import { getSupabase } from './supabase.js';
+import { registerClientRequestRoutes } from './clientRequests.js';
+import { registerMatchingRoutes, syncMatchesSupabase } from './matching.js';
 import {
   OPERATION_TYPES,
   PROPERTY_TYPE_MAP,
@@ -41,7 +43,7 @@ async function requireAuth(req, res, next) {
     const sb = getSupabase();
     const { data: user, error } = await sb
       .from('users')
-      .select('id, username, full_name, role, phone, can_view_owner_details, is_active')
+      .select('id, username, full_name, role, job_role, phone, can_view_owner_details, cooperating_office_id, is_active')
       .eq('id', payload.id)
       .single();
 
@@ -99,6 +101,18 @@ function maskPropertyOwner(property, user) {
 async function getSetting(sb, key, fallback = '') {
   const { data } = await sb.from('system_settings').select('value').eq('key', key).maybeSingle();
   return data ? data.value : fallback;
+}
+
+async function logAudit(sb, userId, action, entityType, entityId = null, details = '') {
+  try {
+    await sb.from('audit_logs').insert({
+      user_id: userId,
+      action,
+      entity_type: entityType,
+      entity_id: entityId ? Number(entityId) : null,
+      details,
+    });
+  } catch {}
 }
 
 async function generateNextPropertyCode(sb, propertyType) {
@@ -529,6 +543,8 @@ app.post('/api/properties', requireAuth, async (req, res) => {
     });
   }
 
+  await syncMatchesSupabase(sb);
+
   res.status(201).json({
     id: created.id,
     property_code: assignedCode,
@@ -639,6 +655,8 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
       );
     }
   }
+
+  await syncMatchesSupabase(sb);
 
   res.json({ id, property_code: isDraft ? null : nextCode, message: isDraft ? 'تم تحديث المسودة' : `تم حفظ التعديلات بنجاح (${nextCode})` });
 });
@@ -1275,6 +1293,23 @@ app.delete('/api/reports/property-types/:id', requireAuth, requireAdmin, async (
   const sb = getSupabase();
   await sb.from('property_types').delete().eq('id', Number(req.params.id));
   res.json({ message: 'تم حذف نوع العقار' });
+});
+
+registerClientRequestRoutes(app, {
+  requireAuth,
+  getSupabase,
+  normalizeJobRole,
+  maskPropertyOwner,
+  logAudit,
+  getSetting,
+});
+
+registerMatchingRoutes(app, {
+  requireAuth,
+  getSupabase,
+  normalizeJobRole,
+  generateWhatsappMessage,
+  logAudit,
 });
 
 export default app;

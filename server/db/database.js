@@ -379,6 +379,8 @@ export function initSchema() {
     VALUES ('mask_phones_for_staff', '1', 'إخفاء أرقام الملاك والعملاء عن بقية الموظفين', 'privacy')
   `).run();
 
+  migrateClientRequestsModule();
+
   // Safe migrations for External Brokers Network (tier, rating, staff, brokers, address)
   const officeCols = db.prepare(`PRAGMA table_info(cooperating_offices)`).all().map((c) => c.name);
   if (!officeCols.includes('broker_tier')) db.exec(`ALTER TABLE cooperating_offices ADD COLUMN broker_tier TEXT DEFAULT 'مباشر مع المالك';`);
@@ -561,12 +563,12 @@ export function initSchema() {
   const coreTypes = [
     { name: 'أرض فضاء', code: 'L', short_code: 'LND', value_key: 'land', icon_name: 'Map', sort_order: 1, show_group3: 1, show_group4: 1, enable_revenue: 0 },
     { name: 'بيت', code: 'V', short_code: 'RES', value_key: 'villa', icon_name: 'Home', sort_order: 2, show_group3: 1, show_group4: 1, enable_revenue: 0 },
-    { name: 'عمارة استثمارية', code: 'B', short_code: 'INV', value_key: 'investment_building', icon_name: 'Building2', sort_order: 3, show_group3: 1, show_group4: 1, enable_revenue: 1 },
-    { name: 'مجمع تجاري', code: 'CC', short_code: 'CMP', value_key: 'commercial_complex', icon_name: 'Building', sort_order: 4, show_group3: 1, show_group4: 1, enable_revenue: 1 },
-    { name: 'شقة تمليك', code: 'A', short_code: 'APT', value_key: 'ownership_apartment', icon_name: 'DoorOpen', sort_order: 5, show_group3: 0, show_group4: 1, enable_revenue: 1 },
-    { name: 'محل تجاري', code: 'S', short_code: 'SHP', value_key: 'shop', icon_name: 'Store', sort_order: 6, show_group3: 0, show_group4: 1, enable_revenue: 1 },
-    { name: 'مكتب تجاري', code: 'O', short_code: 'OFC', value_key: 'office', icon_name: 'Briefcase', sort_order: 7, show_group3: 0, show_group4: 1, enable_revenue: 1 },
-    { name: 'شالية', code: 'CH', short_code: 'CHL', value_key: 'chalet', icon_name: 'Waves', sort_order: 8, show_group3: 1, show_group4: 1, enable_revenue: 0 },
+    { name: 'عمارة استثمارية', code: 'B', short_code: 'INV', value_key: 'investment_building', icon_name: 'Building2', sort_order: 4, show_group3: 1, show_group4: 1, enable_revenue: 1 },
+    { name: 'مجمع تجاري', code: 'CC', short_code: 'CMP', value_key: 'commercial_complex', icon_name: 'Building', sort_order: 5, show_group3: 1, show_group4: 1, enable_revenue: 1 },
+    { name: 'شقة تمليك', code: 'A', short_code: 'APT', value_key: 'ownership_apartment', icon_name: 'DoorOpen', sort_order: 6, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'محل تجاري', code: 'S', short_code: 'SHP', value_key: 'shop', icon_name: 'Store', sort_order: 7, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'مكتب تجاري', code: 'O', short_code: 'OFC', value_key: 'office', icon_name: 'Briefcase', sort_order: 8, show_group3: 0, show_group4: 1, enable_revenue: 1 },
+    { name: 'شالية', code: 'CH', short_code: 'CHL', value_key: 'chalet', icon_name: 'Waves', sort_order: 3, show_group3: 1, show_group4: 1, enable_revenue: 0 },
   ];
   for (const ct of coreTypes) {
     const existingByCode = db.prepare('SELECT id FROM property_types WHERE code = ?').get(ct.code);
@@ -688,15 +690,23 @@ export function initSchema() {
       END;
     END;
 
+    DROP TRIGGER IF EXISTS trg_requests_validate_insert;
     CREATE TRIGGER IF NOT EXISTS trg_requests_validate_insert
     BEFORE INSERT ON client_requests
     FOR EACH ROW
     BEGIN
       SELECT CASE
-        WHEN NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]'
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل')
-        WHEN NEW.budget_max IS NULL OR NEW.budget_max <= 0
-          THEN RAISE(ABORT, 'DB_VALIDATION: الميزانية القصوى مطلوبة')
+        WHEN COALESCE(NEW.is_draft, 0) = 0 AND COALESCE(NEW.all_kuwait, 0) = 0
+             AND (NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل أو اختيار جميع مناطق الكويت')
+        WHEN NEW.budget_min IS NOT NULL AND NEW.budget_max IS NOT NULL AND NEW.budget_min > NEW.budget_max
+          THEN RAISE(ABORT, 'DB_VALIDATION: الحد الأدنى للميزانية لا يمكن أن يتجاوز الحد الأعلى')
+        WHEN NEW.min_area_sqm IS NOT NULL AND NEW.max_area_sqm IS NOT NULL AND NEW.min_area_sqm > NEW.max_area_sqm
+          THEN RAISE(ABORT, 'DB_VALIDATION: الحد الأدنى للمساحة لا يمكن أن يتجاوز الحد الأعلى')
+        WHEN NEW.source_type = 'cooperating_office' AND NEW.approval_status = 'approved' AND NEW.approved_by IS NULL
+          THEN RAISE(ABORT, 'DB_VALIDATION: طلبات المكاتب المتعاونة تتطلب اعتماد المدير')
+        WHEN NEW.assigned_staff_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_staff_id)
+          THEN RAISE(ABORT, 'DB_VALIDATION: الموظف المسؤول غير مسجل ضمن موظفي شركة فيلا')
       END;
     END;
 
@@ -738,15 +748,25 @@ export function initSchema() {
       SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
     END;
 
+    DROP TRIGGER IF EXISTS trg_requests_validate_update;
     CREATE TRIGGER IF NOT EXISTS trg_requests_validate_update
     BEFORE UPDATE ON client_requests
     FOR EACH ROW
     BEGIN
       SELECT CASE
-        WHEN NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]'
-          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل')
-        WHEN NEW.budget_max IS NULL OR NEW.budget_max <= 0
-          THEN RAISE(ABORT, 'DB_VALIDATION: الميزانية القصوى مطلوبة')
+        WHEN COALESCE(NEW.is_draft, 0) = 0 AND COALESCE(NEW.all_kuwait, 0) = 0
+             AND (NEW.preferred_areas IS NULL OR trim(NEW.preferred_areas) = '' OR trim(NEW.preferred_areas) = '[]')
+          THEN RAISE(ABORT, 'DB_VALIDATION: يجب تحديد منطقة مطلوبة واحدة على الأقل أو اختيار جميع مناطق الكويت')
+        WHEN NEW.budget_min IS NOT NULL AND NEW.budget_max IS NOT NULL AND NEW.budget_min > NEW.budget_max
+          THEN RAISE(ABORT, 'DB_VALIDATION: الحد الأدنى للميزانية لا يمكن أن يتجاوز الحد الأعلى')
+        WHEN NEW.min_area_sqm IS NOT NULL AND NEW.max_area_sqm IS NOT NULL AND NEW.min_area_sqm > NEW.max_area_sqm
+          THEN RAISE(ABORT, 'DB_VALIDATION: الحد الأدنى للمساحة لا يمكن أن يتجاوز الحد الأعلى')
+        WHEN OLD.request_code IS NOT NULL AND (NEW.request_code IS NULL OR NEW.request_code != OLD.request_code)
+          THEN RAISE(ABORT, 'DB_VALIDATION: لا يمكن تغيير رقم الطلب بعد إصداره')
+        WHEN NEW.source_type = 'cooperating_office' AND NEW.approval_status = 'approved' AND NEW.approved_by IS NULL
+          THEN RAISE(ABORT, 'DB_VALIDATION: طلبات المكاتب المتعاونة تتطلب اعتماد المدير')
+        WHEN NEW.assigned_staff_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM our_staff WHERE id = NEW.assigned_staff_id)
+          THEN RAISE(ABORT, 'DB_VALIDATION: الموظف المسؤول غير مسجل ضمن موظفي شركة فيلا')
       END;
     END;
 
@@ -788,4 +808,168 @@ export function initSchema() {
       SELECT RAISE(ABORT, 'DB_VALIDATION: يرجى إدخال رقم هاتف كويتي صحيح مكون من 8 أرقام باللغة الإنجليزية فقط');
     END;
   `);
+}
+
+/**
+ * Client Requests module migration (طلبات عملاء المكتب).
+ * - Rebuilds client_requests without data loss (relaxed client_id, extended statuses, new columns).
+ * - Adds request-scoped logs (presented properties + follow-up/contact log) and the REQ sequence.
+ * - Back-fills REQ-xxxx numbers for existing finalized requests (no deletion or replacement of data).
+ */
+function migrateClientRequestsModule() {
+  const tableSql = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'client_requests'`).get()?.sql || '';
+  const needsRebuild = !tableSql.includes(`'paused'`);
+
+  if (needsRebuild) {
+    const oldCols = db.prepare('PRAGMA table_info(client_requests)').all().map((c) => c.name);
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN;');
+      db.exec('DROP TABLE IF EXISTS client_requests_rebuild;');
+      db.exec(`
+        CREATE TABLE client_requests_rebuild (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          request_code TEXT UNIQUE,
+          is_draft INTEGER NOT NULL DEFAULT 0,
+          client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+          client_name_text TEXT DEFAULT '',
+          client_phone_text TEXT DEFAULT '',
+          client_notes TEXT DEFAULT '',
+          operation_type TEXT NOT NULL CHECK(operation_type IN ('buy', 'rent', 'sale', 'exchange', 'other')),
+          property_type TEXT NOT NULL,
+          preferred_governorates TEXT NOT NULL DEFAULT '[]',
+          preferred_areas TEXT NOT NULL DEFAULT '[]',
+          area_blocks TEXT NOT NULL DEFAULT '{}',
+          all_kuwait INTEGER NOT NULL DEFAULT 0,
+          budget_min REAL,
+          budget_max REAL,
+          budget_mode TEXT NOT NULL DEFAULT 'strict' CHECK(budget_mode IN ('strict', 'flex', 'open')),
+          budget_flex_pct REAL DEFAULT 0,
+          rent_period TEXT DEFAULT 'monthly',
+          min_area_sqm REAL,
+          max_area_sqm REAL,
+          specs_json TEXT NOT NULL DEFAULT '{}',
+          notes TEXT DEFAULT '',
+          internal_notes TEXT DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'negotiating', 'paused', 'fulfilled', 'cancelled', 'matched', 'closed')),
+          approval_status TEXT NOT NULL DEFAULT 'approved' CHECK(approval_status IN ('approved', 'pending', 'rejected', 'needs_info')),
+          approval_note TEXT DEFAULT '',
+          approved_by INTEGER REFERENCES users(id),
+          approved_at TEXT,
+          source_type TEXT NOT NULL DEFAULT 'direct_office' CHECK(source_type IN ('direct_office', 'cooperating_office', 'external_broker')),
+          cooperating_office_id INTEGER REFERENCES cooperating_offices(id) ON DELETE SET NULL,
+          coop_person_name TEXT DEFAULT '',
+          coop_person_phone TEXT DEFAULT '',
+          external_broker_id INTEGER REFERENCES external_brokers(id) ON DELETE SET NULL,
+          assigned_staff_id INTEGER REFERENCES our_staff(id),
+          transfer_to_staff_id INTEGER REFERENCES our_staff(id),
+          transfer_requested_by INTEGER REFERENCES users(id),
+          transfer_reason TEXT DEFAULT '',
+          next_followup_date TEXT,
+          last_confirmed_at TEXT,
+          fulfilled_property_id INTEGER REFERENCES properties(id) ON DELETE SET NULL,
+          fulfilled_date TEXT,
+          fulfilled_price REAL,
+          fulfilled_deal_id INTEGER REFERENCES deals(id) ON DELETE SET NULL,
+          submit_token TEXT UNIQUE,
+          created_by INTEGER REFERENCES users(id),
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          is_deleted INTEGER NOT NULL DEFAULT 0,
+          deleted_at TEXT,
+          deleted_by INTEGER REFERENCES users(id)
+        );
+      `);
+      const copyCols = ['id', 'client_id', 'operation_type', 'property_type', 'preferred_governorates', 'preferred_areas',
+        'budget_min', 'budget_max', 'min_area_sqm', 'notes', 'status', 'created_by', 'created_at', 'is_deleted', 'deleted_at', 'deleted_by']
+        .filter((c) => oldCols.includes(c));
+      db.exec(`
+        INSERT INTO client_requests_rebuild (${copyCols.join(', ')}, updated_at)
+        SELECT ${copyCols.join(', ')}, created_at FROM client_requests;
+      `);
+      db.exec('DROP TABLE client_requests;');
+      db.exec('ALTER TABLE client_requests_rebuild RENAME TO client_requests;');
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_client_requests_status ON client_requests(status, approval_status, is_draft);
+    CREATE INDEX IF NOT EXISTS idx_client_requests_client ON client_requests(client_id);
+
+    CREATE TABLE IF NOT EXISTS client_request_sequence (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      prefix TEXT NOT NULL DEFAULT 'REQ',
+      last_number INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR IGNORE INTO client_request_sequence (id, prefix, last_number) VALUES (1, 'REQ', 0);
+
+    CREATE TABLE IF NOT EXISTS client_request_presented (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES client_requests(id) ON DELETE CASCADE,
+      property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL DEFAULT 'whatsapp' CHECK(channel IN ('whatsapp', 'call', 'meeting', 'viewing', 'other')),
+      delivery_confirmed INTEGER NOT NULL DEFAULT 0,
+      feedback TEXT CHECK(feedback IS NULL OR feedback IN ('liked', 'disliked', 'wants_viewing')),
+      feedback_reason TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      presented_by INTEGER REFERENCES users(id),
+      presented_at TEXT NOT NULL DEFAULT (datetime('now')),
+      feedback_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_crp_request ON client_request_presented(request_id, property_id);
+
+    CREATE TABLE IF NOT EXISTS client_request_followups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES client_requests(id) ON DELETE CASCADE,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('call', 'whatsapp', 'meeting', 'followup', 'note')),
+      summary TEXT NOT NULL,
+      result TEXT DEFAULT '',
+      delivery_confirmed INTEGER NOT NULL DEFAULT 0,
+      next_followup_date TEXT,
+      staff_id INTEGER REFERENCES our_staff(id),
+      user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_crf_request ON client_request_followups(request_id);
+  `);
+
+  // Cooperating-office portal users: link a user account to its office (server-side data isolation)
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('cooperating_office_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN cooperating_office_id INTEGER REFERENCES cooperating_offices(id);');
+  }
+
+  db.prepare(`
+    INSERT OR IGNORE INTO system_settings (key, value, label, category)
+    VALUES ('default_external_request_staff_id', '', 'الموظف المسؤول افتراضياً عن طلبات المكاتب والمسوقين الخارجيين', 'requests')
+  `).run();
+  db.prepare(`
+    INSERT OR IGNORE INTO system_settings (key, value, label, category)
+    VALUES ('request_confirm_days', '30', 'عدد الأيام لطلب تأكيد استمرار طلب العميل', 'requests')
+  `).run();
+
+  // Back-fill request numbers for existing finalized requests (oldest first), never touching drafts
+  const unnumbered = db.prepare(`
+    SELECT id FROM client_requests WHERE request_code IS NULL AND COALESCE(is_draft, 0) = 0 ORDER BY id ASC
+  `).all();
+  if (unnumbered.length > 0) {
+    const seq = db.prepare('SELECT last_number FROM client_request_sequence WHERE id = 1').get();
+    let next = seq ? seq.last_number : 0;
+    const setCode = db.prepare('UPDATE client_requests SET request_code = ? WHERE id = ?');
+    for (const row of unnumbered) {
+      let candidate;
+      do {
+        next += 1;
+        candidate = `REQ-${String(next).padStart(4, '0')}`;
+      } while (db.prepare('SELECT id FROM client_requests WHERE request_code = ?').get(candidate));
+      setCode.run(candidate, row.id);
+    }
+    db.prepare('UPDATE client_request_sequence SET last_number = ? WHERE id = 1').run(next);
+  }
 }
