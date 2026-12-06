@@ -23,6 +23,8 @@ import govRenewalsRoutes from './routes/govRenewals.js';
 import generalSettingsRoutes from './routes/generalSettings.js';
 import backupsRoutes from './routes/backups.js';
 import dashboardRoutes from './routes/dashboard.js';
+import propertyManagementRoutes from './routes/propertyManagement.js';
+import accountingRoutes from './routes/accounting.js';
 import { ensureMatchTables, syncMatches } from './utils/opportunityEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,6 +66,8 @@ app.use('/api/gov-renewals', govRenewalsRoutes);
 app.use('/api/general-settings', generalSettingsRoutes);
 app.use('/api/backups', backupsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/property-management', propertyManagementRoutes);
+app.use('/api/accounting', accountingRoutes);
 app.use('/api/offices', officesRoutes);
 app.use('/api/deals', dealsRoutes);
 app.use('/api/reports', reportsRoutes);

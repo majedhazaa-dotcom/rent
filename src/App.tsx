@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles, Search, Shield, History, CalendarClock, FileCheck, DatabaseBackup
+  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles, Search, Shield, History, CalendarClock, FileCheck, DatabaseBackup, Wallet
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -25,13 +25,19 @@ import { AppointmentsView } from './components/AppointmentsView';
 import { GovRenewalsView, GovRenewalsHomeAlert } from './components/GovRenewalsView';
 import { GeneralSettingsView } from './components/GeneralSettingsView';
 import { BackupRestoreView, BackupHomeAlert } from './components/BackupRestoreView';
+import { PropertyManagementView, PublicBundleView } from './components/PropertyManagementView';
+import { AccountingView } from './components/AccountingView';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'sources' | 'external_search' | 'users_permissions' | 'audit_logs' | 'appointments' | 'gov_renewals' | 'general_settings' | 'backup_restore' | 'deals' | 'brokers' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'sources' | 'property_management' | 'external_search' | 'users_permissions' | 'audit_logs' | 'appointments' | 'gov_renewals' | 'accounting' | 'general_settings' | 'backup_restore' | 'deals' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
   if (offerToken) {
     return <PublicOfferView token={offerToken} />;
+  }
+  const bundleToken = new URLSearchParams(window.location.search).get('bundle');
+  if (bundleToken) {
+    return <PublicBundleView token={bundleToken} />;
   }
 
   const [user, setUser] = useState<any>(null);
@@ -40,6 +46,8 @@ export function App() {
   const [editingPropertyId, setEditingPropertyId] = useState<number | null>(null);
   const [companySettings, setCompanySettings] = useState<Record<string, string>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [accountingDealProperty, setAccountingDealProperty] = useState<any | null>(null);
   const [showMorningBrief, setShowMorningBrief] = useState(false);
 
   const maybeOpenDailyBrief = (u: any) => {
@@ -157,12 +165,14 @@ export function App() {
     { key: 'client_requests', label: 'طلبات العملاء', icon: <ClipboardList className="w-4 h-4" /> },
     { key: 'matching', label: 'المطابقة والفرص العقارية', icon: <Sparkles className="w-4 h-4" /> },
     { key: 'sources', label: 'المصادر العقارية', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'property_management', label: 'إدارة العقارات', icon: <Building className="w-4 h-4" /> },
     { key: 'external_search', label: 'البحث العقاري الخارجي', icon: <Search className="w-4 h-4" /> },
     { key: 'reports', label: 'التقارير والإحصائيات', icon: <BarChart3 className="w-4 h-4" /> },
     { key: 'users_permissions', label: 'المستخدمون والصلاحيات', icon: <Shield className="w-4 h-4" /> },
     { key: 'audit_logs', label: 'سجل العمليات', icon: <History className="w-4 h-4" /> },
     { key: 'appointments', label: 'المواعيد والتذكيرات', icon: <CalendarClock className="w-4 h-4" /> },
     { key: 'gov_renewals', label: 'المعاملات الحكومية والتجديدات', icon: <FileCheck className="w-4 h-4" /> },
+    { key: 'accounting', label: 'الحسابات', icon: <Wallet className="w-4 h-4" /> },
     { key: 'general_settings', label: 'الإعدادات العامة وإدارة القوائم', icon: <Settings className="w-4 h-4" /> },
     { key: 'backup_restore', label: 'النسخ الاحتياطي واستعادة البيانات', icon: <DatabaseBackup className="w-4 h-4" /> },
   ];
@@ -179,12 +189,18 @@ export function App() {
     switch (key) {
       case 'matching': return Boolean(p.matching_access);
       case 'sources': return Boolean(p.view_sources_phones || p.view_data);
+      case 'property_management': return Boolean(p.pm_view || p.view_data);
       case 'external_search': return Boolean(p.search_properties);
       case 'reports': return Boolean(p.reports_view);
       case 'users_permissions': return Boolean(p.manage_users_permissions);
       case 'audit_logs': return Boolean(p.view_audit_logs);
       case 'appointments': return Boolean(p.appointments_view_own || p.appointments_view_team);
       case 'gov_renewals': return Boolean(p.gov_view_own || p.gov_view_all);
+      case 'accounting':
+        return Boolean(
+          p.acc_view || p.acc_deals || p.acc_revenues || p.acc_expenses ||
+          p.acc_vouchers || p.acc_accounts || p.acc_receivables || p.acc_payroll || p.acc_closing
+        );
       case 'general_settings':
         return Boolean(
           p.manage_settings || p.settings_company || p.settings_lists || p.settings_fields ||
@@ -199,6 +215,7 @@ export function App() {
   return (
     <div className="min-h-screen flex bg-[#F3F4F6] text-[#142840]">
       {/* Sidebar (Desktop) */}
+      {!sidebarCollapsed && (
       <aside className="no-print hidden lg:flex w-64 bg-[#142840] text-white flex-col justify-between p-4 shrink-0 border-l border-[#D4AD58]/20">
         <div className="space-y-6">
           <div className="pb-4 border-b border-white/10">
@@ -306,6 +323,7 @@ export function App() {
           </button>
         </div>
       </aside>
+      )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -393,11 +411,32 @@ export function App() {
           {view === 'deals' && <OfficesAndDealsView user={user} />}
           {view === 'brokers' && <BrokersDirectoryView user={user} />}
           {view === 'sources' && <RealEstateSourcesView />}
+          {view === 'property_management' && (
+            <PropertyManagementView
+              user={user}
+              companySettings={companySettings}
+              onEditProperty={openEditProperty}
+              onNewProperty={openNewProperty}
+              onOpenRequestSection={() => setView('client_requests')}
+              onOpenMatching={() => setView('matching')}
+              sidebarCollapsed={sidebarCollapsed}
+              onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+              onRegisterDeal={(prop) => { setAccountingDealProperty(prop); setView('accounting'); }}
+            />
+          )}
           {view === 'external_search' && <ExternalSearchView onOpenProperty={openEditProperty} />}
           {view === 'users_permissions' && <UsersPermissionsView user={user} />}
           {view === 'audit_logs' && <AuditLogsView companySettings={companySettings} />}
           {view === 'appointments' && <AppointmentsView user={user} />}
           {view === 'gov_renewals' && <GovRenewalsView companySettings={companySettings} />}
+          {view === 'accounting' && (
+            <AccountingView
+              user={user}
+              companySettings={companySettings}
+              initialDealProperty={accountingDealProperty}
+              onClearInitialDeal={() => setAccountingDealProperty(null)}
+            />
+          )}
           {view === 'general_settings' && <GeneralSettingsView user={user} onSettingsUpdated={loadSettings} />}
           {view === 'backup_restore' && <BackupRestoreView user={user} />}
           {view === 'reports' && (

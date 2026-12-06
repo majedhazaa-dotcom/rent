@@ -16,6 +16,8 @@ import { registerGovRenewalsRoutes } from './_lib/govRenewals.js';
 import { registerGeneralSettingsRoutes } from './_lib/generalSettings.js';
 import { registerBackupsRoutes } from './_lib/backups.js';
 import { registerDashboardRoutes } from './_lib/dashboard.js';
+import { registerPropertyManagementRoutes } from './_lib/propertyManagement.js';
+import { registerAccountingRoutes } from './_lib/accounting.js';
 import { resolveEffectivePermissions, resolveDataScope } from '../shared/permissions.js';
 import crypto from 'node:crypto';
 import {
@@ -1479,6 +1481,19 @@ registerBackupsRoutes(app, {
 registerDashboardRoutes(app, {
   requireAuth,
   getSupabase,
+});
+
+registerPropertyManagementRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+  maskPropertyOwner,
+});
+
+registerAccountingRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
 });
 
 app.use((err, _req, res, _next) => {

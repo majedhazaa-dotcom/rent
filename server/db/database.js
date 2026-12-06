@@ -1370,5 +1370,271 @@ function migrateClientRequestsModule() {
 
     INSERT OR IGNORE INTO backup_settings (id, auto_enabled, schedule_type, custom_days, max_backups, retention_days, storage_location)
     VALUES (1, 0, 'daily', 7, 10, 30, 'database');
+
+    CREATE TABLE IF NOT EXISTS property_price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      property_id INTEGER NOT NULL,
+      old_price REAL,
+      new_price REAL,
+      changed_by INTEGER,
+      changed_by_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS pm_user_preferences (
+      user_id INTEGER PRIMARY KEY,
+      saved_searches_json TEXT NOT NULL DEFAULT '[]',
+      view_prefs_json TEXT NOT NULL DEFAULT '{}',
+      recent_viewed_json TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS shared_offer_bundles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL DEFAULT '',
+      property_ids_json TEXT NOT NULL DEFAULT '[]',
+      client_feedback_json TEXT NOT NULL DEFAULT '{}',
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
+
+  const propColsPm = db.prepare('PRAGMA table_info(properties)').all().map((c) => c.name);
+  for (const [col, def] of [
+    ['is_deleted', 'INTEGER NOT NULL DEFAULT 0'],
+    ['deleted_at', 'TEXT'],
+    ['deleted_by', 'INTEGER'],
+    ['is_archived', 'INTEGER NOT NULL DEFAULT 0'],
+    ['is_favorite', 'INTEGER NOT NULL DEFAULT 0'],
+    ['is_pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    if (!propColsPm.includes(col)) db.exec(`ALTER TABLE properties ADD COLUMN ${col} ${def};`);
+  }
+
+  const reqColsPm = db.prepare('PRAGMA table_info(client_requests)').all().map((c) => c.name);
+  for (const [col, def] of [
+    ['is_deleted', 'INTEGER NOT NULL DEFAULT 0'],
+    ['deleted_at', 'TEXT'],
+    ['deleted_by', 'INTEGER'],
+    ['is_archived', 'INTEGER NOT NULL DEFAULT 0'],
+    ['is_favorite', 'INTEGER NOT NULL DEFAULT 0'],
+    ['is_pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    if (!reqColsPm.includes(col)) db.exec(`ALTER TABLE client_requests ADD COLUMN ${col} ${def};`);
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS acc_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL CHECK(kind IN ('expense', 'revenue')),
+      name TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(kind, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      account_type TEXT NOT NULL CHECK(account_type IN ('cash', 'bank')),
+      bank_name TEXT NOT NULL DEFAULT '',
+      account_number TEXT NOT NULL DEFAULT '',
+      opening_balance REAL NOT NULL DEFAULT 0,
+      current_balance REAL NOT NULL DEFAULT 0,
+      actual_balance REAL,
+      last_reconciled_at TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_account_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_account_id INTEGER NOT NULL,
+      to_account_id INTEGER NOT NULL,
+      amount REAL NOT NULL,
+      transfer_date TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_deals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deal_code TEXT NOT NULL UNIQUE,
+      property_id INTEGER,
+      property_code TEXT NOT NULL DEFAULT '',
+      is_external_deal INTEGER NOT NULL DEFAULT 0,
+      property_type TEXT NOT NULL DEFAULT '',
+      operation_type TEXT NOT NULL DEFAULT 'sale',
+      area TEXT NOT NULL DEFAULT '',
+      property_summary TEXT NOT NULL DEFAULT '',
+      deal_date TEXT NOT NULL,
+      deal_value REAL NOT NULL DEFAULT 0,
+      commission_mode TEXT NOT NULL DEFAULT 'percent',
+      commission_rate REAL NOT NULL DEFAULT 1,
+      total_commission REAL NOT NULL DEFAULT 0,
+      villa_share_mode TEXT NOT NULL DEFAULT 'percent',
+      villa_share_value REAL NOT NULL DEFAULT 100,
+      villa_share_amount REAL NOT NULL DEFAULT 0,
+      parties_json TEXT NOT NULL DEFAULT '[]',
+      collected_by TEXT NOT NULL DEFAULT 'villa',
+      received_amount REAL NOT NULL DEFAULT 0,
+      remaining_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'confirmed',
+      notes TEXT NOT NULL DEFAULT '',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_revenues (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rev_code TEXT NOT NULL UNIQUE,
+      category_id INTEGER,
+      category_name TEXT NOT NULL,
+      deal_id INTEGER,
+      amount REAL NOT NULL DEFAULT 0,
+      received_amount REAL NOT NULL DEFAULT 0,
+      remaining_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received', 'partial', 'due')),
+      rev_date TEXT NOT NULL,
+      payer_name TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'تحويل بنكي',
+      account_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      exp_code TEXT NOT NULL UNIQUE,
+      category_id INTEGER,
+      category_name TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      remaining_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'paid' CHECK(status IN ('paid', 'due', 'partial')),
+      exp_date TEXT NOT NULL,
+      beneficiary_name TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'نقدي',
+      account_id INTEGER,
+      is_recurring INTEGER NOT NULL DEFAULT 0,
+      recurring_day INTEGER,
+      next_due_date TEXT,
+      attachment_url TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_by_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_receivables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rec_code TEXT NOT NULL UNIQUE,
+      direction TEXT NOT NULL CHECK(direction IN ('receivable', 'payable')),
+      party_type TEXT NOT NULL,
+      party_id INTEGER,
+      party_name TEXT NOT NULL,
+      deal_id INTEGER,
+      total_amount REAL NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      remaining_amount REAL NOT NULL DEFAULT 0,
+      due_date TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'partial', 'settled')),
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_vouchers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      voucher_code TEXT NOT NULL UNIQUE,
+      voucher_type TEXT NOT NULL CHECK(voucher_type IN ('receipt', 'payment')),
+      voucher_date TEXT NOT NULL,
+      party_name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      amount_words TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      category_name TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'نقدي',
+      account_id INTEGER NOT NULL,
+      deal_id INTEGER,
+      receivable_id INTEGER,
+      revenue_id INTEGER,
+      expense_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      issuer_name TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      emp_code TEXT NOT NULL UNIQUE,
+      staff_id INTEGER,
+      full_name TEXT NOT NULL,
+      job_title TEXT NOT NULL DEFAULT '',
+      hire_date TEXT NOT NULL DEFAULT '',
+      base_salary REAL NOT NULL DEFAULT 0,
+      allowances REAL NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL DEFAULT 'تحويل بنكي',
+      employment_status TEXT NOT NULL DEFAULT 'active',
+      salary_eligibility TEXT NOT NULL DEFAULT 'eligible',
+      stop_from TEXT,
+      stop_to TEXT,
+      notes TEXT NOT NULL DEFAULT '',
+      salary_history_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_payroll_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      month_key TEXT NOT NULL,
+      employee_id INTEGER NOT NULL,
+      employee_name TEXT NOT NULL,
+      base_salary REAL NOT NULL DEFAULT 0,
+      allowances REAL NOT NULL DEFAULT 0,
+      bonuses REAL NOT NULL DEFAULT 0,
+      deductions REAL NOT NULL DEFAULT 0,
+      net_due REAL NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      remaining_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      paid_date TEXT,
+      payment_method TEXT NOT NULL DEFAULT 'تحويل بنكي',
+      account_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(month_key, employee_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_monthly_closings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      month_key TEXT NOT NULL UNIQUE,
+      total_revenues REAL NOT NULL DEFAULT 0,
+      total_expenses REAL NOT NULL DEFAULT 0,
+      net_profit REAL NOT NULL DEFAULT 0,
+      total_balances REAL NOT NULL DEFAULT 0,
+      closed_by INTEGER,
+      closed_by_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      closed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  for (const tbl of ['acc_revenues', 'acc_expenses', 'acc_vouchers']) {
+    const cols = db.prepare(`PRAGMA table_info(${tbl})`).all().map((c) => c.name);
+    if (!cols.includes('is_cancelled')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN is_cancelled INTEGER NOT NULL DEFAULT 0;`);
+    if (!cols.includes('cancel_reason')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT '';`);
+    if (!cols.includes('cancelled_by')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN cancelled_by INTEGER;`);
+    if (!cols.includes('cancelled_at')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN cancelled_at TEXT;`);
+  }
+  const clCols = db.prepare('PRAGMA table_info(acc_monthly_closings)').all().map((c) => c.name);
+  if (!clCols.includes('is_closed')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN is_closed INTEGER NOT NULL DEFAULT 1;`);
+  if (!clCols.includes('details_json')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}';`);
+  if (!clCols.includes('reopened_by')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN reopened_by INTEGER;`);
+  if (!clCols.includes('reopened_at')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN reopened_at TEXT;`);
 }
