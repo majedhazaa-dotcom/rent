@@ -1378,6 +1378,32 @@ app.delete('/api/reports/property-types/:id', requireAuth, requireAdmin, async (
   res.json({ message: 'تم حذف نوع العقار' });
 });
 
+app.get('/api/reports/site-natures', requireAuth, async (req, res) => {
+  const sb = getSupabase();
+  let q = sb.from('site_natures').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true });
+  if (req.query.include_inactive !== '1') q = q.eq('is_active', true);
+  const { data } = await q;
+  res.json(data || []);
+});
+
+app.get('/api/reports/our-staff', requireAuth, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('our_staff').select('*').eq('is_active', true).order('full_name', { ascending: true }).order('id', { ascending: true });
+  res.json(data || []);
+});
+
+app.get('/api/reports/agents-list', requireAuth, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('our_staff').select('id, full_name, job_title, phone').eq('is_active', true).order('full_name', { ascending: true }).order('id', { ascending: true });
+  res.json(data || []);
+});
+
+app.get('/api/reports/external-brokers', requireAuth, async (_, res) => {
+  const sb = getSupabase();
+  const { data } = await sb.from('external_brokers').select('*').eq('is_active', true).order('full_name', { ascending: true }).order('id', { ascending: false });
+  res.json(data || []);
+});
+
 registerClientRequestRoutes(app, {
   requireAuth,
   getSupabase,
