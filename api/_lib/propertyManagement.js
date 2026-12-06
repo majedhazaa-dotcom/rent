@@ -221,6 +221,109 @@ export function registerPropertyManagementRoutes(app, { requireAuth, getSupabase
     res.json({ message: 'تمت استعادة العقار بنجاح' });
   });
 
+  async function hasLinkedFinancialRecordsSb(sb, propertyId) {
+    const { data: deals } = await sb.from('acc_deals').select('id').eq('property_id', propertyId).limit(1);
+    return !!(deals && deals.length > 0);
+  }
+
+  async function permanentlyDeletePropertySb(sb, propertyId) {
+    await sb.from('property_followups').delete().eq('property_id', propertyId);
+    await sb.from('property_price_history').delete().eq('property_id', propertyId);
+    await sb.from('property_offers').delete().eq('property_id', propertyId);
+    await sb.from('match_opportunities').delete().eq('property_id', propertyId);
+    await sb.from('dispatch_logs').delete().eq('entity_type', 'property').eq('entity_id', propertyId);
+    await sb.from('properties').delete().eq('id', propertyId);
+  }
+
+  app.delete('/api/property-management/property/:id/permanent', requireAuth, isInternalOnly, async (req, res) => {
+    if (!hasPerm(req.user, 'pm_permanent_delete')) {
+      return res.status(403).json({ error: 'لا تملك صلاحية الحذف النهائي من قاعدة البيانات' });
+    }
+    const sb = getSupabase();
+    const id = Number(req.params.id);
+    const { data: prop } = await sb.from('properties').select('id, property_code').eq('id', id).maybeSingle();
+    if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
+    if (await hasLinkedFinancialRecordsSb(sb, id)) {
+      return res.status(409).json({ error: 'لا يمكن الحذف النهائي لوجود صفقات أو سجلات مالية مرتبطة بهذا العقار' });
+    }
+    await permanentlyDeletePropertySb(sb, id);
+    await logAudit(req.user.id, 'pm_property_permanent_deleted', 'properties', id, `الحذف النهائي للعقار (${prop.property_code || `#${id}`}) من قاعدة البيانات`, JSON.stringify({ property_code: prop.property_code }), '');
+    res.json({ message: 'تم حذف العقار نهائياً من قاعدة البيانات' });
+  });
+
+  app.post('/api/property-management/trash/bulk-permanent-delete', requireAuth, isInternalOnly, async (req, res) => {
+    if (!hasPerm(req.user, 'pm_permanent_delete')) {
+      return res.status(403).json({ error: 'لا تملك صلاحية الحذف النهائي من قاعدة البيانات' });
+    }
+    const sb = getSupabase();
+    const { entity = 'property', ids = [] } = req.body || {};
+    const idList = (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
+    if (!idList.length) return res.status(400).json({ error: 'يرجى تحديد سجل واحد على الأقل' });
+
+    const deleted = [];
+    const skipped = [];
+    if (entity === 'request') {
+      for (const id of idList) {
+        await sb.from('match_opportunities').delete().eq('request_id', id);
+        await sb.from('client_requests').delete().eq('id', id);
+        deleted.push(id);
+      }
+    } else {
+      for (const id of idList) {
+        if (await hasLinkedFinancialRecordsSb(sb, id)) {
+          skipped.push(id);
+        } else {
+          await permanentlyDeletePropertySb(sb, id);
+          deleted.push(id);
+        }
+      }
+    }
+    await logAudit(req.user.id, 'pm_trash_bulk_deleted', entity === 'request' ? 'client_requests' : 'properties', null, `حذف نهائي جماعي (${deleted.length} تم حذفه، ${skipped.length} مرتبط بسجلات مالية)`, '', JSON.stringify({ deleted, skipped }));
+    res.json({
+      deletedCount: deleted.length,
+      skippedCount: skipped.length,
+      message: skipped.length > 0
+        ? `تم حذف ${deleted.length} سجل نهائياً، وتم استثناء ${skipped.length} عقار لارتباطه بصفقات أو سجلات مالية`
+        : `تم حذف ${deleted.length} سجل نهائياً من قاعدة البيانات`,
+    });
+  });
+
+  app.post('/api/property-management/trash/empty', requireAuth, isInternalOnly, async (req, res) => {
+    if (!hasPerm(req.user, 'pm_permanent_delete')) {
+      return res.status(403).json({ error: 'لا تملك صلاحية إفراغ سلة المحذوفات' });
+    }
+    const sb = getSupabase();
+    const { entity = 'property' } = req.body || {};
+    const deleted = [];
+    const skipped = [];
+    if (entity === 'request') {
+      const { data: rows } = await sb.from('client_requests').select('id').eq('is_deleted', true);
+      for (const r of (rows || [])) {
+        await sb.from('match_opportunities').delete().eq('request_id', r.id);
+        await sb.from('client_requests').delete().eq('id', r.id);
+        deleted.push(r.id);
+      }
+    } else {
+      const { data: rows } = await sb.from('properties').select('id').eq('is_deleted', true);
+      for (const r of (rows || [])) {
+        if (await hasLinkedFinancialRecordsSb(sb, r.id)) {
+          skipped.push(r.id);
+        } else {
+          await permanentlyDeletePropertySb(sb, r.id);
+          deleted.push(r.id);
+        }
+      }
+    }
+    await logAudit(req.user.id, 'pm_trash_emptied', entity === 'request' ? 'client_requests' : 'properties', null, `إفراغ سلة المحذوفات (${deleted.length} تم حذفه، ${skipped.length} مستثنى)`, '', JSON.stringify({ deleted, skipped }));
+    res.json({
+      deletedCount: deleted.length,
+      skippedCount: skipped.length,
+      message: skipped.length > 0
+        ? `تم إفراغ ${deleted.length} سجل نهائياً، وتم الإبقاء على ${skipped.length} عقار لارتباطه بصفقات أو سجلات مالية`
+        : `تم إفراغ سلة المحذوفات بالكامل (${deleted.length} سجل)`,
+    });
+  });
+
   app.post('/api/property-management/request/:id/soft-delete', requireAuth, isInternalOnly, async (req, res) => {
     if (!hasPerm(req.user, 'pm_delete')) return res.status(403).json({ error: 'لا تملك صلاحية الحذف' });
     const sb = getSupabase();

@@ -8,7 +8,7 @@ import { ShareBundleModal } from './ShareBundleModal';
 import { BrochureGeneratorModal } from './BrochureGeneratorModal';
 import { PropertiesMapView } from './PropertiesMapView';
 import { exportClientsToExcel, exportRequestsToExcel } from '../utils/excelExport';
-import { OPERATION_TYPES, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
+import { OPERATION_TYPES, getOperationLabel, PROPERTY_TYPES, PROPERTY_TYPE_MAP, GOVERNORATES, KUWAIT_LOCATIONS } from '../../shared/constants.js';
 import {
   sanitizePhoneInput,
   sanitizeWholeAmountInput,
@@ -58,7 +58,7 @@ export const ClientsAndMatchingView: React.FC<{
   const [rClientName, setRClientName] = useState('');
   const [rClientPhone, setRClientPhone] = useState('');
   const [rMatchedClient, setRMatchedClient] = useState<any | null>(null);
-  const [rOpType, setROpType] = useState('buy');
+  const [rOpType, setROpType] = useState('sale');
   const [rPropType, setRPropType] = useState('villa');
   const [rGov, setRGov] = useState('العاصمة');
   const [rSelectedArea, setRSelectedArea] = useState('');
@@ -199,7 +199,7 @@ export const ClientsAndMatchingView: React.FC<{
     setRTouched({});
     setRShowErrors(false);
     setRSubmitError('');
-    setROpType('buy');
+    setROpType('sale');
     setRPropType('villa');
     setRGov('العاصمة');
     setRSelectedArea('');
@@ -754,9 +754,12 @@ export const ClientsAndMatchingView: React.FC<{
                   )}
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">نوع الطلب</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">نوع العملية</label>
                   <select value={rOpType} onChange={(e) => setROpType(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
                     {OPERATION_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {(rOpType === 'buy' || rOpType === 'other') && (
+                      <option value={rOpType}>{getOperationLabel(rOpType)} (سجل سابق)</option>
+                    )}
                   </select>
                 </div>
                 <div>
@@ -841,11 +844,24 @@ export const ClientsAndMatchingView: React.FC<{
               {/* Max Budget & Min Budget */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">الحد الأدنى للمبلغ (د.ك بدون أفلاس - اختياري)</label>
-                  <input type="text" inputMode="numeric" placeholder="مثال: 300,000" value={formatAmountInput(rBudgetMin)} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    {rOpType === 'rent'
+                      ? 'الحد الأدنى للإيجار الشهري (د.ك بدون أفلاس - اختياري)'
+                      : rOpType === 'exchange'
+                      ? 'الحد الأدنى لفرق البدل / القيمة (د.ك بدون أفلاس - اختياري)'
+                      : 'الحد الأدنى للمبلغ (د.ك بدون أفلاس - اختياري)'}
+                  </label>
+                  <input type="text" inputMode="numeric" placeholder={rOpType === 'rent' ? 'مثال: 600' : 'مثال: 300,000'} value={formatAmountInput(rBudgetMin)} onChange={(e) => setRBudgetMin(sanitizeWholeAmountInput(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس) <span className="text-rose-600">*</span></label>
+                  <label className="block text-[11px] font-extrabold text-emerald-900 mb-1">
+                    {rOpType === 'rent'
+                      ? 'الحد الأعلى للإيجار الشهري المطلوب (د.ك بدون أفلاس)'
+                      : rOpType === 'exchange'
+                      ? 'الحد الأعلى لقيمة البدل / الميزانية (د.ك بدون أفلاس)'
+                      : 'الحد الأعلى لمبلغ العقار المطلوب (د.ك بدون أفلاس)'}{' '}
+                    <span className="text-rose-600">*</span>
+                  </label>
                   <input
                     required
                     type="text"
@@ -901,7 +917,7 @@ export const ClientsAndMatchingView: React.FC<{
                     </div>
                     <div className="text-xs text-slate-600 mt-1 flex flex-wrap items-center gap-2">
                       <span>
-                        المطلوب: {OPERATION_TYPES.find((o) => o.value === req.operation_type)?.label}{' '}
+                        المطلوب: {getOperationLabel(req.operation_type)}{' '}
                         {PROPERTY_TYPE_MAP[req.property_type]?.label}
                       </span>
                       {req.preferred_areas?.length > 0 ? (

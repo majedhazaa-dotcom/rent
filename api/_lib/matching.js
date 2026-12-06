@@ -97,7 +97,7 @@ function specCriteria(req, prop, specs, includeReturnKeys) {
     const st = prop.rental_status === 'مؤجر' ? 'rented' : prop.rental_status === 'غير مؤجر' ? 'vacant' : null;
     add('حالة الإشغال', st ? (st === specs.occupancy ? 'ok' : 'fail') : 'unknown', prop.rental_status || '');
   }
-  if (includeReturnKeys && req.operation_type === 'buy') {
+  if (includeReturnKeys && (req.operation_type === 'buy' || req.operation_type === 'sale')) {
     const pos = (v) => (num(v) && num(v) > 0 ? num(v) : null);
     add('الدخل الفعلي', rangeCrit(pos(prop.monthly_income), specs.income_actual_min, specs.income_actual_max));
     add('الدخل المتوقع', rangeCrit(pos(prop.expected_monthly_income), specs.income_expected_min, specs.income_expected_max));
@@ -236,7 +236,7 @@ export function scorePair(req, prop, s) {
     const wArea = s.match_weight_area;
     const wPrice = s.match_weight_price;
     const wSpecs = s.match_weight_specs;
-    const isIncome = INCOME_TYPES.includes(req.property_type) && req.operation_type === 'buy';
+    const isIncome = INCOME_TYPES.includes(req.property_type) && (req.operation_type === 'buy' || req.operation_type === 'sale');
     const returnRequested = isIncome && RETURN_KEYS.some((k) => num(specs[`${k}_min`]) !== null || num(specs[`${k}_max`]) !== null);
     const budgetRequested = req.budget_mode !== 'open' && (num(req.budget_min) !== null || num(req.budget_max) !== null);
 

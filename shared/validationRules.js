@@ -133,7 +133,7 @@ export function isValidPaciNumber(val) {
   return /^\d{8}$/.test(cleaned);
 }
 
-const VALID_OP_SET = new Set(OPERATION_TYPES.map((o) => o.value));
+const VALID_OP_SET = new Set(['sale', 'exchange', 'rent', 'buy', 'other']);
 const VALID_SITE_NATURE_SET = new Set(SITE_NATURES);
 
 /**
@@ -145,7 +145,7 @@ export function validatePropertyFields(body = {}, options = {}) {
   const fieldErrors = {};
 
   if (body.operation_type && !VALID_OP_SET.has(body.operation_type)) {
-    fieldErrors.operation_type = 'يرجى اختيار نوع العملية الصحيح (بيع، شراء، إيجار، بدل)';
+    fieldErrors.operation_type = 'يرجى اختيار نوع العملية الصحيح (بيع، بدل، إيجار)';
   }
   if (!isDraft) {
     if (!body.property_type || (!allowCustomType && !PROPERTY_TYPE_MAP[body.property_type])) {
@@ -330,7 +330,7 @@ export function validateClientRequestFields(body = {}, client = null) {
   }
 
   if (!body.operation_type || !VALID_OP_SET.has(body.operation_type)) {
-    fieldErrors.operation_type = 'يرجى تحديد نوع الطلب (شراء/بيع/إيجار/بدل)';
+    fieldErrors.operation_type = 'يرجى تحديد نوع الطلب (بيع/بدل/إيجار)';
   }
   if (!body.property_type || !PROPERTY_TYPE_MAP[body.property_type]) {
     fieldErrors.property_type = 'يرجى تحديد نوع العقار المطلوب';

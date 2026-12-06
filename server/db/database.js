@@ -1427,7 +1427,7 @@ function migrateClientRequestsModule() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS acc_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind TEXT NOT NULL CHECK(kind IN ('expense', 'revenue')),
+      kind TEXT NOT NULL CHECK(kind IN ('expense', 'revenue', 'receipt_reason')),
       name TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
       is_system INTEGER NOT NULL DEFAULT 0,
@@ -1637,4 +1637,10 @@ function migrateClientRequestsModule() {
   if (!clCols.includes('details_json')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}';`);
   if (!clCols.includes('reopened_by')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN reopened_by INTEGER;`);
   if (!clCols.includes('reopened_at')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN reopened_at TEXT;`);
+
+  const prCols = db.prepare('PRAGMA table_info(acc_payroll_runs)').all().map((c) => c.name);
+  if (!prCols.includes('bank_paid_amount')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN bank_paid_amount REAL NOT NULL DEFAULT 0;`);
+  if (!prCols.includes('cash_paid_amount')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN cash_paid_amount REAL NOT NULL DEFAULT 0;`);
+  if (!prCols.includes('bank_account_id')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN bank_account_id INTEGER;`);
+  if (!prCols.includes('cash_account_id')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN cash_account_id INTEGER;`);
 }

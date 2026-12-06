@@ -1398,8 +1398,8 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
             <div className="grid grid-cols-3 gap-2.5 flex-1">
               {[
                 { value: 'sale', label: 'بيع' },
-                { value: 'rent', label: 'تأجير' },
                 { value: 'exchange', label: 'بدل' },
+                { value: 'rent', label: 'إيجار' },
                 ...(propertyId && operationType === 'buy' ? [{ value: 'buy', label: 'شراء (سجل سابق)' }] : []),
               ].map((op) => {
                 const selected = operationType === op.value;

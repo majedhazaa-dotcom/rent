@@ -173,6 +173,7 @@ export const PropertyManagementView: React.FC<{
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [detailItem, setDetailItem] = useState<any | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: any } | null>(null);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [copyTarget, setCopyTarget] = useState<any | null>(null);
   const [copyForm, setCopyForm] = useState({ keep_owner_source: true, asking_price: '', area_sqm: '', notes: '' });
@@ -373,6 +374,43 @@ export const PropertyManagementView: React.FC<{
     } catch (e: any) { notify('err', e.message); }
   };
 
+  const handlePermanentDelete = async (item: any) => {
+    const code = item.property_code || item.request_code || `#${item.id}`;
+    if (!window.confirm(`تحذير: هل أنت متأكد من الحذف النهائي للعقار (${code}) من قاعدة البيانات؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
+    try {
+      const res = await apiFetch(`/api/property-management/property/${item.id}/permanent`, { method: 'DELETE' });
+      notify('ok', res.message);
+      await loadBootstrap();
+    } catch (e: any) { notify('err', e.message); }
+  };
+
+  const handleBulkPermanentDelete = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`تحذير: هل أنت متأكد من الحذف النهائي لعدد ${selectedIds.length} سجل من قاعدة البيانات؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
+    try {
+      const res = await apiFetch('/api/property-management/trash/bulk-permanent-delete', {
+        method: 'POST',
+        body: JSON.stringify({ entity: 'property', ids: selectedIds }),
+      });
+      setSelectedIds([]);
+      notify('ok', res.message);
+      await loadBootstrap();
+    } catch (e: any) { notify('err', e.message); }
+  };
+
+  const handleEmptyTrash = async () => {
+    if (!window.confirm('تحذير: هل أنت متأكد من إفراغ سلة المحذوفات بالكامل؟ سيتم حذف جميع العقارات غير المرتبطة بصفقات أو سجلات مالية نهائياً من قاعدة البيانات.')) return;
+    try {
+      const res = await apiFetch('/api/property-management/trash/empty', {
+        method: 'POST',
+        body: JSON.stringify({ entity: 'property' }),
+      });
+      setSelectedIds([]);
+      notify('ok', res.message);
+      await loadBootstrap();
+    } catch (e: any) { notify('err', e.message); }
+  };
+
   const handleCopySubmit = async () => {
     if (!copyTarget) return;
     try {
@@ -568,7 +606,7 @@ export const PropertyManagementView: React.FC<{
             { key: 'requests', label: 'طلبات العملاء' },
             { key: 'drafts', label: 'المسودات' },
             { key: 'archive', label: 'الأرشيف' },
-            ...((can('pm_delete') || can('pm_restore')) ? [{ key: 'trash', label: 'سلة المحذوفات' }] : []),
+            ...((can('pm_delete') || can('pm_restore') || can('pm_permanent_delete')) ? [{ key: 'trash', label: 'سلة المحذوفات' }] : []),
           ].map((t) => (
             <button
               key={t.key}
@@ -588,6 +626,11 @@ export const PropertyManagementView: React.FC<{
           <button onClick={() => { setViewMode('cards'); persistPrefs({ view_prefs: { viewMode: 'cards', sortBy, columns } }); }} className={`p-2 rounded-xl border cursor-pointer ${viewMode === 'cards' ? 'bg-[#142840] text-[#F3D78D]' : 'bg-white'}`} title="بطاقات"><LayoutGrid className="w-4 h-4" /></button>
           <button onClick={() => { setViewMode('map'); persistPrefs({ view_prefs: { viewMode: 'map', sortBy, columns } }); }} className={`p-2 rounded-xl border cursor-pointer ${viewMode === 'map' ? 'bg-[#142840] text-[#F3D78D]' : 'bg-white'}`} title="خريطة"><MapIcon className="w-4 h-4" /></button>
           <button onClick={() => setShowColModal(true)} className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 font-bold cursor-pointer">الأعمدة</button>
+          {tab === 'trash' && can('pm_permanent_delete') && filteredItems.length > 0 && (
+            <button onClick={handleEmptyTrash} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-700 text-white font-bold cursor-pointer">
+              <Trash2 className="w-3.5 h-3.5" /> إفراغ السلة بالكامل
+            </button>
+          )}
           {can('pm_print_export') && (
             <>
               <button onClick={() => setShowPrint(true)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 font-bold cursor-pointer"><Printer className="w-3.5 h-3.5" /> A4</button>
@@ -719,6 +762,9 @@ export const PropertyManagementView: React.FC<{
             {can('pm_restore') && tab === 'trash' && (
               <button onClick={() => handleBulkAction('restore')} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">استعادة المحدد</button>
             )}
+            {can('pm_permanent_delete') && tab === 'trash' && (
+              <button onClick={handleBulkPermanentDelete} className="px-3 py-1.5 rounded-xl bg-red-700 text-white font-bold cursor-pointer">حذف نهائي للمحدد</button>
+            )}
             <button onClick={() => setSelectedIds([])} className="px-2 py-1 text-slate-300 cursor-pointer">إلغاء</button>
           </div>
         </div>
@@ -760,7 +806,16 @@ export const PropertyManagementView: React.FC<{
                 const isReq = tab === 'requests' || item.__entity === 'request';
                 const checked = selectedIds.includes(item.id);
                 return (
-                  <tr key={`${isReq ? 'r' : 'p'}-${item.id}`} className={`border-b border-slate-100 hover:bg-slate-50 ${item.is_stale ? 'bg-amber-50/40' : ''}`}>
+                  <tr
+                    key={`${isReq ? 'r' : 'p'}-${item.id}`}
+                    onContextMenu={(e) => {
+                      if (tab === 'trash' || can('pm_restore') || can('pm_permanent_delete')) {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, item });
+                      }
+                    }}
+                    className={`border-b border-slate-100 hover:bg-slate-50 ${item.is_stale ? 'bg-amber-50/40' : ''}`}
+                  >
                     <td className="p-2.5">
                       <input type="checkbox" checked={checked} onChange={(e) => setSelectedIds(e.target.checked ? [...selectedIds, item.id] : selectedIds.filter((x) => x !== item.id))} />
                     </td>
@@ -808,6 +863,9 @@ export const PropertyManagementView: React.FC<{
                         )}
                         {tab === 'trash' && can('pm_restore') && (
                           <button onClick={() => handleRestore(item)} className="p-1.5 rounded-lg bg-emerald-600 text-white cursor-pointer" title="استعادة"><RotateCcw className="w-3.5 h-3.5" /></button>
+                        )}
+                        {tab === 'trash' && !isReq && can('pm_permanent_delete') && (
+                          <button onClick={() => handlePermanentDelete(item)} className="p-1.5 rounded-lg bg-red-700 text-white cursor-pointer" title="حذف نهائي"><Trash2 className="w-3.5 h-3.5" /></button>
                         )}
                         {tab !== 'trash' && can('pm_delete') && (
                           <button onClick={() => handleSoftDelete(item)} className="p-1.5 rounded-lg text-red-600 border border-red-200 cursor-pointer" title="حذف"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -1014,6 +1072,56 @@ export const PropertyManagementView: React.FC<{
         filterSummary={`التبويب: ${tab} | العدد: ${filteredItems.length}`}
         companySettings={companySettings}
       />
+
+      {contextMenu && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setContextMenu(null)}
+          onContextMenu={(e) => { e.preventDefault(); setContextMenu(null); }}
+        >
+          <div
+            className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 min-w-[190px] text-xs font-bold text-[#142840]"
+            style={{ top: Math.min(contextMenu.y, window.innerHeight - 160), left: Math.min(contextMenu.x, window.innerWidth - 210) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => { openDetails(contextMenu.item); setContextMenu(null); }}
+              className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" /> عرض التفاصيل
+            </button>
+            {tab === 'trash' ? (
+              <>
+                {can('pm_restore') && (
+                  <button
+                    onClick={() => { handleRestore(contextMenu.item); setContextMenu(null); }}
+                    className="w-full text-right px-3 py-2 hover:bg-emerald-50 text-emerald-700 flex items-center gap-2 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> استعادة إلى السجل
+                  </button>
+                )}
+                {can('pm_permanent_delete') && !(contextMenu.item.__entity === 'request' || Boolean(contextMenu.item.request_code)) && (
+                  <button
+                    onClick={() => { handlePermanentDelete(contextMenu.item); setContextMenu(null); }}
+                    className="w-full text-right px-3 py-2 hover:bg-red-50 text-red-700 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> حذف نهائي من القاعدة
+                  </button>
+                )}
+              </>
+            ) : (
+              can('pm_delete') && (
+                <button
+                  onClick={() => { handleSoftDelete(contextMenu.item); setContextMenu(null); }}
+                  className="w-full text-right px-3 py-2 hover:bg-red-50 text-red-600 flex items-center gap-2 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> نقل إلى سلة المحذوفات
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

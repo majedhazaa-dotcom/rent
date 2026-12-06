@@ -586,7 +586,7 @@ app.post('/api/properties', requireAuth, async (req, res) => {
       monthly_income: incomeMetrics.monthly_income,
       annual_income: incomeMetrics.annual_income,
       roi_percent: incomeMetrics.roi_percent,
-      source_type: body.source_type || 'direct_owner',
+      source_type: ['direct_office', 'direct_owner', 'cooperating_office', 'external_broker'].includes(body.source_type) ? body.source_type : 'direct_office',
       owner_client_id: body.owner_client_id ? Number(body.owner_client_id) : null,
       owner_name_override: body.owner_name_override || '',
       owner_phone_override: body.owner_phone_override || '',
@@ -602,7 +602,12 @@ app.post('/api/properties', requireAuth, async (req, res) => {
     .select('id')
     .single();
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) {
+    const msg = String(error.message || '');
+    if (msg.includes('properties_source_type_check')) return res.status(400).json({ error: 'نوع مصدر العقار غير صالح؛ يرجى اختيار مصدر مباشر أو مكتب متعاون أو وسيط خارجي' });
+    if (msg.includes('duplicate key') || msg.includes('unique')) return res.status(409).json({ error: 'رقم العقار مسجل مسبقاً في النظام' });
+    return res.status(400).json({ error: 'تعذر حفظ بيانات العقار، يرجى مراجعة الحقول المطلوبة والمحاولة مرة أخرى' });
+  }
 
   if (incomeUnits.length > 0) {
     await sb.from('property_income_units').insert(
@@ -708,7 +713,7 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     monthly_income: incomeMetrics.monthly_income,
     annual_income: incomeMetrics.annual_income,
     roi_percent: incomeMetrics.roi_percent,
-    source_type: body.source_type || 'direct_owner',
+    source_type: ['direct_office', 'direct_owner', 'cooperating_office', 'external_broker'].includes(body.source_type) ? body.source_type : (existing.source_type || 'direct_office'),
     owner_client_id: body.owner_client_id ? Number(body.owner_client_id) : null,
     owner_name_override: body.owner_name_override || '',
     owner_phone_override: body.owner_phone_override || '',
@@ -723,7 +728,11 @@ app.put('/api/properties/:id', requireAuth, async (req, res) => {
     followup_status: body.followup_status || existing.followup_status,
   }).eq('id', id);
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) {
+    const msg = String(error.message || '');
+    if (msg.includes('properties_source_type_check')) return res.status(400).json({ error: 'نوع مصدر العقار غير صالح؛ يرجى اختيار مصدر مباشر أو مكتب متعاون أو وسيط خارجي' });
+    return res.status(400).json({ error: 'تعذر تحديث بيانات العقار، يرجى مراجعة الحقول المطلوبة' });
+  }
 
   if (Array.isArray(body.income_units)) {
     await sb.from('property_income_units').delete().eq('property_id', id);

@@ -4,6 +4,7 @@ import { requireAuth, logAudit } from '../middleware/auth.js';
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_REVENUE_CATEGORIES,
+  DEFAULT_RECEIPT_REASONS,
   numberToArabicWords,
   calculateDealCommission,
 } from '../../shared/accountingHelpers.js';
@@ -28,11 +29,15 @@ const hasPerm = (user, key) => {
 };
 
 function ensureSeeded() {
+  const ins = db.prepare('INSERT OR IGNORE INTO acc_categories (kind, name, is_active, is_system, sort_order) VALUES (?, ?, 1, 1, ?)');
   const catCount = db.prepare('SELECT COUNT(*) AS c FROM acc_categories').get()?.c || 0;
   if (catCount === 0) {
-    const ins = db.prepare('INSERT OR IGNORE INTO acc_categories (kind, name, is_active, is_system, sort_order) VALUES (?, ?, 1, 1, ?)');
     DEFAULT_EXPENSE_CATEGORIES.forEach((n, i) => ins.run('expense', n, i + 1));
     DEFAULT_REVENUE_CATEGORIES.forEach((n, i) => ins.run('revenue', n, i + 1));
+  }
+  const rrCount = db.prepare(`SELECT COUNT(*) AS c FROM acc_categories WHERE kind = 'receipt_reason'`).get()?.c || 0;
+  if (rrCount === 0) {
+    DEFAULT_RECEIPT_REASONS.forEach((n, i) => ins.run('receipt_reason', n, i + 1));
   }
   const accCount = db.prepare('SELECT COUNT(*) AS c FROM acc_accounts').get()?.c || 0;
   if (accCount === 0) {
@@ -249,7 +254,7 @@ router.post('/deals', requireAuth, isInternalOnly, (req, res) => {
 
     // Only Villa's share counts as company revenue
     if (calc.villa_share_amount > 0) {
-      const revCat = b.is_external_deal ? 'عمولات الصفقات الخارجية' : (calc.parties.length ? 'عمولات الصفقات المشتركة' : (b.operation_type === 'rent' ? 'عمولات تأجير العقارات' : 'عمولات بيع العقارات'));
+      const revCat = b.is_external_deal ? 'عمولات الصفقات الخارجية' : (calc.parties.length ? 'عمولات الصفقات المشتركة' : (b.operation_type === 'rent' ? 'عمولات تأجير العقارات' : (b.operation_type === 'exchange' ? 'عمولات البدل العقاري' : 'عمولات بيع العقارات')));
       const revCode = nextCode('REV', 'acc_revenues', 'rev_code');
       const revStatus = remainingAmt <= 0 ? 'received' : (receivedAmt > 0 ? 'partial' : 'due');
       db.prepare(`
@@ -362,20 +367,34 @@ router.post('/vouchers', requireAuth, isInternalOnly, (req, res) => {
   const vType = b.voucher_type === 'payment' ? 'payment' : 'receipt';
   const amt = Number(b.amount);
   const accId = Number(b.account_id);
-  if (!(amt > 0) || !accId || !String(b.party_name || '').trim()) {
-    return res.status(400).json({ error: 'يرجى إدخال الاسم والمبلغ والحساب المالي' });
+  const reason = String(b.reason || '').trim();
+  if (!(amt > 0) || !accId || !String(b.party_name || '').trim() || !reason) {
+    return res.status(400).json({ error: 'يرجى إدخال الاسم والمبلغ وسبب السند والحساب المالي' });
   }
+  const acc = db.prepare('SELECT id, account_type FROM acc_accounts WHERE id = ?').get(accId);
+  if (!acc) return res.status(404).json({ error: 'الحساب المالي غير موجود' });
+
   const code = nextCode(vType === 'receipt' ? 'RV' : 'PV', 'acc_vouchers', 'voucher_code');
   const words = numberToArabicWords(amt);
+  const paymentMethod = String(b.payment_method || (acc.account_type === 'bank' ? 'بنكي' : 'نقدي'));
+  const catName = String(b.category_name || reason);
 
   db.exec('BEGIN TRANSACTION;');
   try {
+    if (b.receivable_id) {
+      const rec = db.prepare('SELECT * FROM acc_receivables WHERE id = ?').get(Number(b.receivable_id));
+      if (rec && (rec.status === 'settled' || Number(rec.remaining_amount) <= 0)) {
+        db.exec('ROLLBACK;');
+        return res.status(409).json({ error: 'هذا المستحق مسدد بالكامل مسبقاً ولا يمكن تكرار تحصيله أو صرفه' });
+      }
+    }
+
     const info = db.prepare(`
       INSERT INTO acc_vouchers (voucher_code, voucher_type, voucher_date, party_name, amount, amount_words, reason, category_name, payment_method, account_id, deal_id, receivable_id, notes, issuer_name, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      code, vType, b.voucher_date || new Date().toISOString().slice(0, 10), String(b.party_name).trim(),
-      amt, words, String(b.reason || ''), String(b.category_name || ''), String(b.payment_method || 'نقدي'),
+      code, vType, vDate, String(b.party_name).trim(),
+      amt, words, reason, catName, paymentMethod,
       accId, b.deal_id ? Number(b.deal_id) : null, b.receivable_id ? Number(b.receivable_id) : null,
       String(b.notes || ''), req.user.full_name || 'المسؤول', req.user.id
     );
@@ -394,11 +413,118 @@ router.post('/vouchers', requireAuth, isInternalOnly, (req, res) => {
         db.prepare('UPDATE acc_receivables SET paid_amount = ?, remaining_amount = ?, status = ? WHERE id = ?')
           .run(newPaid, newRem, newRem <= 0 ? 'settled' : 'partial', rec.id);
       }
+    } else if (!b.deal_id) {
+      // سند مستقل غير مرتبط بمستحق أو صفقة: يُثبت في الإيرادات أو المصروفات مرة واحدة بدون تكرار
+      if (vType === 'receipt' && reason !== 'تسوية مستحقات مالية') {
+        db.prepare(`INSERT INTO acc_revenues (rev_code, category_name, amount, received_amount, remaining_amount, status, rev_date, payer_name, payment_method, account_id, notes, created_by, created_by_name) VALUES (?, ?, ?, ?, 0, 'received', ?, ?, ?, ?, ?, ?, ?)`)
+          .run(nextCode('REV', 'acc_revenues', 'rev_code'), catName, amt, amt, vDate, String(b.party_name).trim(), paymentMethod, accId, `من سند قبض ${code}`, req.user.id, req.user.full_name || '');
+      } else if (vType === 'payment' && reason !== 'تسوية مستحقات مالية') {
+        db.prepare(`INSERT INTO acc_expenses (exp_code, category_name, amount, paid_amount, remaining_amount, status, exp_date, beneficiary_name, payment_method, account_id, notes, created_by, created_by_name) VALUES (?, ?, ?, ?, 0, 'paid', ?, ?, ?, ?, ?, ?, ?)`)
+          .run(nextCode('EXP', 'acc_expenses', 'exp_code'), catName, amt, amt, vDate, String(b.party_name).trim(), paymentMethod, accId, `من سند صرف ${code}`, req.user.id, req.user.full_name || '');
+      }
     }
 
     db.exec('COMMIT;');
-    logAudit(req.user.id, 'acc_voucher_issued', 'acc_vouchers', Number(info.lastInsertRowid), `إصدار ${vType === 'receipt' ? 'سند قبض' : 'سند صرف'} ${code} بمبلغ ${amt} د.ك`);
+    logAudit(req.user.id, 'acc_voucher_created', 'acc_vouchers', Number(info.lastInsertRowid), `إصدار ${vType === 'receipt' ? 'سند قبض' : 'سند صرف'} ${code} بمبلغ ${amt} د.ك`);
     res.status(201).json({ id: Number(info.lastInsertRowid), voucher_code: code, amount_words: words, message: `تم اعتماد السند ${code} وتحديث الأرصدة` });
+  } catch (e) {
+    db.exec('ROLLBACK;');
+    res.status(400).json({ error: e.message });
+  }
+});
+
+router.put('/vouchers/:id', requireAuth, isInternalOnly, (req, res) => {
+  if (!hasPerm(req.user, 'acc_edit')) return res.status(403).json({ error: 'لا تملك صلاحية تعديل السندات المالية' });
+  const id = Number(req.params.id);
+  const old = db.prepare('SELECT * FROM acc_vouchers WHERE id = ?').get(id);
+  if (!old) return res.status(404).json({ error: 'السند غير موجود' });
+  if (old.is_cancelled) return res.status(400).json({ error: 'لا يمكن تعديل سند ملغى' });
+
+  const b = req.body || {};
+  const newDate = b.voucher_date || old.voucher_date;
+  try {
+    assertMonthOpen(old.voucher_date);
+    assertMonthOpen(newDate);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+
+  const newAmt = b.amount !== undefined ? Number(b.amount) : Number(old.amount);
+  const newAccId = b.account_id !== undefined ? Number(b.account_id) : Number(old.account_id);
+  const newParty = String(b.party_name ?? old.party_name).trim();
+  const newReason = String(b.reason ?? old.reason).trim();
+  const editReason = String(b.edit_reason || '').trim();
+  if (!(newAmt > 0) || !newAccId || !newParty || !newReason) {
+    return res.status(400).json({ error: 'يرجى استكمال الاسم والمبلغ وسبب السند والحساب المالي' });
+  }
+  if (!editReason) {
+    return res.status(400).json({ error: 'يرجى كتابة سبب التعديل لحفظه في سجل العمليات' });
+  }
+
+  const newRecId = b.receivable_id !== undefined ? (b.receivable_id ? Number(b.receivable_id) : null) : old.receivable_id;
+  const newCat = String(b.category_name ?? newReason);
+  const newMethod = String(b.payment_method ?? old.payment_method);
+  const newNotes = String(b.notes ?? old.notes);
+  const newWords = numberToArabicWords(newAmt);
+  const oldAmt = Number(old.amount) || 0;
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    // عكس الأثر القديم على الحساب
+    if (old.voucher_type === 'receipt') {
+      db.prepare('UPDATE acc_accounts SET current_balance = current_balance - ? WHERE id = ?').run(oldAmt, old.account_id);
+      db.prepare('UPDATE acc_accounts SET current_balance = current_balance + ? WHERE id = ?').run(newAmt, newAccId);
+    } else {
+      db.prepare('UPDATE acc_accounts SET current_balance = current_balance + ? WHERE id = ?').run(oldAmt, old.account_id);
+      db.prepare('UPDATE acc_accounts SET current_balance = current_balance - ? WHERE id = ?').run(newAmt, newAccId);
+    }
+
+    // تحديث المستحق المرتبط إن وجد
+    if (old.receivable_id) {
+      const oldRec = db.prepare('SELECT * FROM acc_receivables WHERE id = ?').get(old.receivable_id);
+      if (oldRec) {
+        const revPaid = Math.max(0, (Number(oldRec.paid_amount) || 0) - oldAmt);
+        const revRem = Math.max(0, (Number(oldRec.total_amount) || 0) - revPaid);
+        db.prepare('UPDATE acc_receivables SET paid_amount = ?, remaining_amount = ?, status = ? WHERE id = ?')
+          .run(revPaid, revRem, revRem <= 0 ? 'settled' : (revPaid > 0 ? 'partial' : 'pending'), oldRec.id);
+      }
+    }
+    if (newRecId) {
+      const newRec = db.prepare('SELECT * FROM acc_receivables WHERE id = ?').get(newRecId);
+      if (newRec) {
+        const updPaid = (Number(newRec.paid_amount) || 0) + newAmt;
+        const updRem = Math.max(0, (Number(newRec.total_amount) || 0) - updPaid);
+        db.prepare('UPDATE acc_receivables SET paid_amount = ?, remaining_amount = ?, status = ? WHERE id = ?')
+          .run(updPaid, updRem, updRem <= 0 ? 'settled' : 'partial', newRec.id);
+      }
+    }
+
+    db.prepare(`
+      UPDATE acc_vouchers
+      SET voucher_date = ?, party_name = ?, amount = ?, amount_words = ?, reason = ?, category_name = ?, payment_method = ?, account_id = ?, receivable_id = ?, notes = ?
+      WHERE id = ?
+    `).run(newDate, newParty, newAmt, newWords, newReason, newCat, newMethod, newAccId, newRecId, newNotes, id);
+
+    // تحديث الإيراد أو المصروف المرتبط بالسند المستقل إن وجد
+    if (old.voucher_type === 'receipt') {
+      db.prepare(`UPDATE acc_revenues SET amount = ?, received_amount = ?, rev_date = ?, payer_name = ?, category_name = ?, payment_method = ?, account_id = ? WHERE notes = ?`)
+        .run(newAmt, newAmt, newDate, newParty, newCat, newMethod, newAccId, `من سند قبض ${old.voucher_code}`);
+    } else {
+      db.prepare(`UPDATE acc_expenses SET amount = ?, paid_amount = ?, exp_date = ?, beneficiary_name = ?, category_name = ?, payment_method = ?, account_id = ? WHERE notes = ?`)
+        .run(newAmt, newAmt, newDate, newParty, newCat, newMethod, newAccId, `من سند صرف ${old.voucher_code}`);
+    }
+
+    db.exec('COMMIT;');
+    logAudit(
+      req.user.id,
+      'acc_voucher_updated',
+      'acc_vouchers',
+      id,
+      `تعديل السند ${old.voucher_code} — السبب: ${editReason}`,
+      JSON.stringify({ amount: oldAmt, party_name: old.party_name, reason: old.reason, account_id: old.account_id, voucher_date: old.voucher_date }),
+      JSON.stringify({ amount: newAmt, party_name: newParty, reason: newReason, account_id: newAccId, voucher_date: newDate, edit_reason: editReason })
+    );
+    res.json({ message: `تم تعديل السند ${old.voucher_code} وتحديث الأرصدة بنجاح` });
   } catch (e) {
     db.exec('ROLLBACK;');
     res.status(400).json({ error: e.message });
@@ -479,53 +605,106 @@ router.put('/payroll/:id', requireAuth, isInternalOnly, (req, res) => {
   const deductions = b.deductions !== undefined ? Number(b.deductions) : Number(row.deductions);
   const netDue = b.status === 'stopped' ? 0 : Math.max(0, Number(row.base_salary) + Number(row.allowances) + bonuses - deductions);
 
-  let paidAmt = Number(row.paid_amount);
+  let paidAmt = Number(row.paid_amount) || 0;
+  let bankPaidAmt = Number(row.bank_paid_amount) || 0;
+  let cashPaidAmt = Number(row.cash_paid_amount) || 0;
+  let bankAccId = row.bank_account_id || null;
+  let cashAccId = row.cash_account_id || null;
   let status = b.status || row.status;
   let paidDate = row.paid_date;
-  const payNow = Number(b.pay_amount) || 0;
-  if (payNow > 0) {
-    if (row.status === 'paid' || Number(row.remaining_amount) <= 0) {
+
+  const hasSplit = b.bank_amount !== undefined || b.cash_amount !== undefined;
+  const bankPay = hasSplit ? Math.max(0, Number(b.bank_amount) || 0) : 0;
+  const cashPay = hasSplit ? Math.max(0, Number(b.cash_amount) || 0) : 0;
+  const singlePay = !hasSplit ? Math.max(0, Number(b.pay_amount) || 0) : 0;
+  const totalPayNow = hasSplit ? (bankPay + cashPay) : singlePay;
+
+  if (totalPayNow > 0) {
+    const currentRem = Math.max(0, netDue - paidAmt);
+    if (row.status === 'paid' || currentRem <= 0) {
       return res.status(409).json({ error: `تم صرف راتب ${row.employee_name} لشهر ${row.month_key} مسبقاً` });
     }
-    if (!b.account_id) return res.status(400).json({ error: 'يرجى تحديد الصندوق أو الحساب البنكي لصرف الراتب' });
-    paidAmt += payNow;
+    if (totalPayNow > currentRem + 0.001) {
+      return res.status(400).json({ error: 'المبلغ المدفوع يتجاوز المتبقي من صافي الراتب' });
+    }
+    if (hasSplit) {
+      if (bankPay > 0 && !b.bank_account_id) return res.status(400).json({ error: 'يرجى تحديد الحساب البنكي للجزء البنكي' });
+      if (cashPay > 0 && !b.cash_account_id) return res.status(400).json({ error: 'يرجى تحديد الصندوق النقدي للجزء النقدي' });
+    } else if (!b.account_id) {
+      return res.status(400).json({ error: 'يرجى تحديد الصندوق أو الحساب البنكي لصرف الراتب' });
+    }
+
     paidDate = new Date().toISOString().slice(0, 10);
-    db.prepare('UPDATE acc_accounts SET current_balance = current_balance - ? WHERE id = ?').run(payNow, Number(b.account_id));
-    db.prepare(`INSERT INTO acc_expenses (exp_code, category_name, amount, paid_amount, remaining_amount, status, exp_date, beneficiary_name, payment_method, account_id, notes, created_by, created_by_name) VALUES (?, 'رواتب الموظفين', ?, ?, 0, 'paid', ?, ?, ?, ?, ?, ?, ?)`)
-      .run(nextCode('EXP', 'acc_expenses', 'exp_code'), payNow, payNow, paidDate, row.employee_name, b.payment_method || row.payment_method, Number(b.account_id), `صرف راتب شهر ${row.month_key}`, req.user.id, req.user.full_name || '');
-    db.prepare(`INSERT INTO acc_vouchers (voucher_code, voucher_type, voucher_date, party_name, amount, amount_words, reason, category_name, payment_method, account_id, notes, issuer_name, created_by) VALUES (?, 'payment', ?, ?, ?, ?, ?, 'رواتب الموظفين', ?, ?, ?, ?, ?)`)
-      .run(nextCode('PV', 'acc_vouchers', 'voucher_code'), paidDate, row.employee_name, payNow, numberToArabicWords(payNow), `صرف راتب شهر ${row.month_key}`, b.payment_method || row.payment_method, Number(b.account_id), `سند صرف راتب تلقائي`, req.user.full_name || 'المسؤول', req.user.id);
+    const parts = hasSplit
+      ? [
+          ...(bankPay > 0 ? [{ amt: bankPay, accId: Number(b.bank_account_id), method: 'تحويل بنكي', isBank: true }] : []),
+          ...(cashPay > 0 ? [{ amt: cashPay, accId: Number(b.cash_account_id), method: 'نقدي', isBank: false }] : []),
+        ]
+      : [{ amt: singlePay, accId: Number(b.account_id), method: b.payment_method || row.payment_method || 'تحويل بنكي', isBank: (b.payment_method || row.payment_method) !== 'نقدي' }];
+
+    db.exec('BEGIN TRANSACTION;');
+    try {
+      for (const p of parts) {
+        db.prepare('UPDATE acc_accounts SET current_balance = current_balance - ? WHERE id = ?').run(p.amt, p.accId);
+        db.prepare(`INSERT INTO acc_expenses (exp_code, category_name, amount, paid_amount, remaining_amount, status, exp_date, beneficiary_name, payment_method, account_id, notes, created_by, created_by_name) VALUES (?, 'رواتب الموظفين', ?, ?, 0, 'paid', ?, ?, ?, ?, ?, ?, ?)`)
+          .run(nextCode('EXP', 'acc_expenses', 'exp_code'), p.amt, p.amt, paidDate, row.employee_name, p.method, p.accId, `صرف راتب شهر ${row.month_key}`, req.user.id, req.user.full_name || '');
+        db.prepare(`INSERT INTO acc_vouchers (voucher_code, voucher_type, voucher_date, party_name, amount, amount_words, reason, category_name, payment_method, account_id, notes, issuer_name, created_by) VALUES (?, 'payment', ?, ?, ?, ?, ?, 'رواتب الموظفين', ?, ?, ?, ?, ?)`)
+          .run(nextCode('PV', 'acc_vouchers', 'voucher_code'), paidDate, row.employee_name, p.amt, numberToArabicWords(p.amt), `صرف راتب شهر ${row.month_key}`, p.method, p.accId, `سند صرف راتب تلقائي (${p.method})`, req.user.full_name || 'المسؤول', req.user.id);
+        if (p.isBank) {
+          bankPaidAmt += p.amt;
+          bankAccId = p.accId;
+        } else {
+          cashPaidAmt += p.amt;
+          cashAccId = p.accId;
+        }
+      }
+      paidAmt += totalPayNow;
+      db.exec('COMMIT;');
+    } catch (e) {
+      db.exec('ROLLBACK;');
+      return res.status(400).json({ error: e.message });
+    }
   }
 
   const rem = status === 'stopped' ? 0 : Math.max(0, netDue - paidAmt);
   if (status !== 'held' && status !== 'stopped') {
     status = rem <= 0 && netDue > 0 ? 'paid' : (paidAmt > 0 ? 'partial' : 'pending');
   }
-  db.prepare(`UPDATE acc_payroll_runs SET bonuses = ?, deductions = ?, net_due = ?, paid_amount = ?, remaining_amount = ?, status = ?, paid_date = ?, payment_method = ?, notes = ? WHERE id = ?`)
-    .run(bonuses, deductions, netDue, paidAmt, rem, status, paidDate, b.payment_method || row.payment_method, b.notes !== undefined ? String(b.notes) : row.notes, id);
-  logAudit(req.user.id, 'acc_payroll_updated', 'acc_payroll_runs', id, `تحديث/صرف راتب ${row.employee_name} (${row.month_key})`);
+  const finalMethod = bankPaidAmt > 0 && cashPaidAmt > 0 ? 'مختلط (بنكي + نقدي)' : (b.payment_method || row.payment_method);
+  db.prepare(`UPDATE acc_payroll_runs SET bonuses = ?, deductions = ?, net_due = ?, paid_amount = ?, remaining_amount = ?, bank_paid_amount = ?, cash_paid_amount = ?, bank_account_id = ?, cash_account_id = ?, status = ?, paid_date = ?, payment_method = ?, notes = ? WHERE id = ?`)
+    .run(bonuses, deductions, netDue, paidAmt, rem, bankPaidAmt, cashPaidAmt, bankAccId, cashAccId, status, paidDate, finalMethod, b.notes !== undefined ? String(b.notes) : row.notes, id);
+  logAudit(req.user.id, totalPayNow > 0 ? 'acc_payroll_paid' : 'acc_payroll_updated', 'acc_payroll_runs', id, `تحديث/صرف راتب ${row.employee_name} (${row.month_key})`);
   res.json({ message: 'تم تحديث سجل الراتب بنجاح' });
 });
 
 router.post('/payroll/bulk-pay', requireAuth, isInternalOnly, (req, res) => {
   if (!hasPerm(req.user, 'acc_payroll')) return res.status(403).json({ error: 'غير مصرح' });
-  const { ids = [], account_id } = req.body || {};
+  const { ids = [], account_id, pay_all_ready = false, month_key, payment_method } = req.body || {};
   const accId = Number(account_id);
-  if (!accId || !Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'حدد الموظفين والحساب المالي' });
+  if (!accId) return res.status(400).json({ error: 'يرجى تحديد الحساب البنكي أو الصندوق لصرف الرواتب' });
+  let targetIds = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [];
+  if (pay_all_ready && month_key) {
+    targetIds = db.prepare(`SELECT id FROM acc_payroll_runs WHERE month_key = ? AND status IN ('pending', 'partial') AND remaining_amount > 0`).all(String(month_key)).map((r) => r.id);
+  }
+  if (!targetIds.length) return res.status(400).json({ error: 'لا توجد رواتب جاهزة للصرف' });
+  const acc = db.prepare('SELECT id, account_type FROM acc_accounts WHERE id = ?').get(accId);
+  const methodLabel = payment_method || (acc?.account_type === 'cash' ? 'نقدي' : 'تحويل بنكي');
   let paidCount = 0;
   const today = new Date().toISOString().slice(0, 10);
   db.exec('BEGIN TRANSACTION;');
   try {
-    for (const rawId of ids) {
+    for (const rawId of targetIds) {
       const row = db.prepare('SELECT * FROM acc_payroll_runs WHERE id = ?').get(Number(rawId));
-      if (!row || row.status === 'paid' || row.status === 'stopped' || Number(row.remaining_amount) <= 0) continue;
+      if (!row || row.status === 'paid' || row.status === 'stopped' || row.status === 'held' || Number(row.remaining_amount) <= 0) continue;
       const amt = Number(row.remaining_amount);
       db.prepare('UPDATE acc_accounts SET current_balance = current_balance - ? WHERE id = ?').run(amt, accId);
       db.prepare(`INSERT INTO acc_expenses (exp_code, category_name, amount, paid_amount, remaining_amount, status, exp_date, beneficiary_name, payment_method, account_id, notes, created_by, created_by_name) VALUES (?, 'رواتب الموظفين', ?, ?, 0, 'paid', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(nextCode('EXP', 'acc_expenses', 'exp_code'), amt, amt, today, row.employee_name, row.payment_method, accId, `صرف جماعي لراتب ${row.month_key}`, req.user.id, req.user.full_name || '');
+        .run(nextCode('EXP', 'acc_expenses', 'exp_code'), amt, amt, today, row.employee_name, methodLabel, accId, `صرف جماعي لراتب ${row.month_key}`, req.user.id, req.user.full_name || '');
       db.prepare(`INSERT INTO acc_vouchers (voucher_code, voucher_type, voucher_date, party_name, amount, amount_words, reason, category_name, payment_method, account_id, notes, issuer_name, created_by) VALUES (?, 'payment', ?, ?, ?, ?, ?, 'رواتب الموظفين', ?, ?, ?, ?, ?)`)
-        .run(nextCode('PV', 'acc_vouchers', 'voucher_code'), today, row.employee_name, amt, numberToArabicWords(amt), `صرف راتب شهر ${row.month_key}`, row.payment_method, accId, 'سند صرف راتب جماعي تلقائي', req.user.full_name || 'المسؤول', req.user.id);
-      db.prepare(`UPDATE acc_payroll_runs SET paid_amount = net_due, remaining_amount = 0, status = 'paid', paid_date = ? WHERE id = ?`).run(today, row.id);
+        .run(nextCode('PV', 'acc_vouchers', 'voucher_code'), today, row.employee_name, amt, numberToArabicWords(amt), `صرف راتب شهر ${row.month_key}`, methodLabel, accId, 'سند صرف راتب جماعي تلقائي', req.user.full_name || 'المسؤول', req.user.id);
+      const isBank = acc?.account_type !== 'cash';
+      db.prepare(`UPDATE acc_payroll_runs SET paid_amount = net_due, remaining_amount = 0, bank_paid_amount = bank_paid_amount + ?, cash_paid_amount = cash_paid_amount + ?, bank_account_id = COALESCE(bank_account_id, ?), cash_account_id = COALESCE(cash_account_id, ?), status = 'paid', paid_date = ?, payment_method = ? WHERE id = ?`)
+        .run(isBank ? amt : 0, isBank ? 0 : amt, isBank ? accId : null, isBank ? null : accId, today, methodLabel, row.id);
       paidCount++;
     }
     db.exec('COMMIT;');

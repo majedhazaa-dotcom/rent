@@ -294,7 +294,7 @@ export function findMatchesForClientRequest(request) {
       const st = prop.rental_status === 'مؤجر' ? 'rented' : prop.rental_status === 'غير مؤجر' ? 'vacant' : null;
       apply('حالة الإشغال', st ? (st === specs.occupancy ? 'ok' : 'fail') : 'unknown');
     }
-    if (request.operation_type === 'buy') {
+    if (request.operation_type === 'buy' || request.operation_type === 'sale') {
       const positive = (v) => (numOrNull(v) && numOrNull(v) > 0 ? numOrNull(v) : null);
       apply('الدخل الفعلي', rangeCheck(positive(prop.monthly_income), specs.income_actual_min, specs.income_actual_max));
       apply('الدخل المتوقع', rangeCheck(positive(prop.expected_monthly_income), specs.income_expected_min, specs.income_expected_max));

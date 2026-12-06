@@ -32,6 +32,7 @@ export const PERMISSION_DEFINITIONS = [
   { key: 'pm_print_export', label: 'إدارة العقارات: الطباعة والتصدير' },
   { key: 'pm_delete', label: 'إدارة العقارات: الحذف إلى سلة المحذوفات' },
   { key: 'pm_restore', label: 'إدارة العقارات: الاستعادة من سلة المحذوفات' },
+  { key: 'pm_permanent_delete', label: 'إدارة العقارات: الحذف النهائي وإفراغ السلة' },
   { key: 'view_audit_logs', label: 'الاطلاع على سجل العمليات' },
   { key: 'audit_print', label: 'طباعة سجل العمليات' },
   { key: 'audit_export', label: 'تصدير سجل العمليات' },

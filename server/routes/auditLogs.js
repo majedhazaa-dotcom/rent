@@ -2,20 +2,9 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { db } from '../db/database.js';
 import { requireAuth, logAudit } from '../middleware/auth.js';
+import { translateAuditAction, translateAuditSection } from '../../shared/auditLabels.js';
 
 const router = express.Router();
-
-const SECTION_LABELS = {
-  property: 'العقارات',
-  client_request: 'طلبات العملاء',
-  client: 'العملاء',
-  match_opportunity: 'المطابقة والفرص العقارية',
-  user: 'المستخدمون والصلاحيات',
-  internal_job_role: 'المستخدمون والصلاحيات',
-  dispatch: 'الإرسال الموحد',
-  report: 'التقارير والإحصائيات',
-  audit_log: 'سجل العمليات',
-};
 
 const requireAuditPerm = (permKey) => (req, res, next) => {
   if (req.user?.user_type === 'external' || req.user?.cooperating_office_id) {
@@ -44,7 +33,9 @@ router.get('/', requireAuth, requireAuditPerm('view_audit_logs'), (req, res) => 
     ...l,
     user_name: l.user_name || l.joined_user_name || 'النظام',
     user_type: l.user_type || l.joined_user_type || 'internal',
-    section: l.section || SECTION_LABELS[l.entity_type] || l.entity_type || '',
+    section: translateAuditSection(l.section, l.entity_type),
+    action: translateAuditAction(l.action),
+    raw_action: l.action,
   }));
 
   const qCode = String(code || '').trim().toLowerCase();

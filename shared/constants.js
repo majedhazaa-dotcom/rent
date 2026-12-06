@@ -1,10 +1,17 @@
 export const OPERATION_TYPES = [
   { value: 'sale', label: 'بيع' },
-  { value: 'buy', label: 'شراء' },
-  { value: 'rent', label: 'تأجير' },
-  { value: 'other', label: 'أخرى' },
   { value: 'exchange', label: 'بدل' },
+  { value: 'rent', label: 'إيجار' },
 ];
+
+export const LEGACY_OPERATION_LABELS = {
+  buy: 'شراء',
+  other: 'أخرى',
+};
+
+export function getOperationLabel(val) {
+  return OPERATION_TYPES.find((o) => o.value === val)?.label || LEGACY_OPERATION_LABELS[val] || val || '';
+}
 
 export const PROPERTY_TYPES = [
   { value: 'land', label: 'أرض', code: 'L', category: 'land' },

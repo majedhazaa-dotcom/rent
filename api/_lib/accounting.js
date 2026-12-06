@@ -1,6 +1,7 @@
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_REVENUE_CATEGORIES,
+  DEFAULT_RECEIPT_REASONS,
   numberToArabicWords,
   calculateDealCommission,
 } from '../../shared/accountingHelpers.js';
@@ -31,6 +32,11 @@ async function ensureSeededSb(sb) {
     ];
     await sb.from('acc_categories').upsert(rows, { onConflict: 'kind,name', ignoreDuplicates: true });
   }
+  const { count: rrCount } = await sb.from('acc_categories').select('*', { count: 'exact', head: true }).eq('kind', 'receipt_reason');
+  if (!rrCount) {
+    const rrRows = DEFAULT_RECEIPT_REASONS.map((n, i) => ({ kind: 'receipt_reason', name: n, is_active: true, is_system: true, sort_order: i + 1 }));
+    await sb.from('acc_categories').upsert(rrRows, { onConflict: 'kind,name', ignoreDuplicates: true });
+  }
   const { count: accCount } = await sb.from('acc_accounts').select('*', { count: 'exact', head: true });
   if (!accCount) {
     await sb.from('acc_accounts').insert([
@@ -42,6 +48,14 @@ async function ensureSeededSb(sb) {
 
 function genCode(prefix) {
   return `${prefix}-${Date.now().toString().slice(-7)}`;
+}
+
+async function assertMonthOpenSb(sb, dateStr) {
+  const monthKey = String(dateStr || new Date().toISOString().slice(0, 10)).slice(0, 7);
+  const { data: mc } = await sb.from('acc_month_closures').select('status').eq('month_key', monthKey).maybeSingle();
+  if (mc && mc.status === 'closed') {
+    throw new Error(`الشهر المالي (${monthKey}) مقفل ولا يمكن التعديل أو الإضافة عليه إلا بعد إعادة فتحه من الإدارة`);
+  }
 }
 
 export function registerAccountingRoutes(app, { requireAuth, getSupabase, logAudit }) {
@@ -228,7 +242,7 @@ export function registerAccountingRoutes(app, { requireAuth, getSupabase, logAud
     if (error) return res.status(400).json({ error: error.message });
 
     if (calc.villa_share_amount > 0) {
-      const revCat = b.is_external_deal ? 'عمولات الصفقات الخارجية' : (calc.parties.length ? 'عمولات الصفقات المشتركة' : (b.operation_type === 'rent' ? 'عمولات تأجير العقارات' : 'عمولات بيع العقارات'));
+      const revCat = b.is_external_deal ? 'عمولات الصفقات الخارجية' : (calc.parties.length ? 'عمولات الصفقات المشتركة' : (b.operation_type === 'rent' ? 'عمولات تأجير العقارات' : (b.operation_type === 'exchange' ? 'عمولات البدل العقاري' : 'عمولات بيع العقارات')));
       const revStatus = remainingAmt <= 0 ? 'received' : (receivedAmt > 0 ? 'partial' : 'due');
       await sb.from('acc_revenues').insert({
         rev_code: genCode('REV'), category_name: revCat, deal_id: deal.id, amount: calc.villa_share_amount,
@@ -341,21 +355,37 @@ export function registerAccountingRoutes(app, { requireAuth, getSupabase, logAud
     if (!hasPerm(req.user, 'acc_vouchers')) return res.status(403).json({ error: 'لا تملك صلاحية إصدار السندات' });
     const sb = getSupabase();
     const b = req.body || {};
+    const vDate = b.voucher_date || new Date().toISOString().slice(0, 10);
+    try { await assertMonthOpenSb(sb, vDate); } catch (e) { return res.status(400).json({ error: e.message }); }
     const vType = b.voucher_type === 'payment' ? 'payment' : 'receipt';
     const amt = Number(b.amount);
     const accId = Number(b.account_id);
-    if (!(amt > 0) || !accId || !String(b.party_name || '').trim()) return res.status(400).json({ error: 'يرجى إدخال الاسم والمبلغ والحساب المالي' });
+    const reason = String(b.reason || '').trim();
+    if (!(amt > 0) || !accId || !String(b.party_name || '').trim() || !reason) {
+      return res.status(400).json({ error: 'يرجى إدخال الاسم والمبلغ وسبب السند والحساب المالي' });
+    }
+    const { data: acc } = await sb.from('acc_accounts').select('id, account_type, current_balance').eq('id', accId).maybeSingle();
+    if (!acc) return res.status(404).json({ error: 'الحساب المالي غير موجود' });
+
+    if (b.receivable_id) {
+      const { data: recCheck } = await sb.from('acc_receivables').select('status, remaining_amount').eq('id', Number(b.receivable_id)).maybeSingle();
+      if (recCheck && (recCheck.status === 'settled' || Number(recCheck.remaining_amount) <= 0)) {
+        return res.status(409).json({ error: 'هذا المستحق مسدد بالكامل مسبقاً ولا يمكن تكرار تحصيله أو صرفه' });
+      }
+    }
+
     const code = genCode(vType === 'receipt' ? 'RV' : 'PV');
     const words = numberToArabicWords(amt);
+    const paymentMethod = String(b.payment_method || (acc.account_type === 'bank' ? 'بنكي' : 'نقدي'));
+    const catName = String(b.category_name || reason);
     const { data } = await sb.from('acc_vouchers').insert({
-      voucher_code: code, voucher_type: vType, voucher_date: b.voucher_date || new Date().toISOString().slice(0, 10),
-      party_name: String(b.party_name).trim(), amount: amt, amount_words: words, reason: String(b.reason || ''),
-      category_name: String(b.category_name || ''), payment_method: String(b.payment_method || 'نقدي'),
+      voucher_code: code, voucher_type: vType, voucher_date: vDate,
+      party_name: String(b.party_name).trim(), amount: amt, amount_words: words, reason,
+      category_name: catName, payment_method: paymentMethod,
       account_id: accId, deal_id: b.deal_id ? Number(b.deal_id) : null, receivable_id: b.receivable_id ? Number(b.receivable_id) : null,
       notes: String(b.notes || ''), issuer_name: req.user.full_name || 'المسؤول', created_by: req.user.id,
     }).select('id').single();
 
-    const { data: acc } = await sb.from('acc_accounts').select('current_balance').eq('id', accId).single();
     const nextBal = vType === 'receipt' ? (Number(acc.current_balance) || 0) + amt : (Number(acc.current_balance) || 0) - amt;
     await sb.from('acc_accounts').update({ current_balance: nextBal }).eq('id', accId);
 
@@ -366,10 +396,110 @@ export function registerAccountingRoutes(app, { requireAuth, getSupabase, logAud
         const newRem = Math.max(0, (Number(rec.total_amount) || 0) - newPaid);
         await sb.from('acc_receivables').update({ paid_amount: newPaid, remaining_amount: newRem, status: newRem <= 0 ? 'settled' : 'partial' }).eq('id', rec.id);
       }
+    } else if (!b.deal_id && reason !== 'تسوية مستحقات مالية') {
+      if (vType === 'receipt') {
+        await sb.from('acc_revenues').insert({
+          rev_code: genCode('REV'), category_name: catName, amount: amt, received_amount: amt, remaining_amount: 0,
+          status: 'received', rev_date: vDate, payer_name: String(b.party_name).trim(), payment_method: paymentMethod,
+          account_id: accId, notes: `من سند قبض ${code}`, created_by: req.user.id, created_by_name: req.user.full_name || '',
+        });
+      } else {
+        await sb.from('acc_expenses').insert({
+          exp_code: genCode('EXP'), category_name: catName, amount: amt, paid_amount: amt, remaining_amount: 0,
+          status: 'paid', exp_date: vDate, beneficiary_name: String(b.party_name).trim(), payment_method: paymentMethod,
+          account_id: accId, notes: `من سند صرف ${code}`, created_by: req.user.id, created_by_name: req.user.full_name || '',
+        });
+      }
     }
 
-    await logAudit(req.user.id, 'acc_voucher_issued', 'acc_vouchers', data.id, `إصدار ${vType === 'receipt' ? 'سند قبض' : 'سند صرف'} ${code} بمبلغ ${amt} د.ك`);
+    await logAudit(req.user.id, 'acc_voucher_created', 'acc_vouchers', data.id, `إصدار ${vType === 'receipt' ? 'سند قبض' : 'سند صرف'} ${code} بمبلغ ${amt} د.ك`);
     res.status(201).json({ id: data.id, voucher_code: code, amount_words: words, message: `تم اعتماد السند ${code} وتحديث الأرصدة` });
+  });
+
+  app.put('/api/accounting/vouchers/:id', requireAuth, isInternalOnly, async (req, res) => {
+    if (!hasPerm(req.user, 'acc_edit')) return res.status(403).json({ error: 'لا تملك صلاحية تعديل السندات المالية' });
+    const sb = getSupabase();
+    const id = Number(req.params.id);
+    const { data: old } = await sb.from('acc_vouchers').select('*').eq('id', id).maybeSingle();
+    if (!old) return res.status(404).json({ error: 'السند غير موجود' });
+    if (old.is_cancelled) return res.status(400).json({ error: 'لا يمكن تعديل سند ملغى' });
+
+    const b = req.body || {};
+    const newDate = b.voucher_date || old.voucher_date;
+    try {
+      await assertMonthOpenSb(sb, old.voucher_date);
+      await assertMonthOpenSb(sb, newDate);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+
+    const newAmt = b.amount !== undefined ? Number(b.amount) : Number(old.amount);
+    const newAccId = b.account_id !== undefined ? Number(b.account_id) : Number(old.account_id);
+    const newParty = String(b.party_name ?? old.party_name).trim();
+    const newReason = String(b.reason ?? old.reason).trim();
+    const editReason = String(b.edit_reason || '').trim();
+    if (!(newAmt > 0) || !newAccId || !newParty || !newReason) {
+      return res.status(400).json({ error: 'يرجى استكمال الاسم والمبلغ وسبب السند والحساب المالي' });
+    }
+    if (!editReason) return res.status(400).json({ error: 'يرجى كتابة سبب التعديل لحفظه في سجل العمليات' });
+
+    const newRecId = b.receivable_id !== undefined ? (b.receivable_id ? Number(b.receivable_id) : null) : old.receivable_id;
+    const newCat = String(b.category_name ?? newReason);
+    const newMethod = String(b.payment_method ?? old.payment_method);
+    const newNotes = String(b.notes ?? old.notes);
+    const newWords = numberToArabicWords(newAmt);
+    const oldAmt = Number(old.amount) || 0;
+
+    const { data: oldAcc } = await sb.from('acc_accounts').select('current_balance').eq('id', old.account_id).maybeSingle();
+    if (oldAcc) {
+      const revBal = old.voucher_type === 'receipt' ? (Number(oldAcc.current_balance) || 0) - oldAmt : (Number(oldAcc.current_balance) || 0) + oldAmt;
+      await sb.from('acc_accounts').update({ current_balance: revBal }).eq('id', old.account_id);
+    }
+    const { data: newAcc } = await sb.from('acc_accounts').select('current_balance').eq('id', newAccId).maybeSingle();
+    if (newAcc) {
+      const appBal = old.voucher_type === 'receipt' ? (Number(newAcc.current_balance) || 0) + newAmt : (Number(newAcc.current_balance) || 0) - newAmt;
+      await sb.from('acc_accounts').update({ current_balance: appBal }).eq('id', newAccId);
+    }
+
+    if (old.receivable_id) {
+      const { data: oldRec } = await sb.from('acc_receivables').select('*').eq('id', old.receivable_id).maybeSingle();
+      if (oldRec) {
+        const revPaid = Math.max(0, (Number(oldRec.paid_amount) || 0) - oldAmt);
+        const revRem = Math.max(0, (Number(oldRec.total_amount) || 0) - revPaid);
+        await sb.from('acc_receivables').update({ paid_amount: revPaid, remaining_amount: revRem, status: revRem <= 0 ? 'settled' : (revPaid > 0 ? 'partial' : 'pending') }).eq('id', oldRec.id);
+      }
+    }
+    if (newRecId) {
+      const { data: newRec } = await sb.from('acc_receivables').select('*').eq('id', newRecId).maybeSingle();
+      if (newRec) {
+        const updPaid = (Number(newRec.paid_amount) || 0) + newAmt;
+        const updRem = Math.max(0, (Number(newRec.total_amount) || 0) - updPaid);
+        await sb.from('acc_receivables').update({ paid_amount: updPaid, remaining_amount: updRem, status: updRem <= 0 ? 'settled' : 'partial' }).eq('id', newRec.id);
+      }
+    }
+
+    await sb.from('acc_vouchers').update({
+      voucher_date: newDate, party_name: newParty, amount: newAmt, amount_words: newWords,
+      reason: newReason, category_name: newCat, payment_method: newMethod,
+      account_id: newAccId, receivable_id: newRecId, notes: newNotes,
+    }).eq('id', id);
+
+    if (old.voucher_type === 'receipt') {
+      await sb.from('acc_revenues').update({ amount: newAmt, received_amount: newAmt, rev_date: newDate, payer_name: newParty, category_name: newCat, payment_method: newMethod, account_id: newAccId }).eq('notes', `من سند قبض ${old.voucher_code}`);
+    } else {
+      await sb.from('acc_expenses').update({ amount: newAmt, paid_amount: newAmt, exp_date: newDate, beneficiary_name: newParty, category_name: newCat, payment_method: newMethod, account_id: newAccId }).eq('notes', `من سند صرف ${old.voucher_code}`);
+    }
+
+    await logAudit(
+      req.user.id,
+      'acc_voucher_updated',
+      'acc_vouchers',
+      id,
+      `تعديل السند ${old.voucher_code} — السبب: ${editReason}`,
+      JSON.stringify({ amount: oldAmt, party_name: old.party_name, reason: old.reason, account_id: old.account_id, voucher_date: old.voucher_date }),
+      JSON.stringify({ amount: newAmt, party_name: newParty, reason: newReason, account_id: newAccId, voucher_date: newDate, edit_reason: editReason })
+    );
+    res.json({ message: `تم تعديل السند ${old.voucher_code} وتحديث الأرصدة بنجاح` });
   });
 
   app.post('/api/accounting/employees', requireAuth, isInternalOnly, async (req, res) => {
@@ -441,69 +571,124 @@ export function registerAccountingRoutes(app, { requireAuth, getSupabase, logAud
     const bonuses = b.bonuses !== undefined ? Number(b.bonuses) : Number(row.bonuses);
     const deductions = b.deductions !== undefined ? Number(b.deductions) : Number(row.deductions);
     const netDue = b.status === 'stopped' ? 0 : Math.max(0, Number(row.base_salary) + Number(row.allowances) + bonuses - deductions);
-    let paidAmt = Number(row.paid_amount);
+    let paidAmt = Number(row.paid_amount) || 0;
+    let bankPaidAmt = Number(row.bank_paid_amount) || 0;
+    let cashPaidAmt = Number(row.cash_paid_amount) || 0;
+    let bankAccId = row.bank_account_id || null;
+    let cashAccId = row.cash_account_id || null;
     let status = b.status || row.status;
     let paidDate = row.paid_date;
-    const payNow = Number(b.pay_amount) || 0;
-    if (payNow > 0) {
-      if (row.status === 'paid' || Number(row.remaining_amount) <= 0) {
+
+    const hasSplit = b.bank_amount !== undefined || b.cash_amount !== undefined;
+    const bankPay = hasSplit ? Math.max(0, Number(b.bank_amount) || 0) : 0;
+    const cashPay = hasSplit ? Math.max(0, Number(b.cash_amount) || 0) : 0;
+    const singlePay = !hasSplit ? Math.max(0, Number(b.pay_amount) || 0) : 0;
+    const totalPayNow = hasSplit ? (bankPay + cashPay) : singlePay;
+
+    if (totalPayNow > 0) {
+      const currentRem = Math.max(0, netDue - paidAmt);
+      if (row.status === 'paid' || currentRem <= 0) {
         return res.status(409).json({ error: `تم صرف راتب ${row.employee_name} لشهر ${row.month_key} مسبقاً` });
       }
-      if (!b.account_id) return res.status(400).json({ error: 'يرجى تحديد الصندوق أو الحساب البنكي لصرف الراتب' });
-      paidAmt += payNow;
+      if (totalPayNow > currentRem + 0.001) {
+        return res.status(400).json({ error: 'المبلغ المدفوع يتجاوز المتبقي من صافي الراتب' });
+      }
+      if (hasSplit) {
+        if (bankPay > 0 && !b.bank_account_id) return res.status(400).json({ error: 'يرجى تحديد الحساب البنكي للجزء البنكي' });
+        if (cashPay > 0 && !b.cash_account_id) return res.status(400).json({ error: 'يرجى تحديد الصندوق النقدي للجزء النقدي' });
+      } else if (!b.account_id) {
+        return res.status(400).json({ error: 'يرجى تحديد الصندوق أو الحساب البنكي لصرف الراتب' });
+      }
+
       paidDate = new Date().toISOString().slice(0, 10);
-      const { data: acc } = await sb.from('acc_accounts').select('current_balance').eq('id', Number(b.account_id)).single();
-      await sb.from('acc_accounts').update({ current_balance: (Number(acc.current_balance) || 0) - payNow }).eq('id', Number(b.account_id));
-      await sb.from('acc_expenses').insert({
-        exp_code: genCode('EXP'), category_name: 'رواتب الموظفين', amount: payNow, paid_amount: payNow,
-        remaining_amount: 0, status: 'paid', exp_date: paidDate, beneficiary_name: row.employee_name,
-        payment_method: b.payment_method || row.payment_method, account_id: Number(b.account_id),
-        notes: `صرف راتب شهر ${row.month_key}`, created_by: req.user.id, created_by_name: req.user.full_name || '',
-      });
-      await sb.from('acc_vouchers').insert({
-        voucher_code: genCode('PV'), voucher_type: 'payment', voucher_date: paidDate, party_name: row.employee_name,
-        amount: payNow, amount_words: numberToArabicWords(payNow), reason: `صرف راتب شهر ${row.month_key}`,
-        category_name: 'رواتب الموظفين', payment_method: b.payment_method || row.payment_method,
-        account_id: Number(b.account_id), notes: 'سند صرف راتب تلقائي', issuer_name: req.user.full_name || 'المسؤول', created_by: req.user.id,
-      });
+      const parts = hasSplit
+        ? [
+            ...(bankPay > 0 ? [{ amt: bankPay, accId: Number(b.bank_account_id), method: 'تحويل بنكي', isBank: true }] : []),
+            ...(cashPay > 0 ? [{ amt: cashPay, accId: Number(b.cash_account_id), method: 'نقدي', isBank: false }] : []),
+          ]
+        : [{ amt: singlePay, accId: Number(b.account_id), method: b.payment_method || row.payment_method || 'تحويل بنكي', isBank: (b.payment_method || row.payment_method) !== 'نقدي' }];
+
+      for (const p of parts) {
+        const { data: acc } = await sb.from('acc_accounts').select('current_balance').eq('id', p.accId).single();
+        await sb.from('acc_accounts').update({ current_balance: (Number(acc.current_balance) || 0) - p.amt }).eq('id', p.accId);
+        await sb.from('acc_expenses').insert({
+          exp_code: genCode('EXP'), category_name: 'رواتب الموظفين', amount: p.amt, paid_amount: p.amt,
+          remaining_amount: 0, status: 'paid', exp_date: paidDate, beneficiary_name: row.employee_name,
+          payment_method: p.method, account_id: p.accId,
+          notes: `صرف راتب شهر ${row.month_key}`, created_by: req.user.id, created_by_name: req.user.full_name || '',
+        });
+        await sb.from('acc_vouchers').insert({
+          voucher_code: genCode('PV'), voucher_type: 'payment', voucher_date: paidDate, party_name: row.employee_name,
+          amount: p.amt, amount_words: numberToArabicWords(p.amt), reason: `صرف راتب شهر ${row.month_key}`,
+          category_name: 'رواتب الموظفين', payment_method: p.method,
+          account_id: p.accId, notes: `سند صرف راتب تلقائي (${p.method})`, issuer_name: req.user.full_name || 'المسؤول', created_by: req.user.id,
+        });
+        if (p.isBank) {
+          bankPaidAmt += p.amt;
+          bankAccId = p.accId;
+        } else {
+          cashPaidAmt += p.amt;
+          cashAccId = p.accId;
+        }
+      }
+      paidAmt += totalPayNow;
     }
+
     const rem = status === 'stopped' ? 0 : Math.max(0, netDue - paidAmt);
     if (status !== 'held' && status !== 'stopped') status = rem <= 0 && netDue > 0 ? 'paid' : (paidAmt > 0 ? 'partial' : 'pending');
+    const finalMethod = bankPaidAmt > 0 && cashPaidAmt > 0 ? 'مختلط (بنكي + نقدي)' : (b.payment_method || row.payment_method);
     await sb.from('acc_payroll_runs').update({
       bonuses, deductions, net_due: netDue, paid_amount: paidAmt, remaining_amount: rem,
-      status, paid_date: paidDate, payment_method: b.payment_method || row.payment_method, notes: b.notes !== undefined ? String(b.notes) : row.notes,
+      bank_paid_amount: bankPaidAmt, cash_paid_amount: cashPaidAmt, bank_account_id: bankAccId, cash_account_id: cashAccId,
+      status, paid_date: paidDate, payment_method: finalMethod, notes: b.notes !== undefined ? String(b.notes) : row.notes,
     }).eq('id', id);
-    await logAudit(req.user.id, 'acc_payroll_updated', 'acc_payroll_runs', id, `تحديث/صرف راتب ${row.employee_name} (${row.month_key})`);
+    await logAudit(req.user.id, totalPayNow > 0 ? 'acc_payroll_paid' : 'acc_payroll_updated', 'acc_payroll_runs', id, `تحديث/صرف راتب ${row.employee_name} (${row.month_key})`);
     res.json({ message: 'تم تحديث سجل الراتب بنجاح' });
   });
 
   app.post('/api/accounting/payroll/bulk-pay', requireAuth, isInternalOnly, async (req, res) => {
     if (!hasPerm(req.user, 'acc_payroll')) return res.status(403).json({ error: 'غير مصرح' });
     const sb = getSupabase();
-    const { ids = [], account_id } = req.body || {};
+    const { ids = [], account_id, pay_all_ready = false, month_key, payment_method } = req.body || {};
     const accId = Number(account_id);
-    if (!accId || !Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'حدد الموظفين والحساب المالي' });
+    if (!accId) return res.status(400).json({ error: 'يرجى تحديد الحساب البنكي أو الصندوق لصرف الرواتب' });
+    let targetIds = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [];
+    if (pay_all_ready && month_key) {
+      const { data: readyRows } = await sb.from('acc_payroll_runs').select('id').eq('month_key', String(month_key)).in('status', ['pending', 'partial']).gt('remaining_amount', 0);
+      targetIds = (readyRows || []).map((r) => r.id);
+    }
+    if (!targetIds.length) return res.status(400).json({ error: 'لا توجد رواتب جاهزة للصرف' });
+    const { data: accInfo } = await sb.from('acc_accounts').select('id, account_type').eq('id', accId).maybeSingle();
+    const methodLabel = payment_method || (accInfo?.account_type === 'cash' ? 'نقدي' : 'تحويل بنكي');
     let paidCount = 0;
     const today = new Date().toISOString().slice(0, 10);
-    for (const rawId of ids) {
+    for (const rawId of targetIds) {
       const { data: row } = await sb.from('acc_payroll_runs').select('*').eq('id', Number(rawId)).maybeSingle();
-      if (!row || row.status === 'paid' || row.status === 'stopped' || Number(row.remaining_amount) <= 0) continue;
+      if (!row || row.status === 'paid' || row.status === 'stopped' || row.status === 'held' || Number(row.remaining_amount) <= 0) continue;
       const amt = Number(row.remaining_amount);
       const { data: acc } = await sb.from('acc_accounts').select('current_balance').eq('id', accId).single();
       await sb.from('acc_accounts').update({ current_balance: (Number(acc.current_balance) || 0) - amt }).eq('id', accId);
       await sb.from('acc_expenses').insert({
         exp_code: genCode('EXP'), category_name: 'رواتب الموظفين', amount: amt, paid_amount: amt,
         remaining_amount: 0, status: 'paid', exp_date: today, beneficiary_name: row.employee_name,
-        payment_method: row.payment_method, account_id: accId, notes: `صرف جماعي لراتب ${row.month_key}`,
+        payment_method: methodLabel, account_id: accId, notes: `صرف جماعي لراتب ${row.month_key}`,
         created_by: req.user.id, created_by_name: req.user.full_name || '',
       });
       await sb.from('acc_vouchers').insert({
         voucher_code: genCode('PV'), voucher_type: 'payment', voucher_date: today, party_name: row.employee_name,
         amount: amt, amount_words: numberToArabicWords(amt), reason: `صرف راتب شهر ${row.month_key}`,
-        category_name: 'رواتب الموظفين', payment_method: row.payment_method, account_id: accId,
+        category_name: 'رواتب الموظفين', payment_method: methodLabel, account_id: accId,
         notes: 'سند صرف راتب جماعي تلقائي', issuer_name: req.user.full_name || 'المسؤول', created_by: req.user.id,
       });
-      await sb.from('acc_payroll_runs').update({ paid_amount: row.net_due, remaining_amount: 0, status: 'paid', paid_date: today }).eq('id', row.id);
+      const isBank = accInfo?.account_type !== 'cash';
+      await sb.from('acc_payroll_runs').update({
+        paid_amount: row.net_due, remaining_amount: 0,
+        bank_paid_amount: (Number(row.bank_paid_amount) || 0) + (isBank ? amt : 0),
+        cash_paid_amount: (Number(row.cash_paid_amount) || 0) + (isBank ? 0 : amt),
+        bank_account_id: row.bank_account_id || (isBank ? accId : null),
+        cash_account_id: row.cash_account_id || (isBank ? null : accId),
+        status: 'paid', paid_date: today, payment_method: methodLabel,
+      }).eq('id', row.id);
       paidCount++;
     }
     await logAudit(req.user.id, 'acc_payroll_bulk_paid', 'acc_payroll_runs', null, `صرف رواتب جماعي (${paidCount} موظف)`);

@@ -1,7 +1,10 @@
-import { OPERATION_TYPES, PROPERTY_TYPE_MAP, FOLLOW_UP_STATUSES } from './constants.js';
+import { OPERATION_TYPES, LEGACY_OPERATION_LABELS, PROPERTY_TYPE_MAP, FOLLOW_UP_STATUSES } from './constants.js';
 import { requestStatusLabel } from './requestRules.js';
 
-const OP_MAP = Object.fromEntries(OPERATION_TYPES.map((o) => [o.value, o.label]));
+const OP_MAP = {
+  ...LEGACY_OPERATION_LABELS,
+  ...Object.fromEntries(OPERATION_TYPES.map((o) => [o.value, o.label])),
+};
 const STATUS_MAP = Object.fromEntries(FOLLOW_UP_STATUSES.map((s) => [s.value, s.label]));
 const parseJson = (raw, fallback) => {
   if (raw && typeof raw === 'object') return raw;
@@ -229,7 +232,7 @@ export function runUnifiedReport({
     const filtered = requests
       .filter((r) => !r.is_draft && !r.is_deleted)
       .filter((r) => !f.property_type || r.property_type === f.property_type)
-      .filter((r) => !f.operation_type || r.operation_type === f.operation_type)
+      .filter((r) => !f.operation_type || r.operation_type === f.operation_type || (f.operation_type === 'sale' && r.operation_type === 'buy'))
       .filter((r) => !f.status || r.status === f.status)
       .filter((r) => !f.source_type || r.source_type === f.source_type)
       .filter((r) => !f.staff_id || Number(r.assigned_staff_id) === Number(f.staff_id))

@@ -234,6 +234,109 @@ router.post('/property/:id/restore', requireAuth, isInternalOnly, (req, res) => 
   res.json({ message: 'تمت استعادة العقار بنجاح' });
 });
 
+function hasLinkedFinancialRecordsSqlite(propertyId) {
+  try {
+    const deal = db.prepare(`SELECT id FROM acc_deals WHERE property_id = ? LIMIT 1`).get(propertyId);
+    if (deal) return true;
+  } catch {}
+  return false;
+}
+
+function permanentlyDeletePropertySqlite(propertyId) {
+  try { db.prepare(`DELETE FROM property_followups WHERE property_id = ?`).run(propertyId); } catch {}
+  try { db.prepare(`DELETE FROM property_price_history WHERE property_id = ?`).run(propertyId); } catch {}
+  try { db.prepare(`DELETE FROM property_offers WHERE property_id = ?`).run(propertyId); } catch {}
+  try { db.prepare(`DELETE FROM match_opportunities WHERE property_id = ?`).run(propertyId); } catch {}
+  try { db.prepare(`DELETE FROM dispatch_logs WHERE entity_type = 'property' AND entity_id = ?`).run(propertyId); } catch {}
+  db.prepare(`DELETE FROM properties WHERE id = ?`).run(propertyId);
+}
+
+router.delete('/property/:id/permanent', requireAuth, isInternalOnly, (req, res) => {
+  if (!hasPerm(req.user, 'pm_permanent_delete')) {
+    return res.status(403).json({ error: 'لا تملك صلاحية الحذف النهائي من قاعدة البيانات' });
+  }
+  const id = Number(req.params.id);
+  const prop = db.prepare(`SELECT id, property_code FROM properties WHERE id = ?`).get(id);
+  if (!prop) return res.status(404).json({ error: 'العقار غير موجود' });
+  if (hasLinkedFinancialRecordsSqlite(id)) {
+    return res.status(409).json({ error: 'لا يمكن الحذف النهائي لوجود صفقات أو سجلات مالية مرتبطة بهذا العقار' });
+  }
+  permanentlyDeletePropertySqlite(id);
+  logAudit(req.user.id, 'pm_property_permanent_deleted', 'properties', id, `الحذف النهائي للعقار (${prop.property_code || `#${id}`}) من قاعدة البيانات`, JSON.stringify({ property_code: prop.property_code }), '');
+  res.json({ message: 'تم حذف العقار نهائياً من قاعدة البيانات' });
+});
+
+router.post('/trash/bulk-permanent-delete', requireAuth, isInternalOnly, (req, res) => {
+  if (!hasPerm(req.user, 'pm_permanent_delete')) {
+    return res.status(403).json({ error: 'لا تملك صلاحية الحذف النهائي من قاعدة البيانات' });
+  }
+  const { entity = 'property', ids = [] } = req.body || {};
+  const idList = (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
+  if (!idList.length) return res.status(400).json({ error: 'يرجى تحديد سجل واحد على الأقل' });
+
+  const deleted = [];
+  const skipped = [];
+  if (entity === 'request') {
+    for (const id of idList) {
+      try { db.prepare(`DELETE FROM match_opportunities WHERE request_id = ?`).run(id); } catch {}
+      db.prepare(`DELETE FROM client_requests WHERE id = ?`).run(id);
+      deleted.push(id);
+    }
+  } else {
+    for (const id of idList) {
+      if (hasLinkedFinancialRecordsSqlite(id)) {
+        skipped.push(id);
+      } else {
+        permanentlyDeletePropertySqlite(id);
+        deleted.push(id);
+      }
+    }
+  }
+  logAudit(req.user.id, 'pm_trash_bulk_deleted', entity === 'request' ? 'client_requests' : 'properties', null, `حذف نهائي جماعي (${deleted.length} تم حذفه، ${skipped.length} مرتبط بسجلات مالية)`, '', JSON.stringify({ deleted, skipped }));
+  res.json({
+    deletedCount: deleted.length,
+    skippedCount: skipped.length,
+    message: skipped.length > 0
+      ? `تم حذف ${deleted.length} سجل نهائياً، وتم استثناء ${skipped.length} عقار لارتباطه بصفقات أو سجلات مالية`
+      : `تم حذف ${deleted.length} سجل نهائياً من قاعدة البيانات`,
+  });
+});
+
+router.post('/trash/empty', requireAuth, isInternalOnly, (req, res) => {
+  if (!hasPerm(req.user, 'pm_permanent_delete')) {
+    return res.status(403).json({ error: 'لا تملك صلاحية إفراغ سلة المحذوفات' });
+  }
+  const { entity = 'property' } = req.body || {};
+  const deleted = [];
+  const skipped = [];
+  if (entity === 'request') {
+    const rows = db.prepare(`SELECT id FROM client_requests WHERE COALESCE(is_deleted, 0) = 1`).all();
+    for (const r of rows) {
+      try { db.prepare(`DELETE FROM match_opportunities WHERE request_id = ?`).run(r.id); } catch {}
+      db.prepare(`DELETE FROM client_requests WHERE id = ?`).run(r.id);
+      deleted.push(r.id);
+    }
+  } else {
+    const rows = db.prepare(`SELECT id FROM properties WHERE COALESCE(is_deleted, 0) = 1`).all();
+    for (const r of rows) {
+      if (hasLinkedFinancialRecordsSqlite(r.id)) {
+        skipped.push(r.id);
+      } else {
+        permanentlyDeletePropertySqlite(r.id);
+        deleted.push(r.id);
+      }
+    }
+  }
+  logAudit(req.user.id, 'pm_trash_emptied', entity === 'request' ? 'client_requests' : 'properties', null, `إفراغ سلة المحذوفات (${deleted.length} تم حذفه، ${skipped.length} مستثنى)`, '', JSON.stringify({ deleted, skipped }));
+  res.json({
+    deletedCount: deleted.length,
+    skippedCount: skipped.length,
+    message: skipped.length > 0
+      ? `تم إفراغ ${deleted.length} سجل نهائياً، وتم الإبقاء على ${skipped.length} عقار لارتباطه بصفقات أو سجلات مالية`
+      : `تم إفراغ سلة المحذوفات بالكامل (${deleted.length} سجل)`,
+  });
+});
+
 router.post('/request/:id/soft-delete', requireAuth, isInternalOnly, (req, res) => {
   if (!hasPerm(req.user, 'pm_delete')) return res.status(403).json({ error: 'لا تملك صلاحية الحذف' });
   const id = Number(req.params.id);

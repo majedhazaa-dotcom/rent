@@ -24,6 +24,23 @@ export const DEFAULT_REVENUE_CATEGORIES = [
   'إيرادات أخرى',
 ];
 
+export const DEFAULT_RECEIPT_REASONS = [
+  'عمولة عقارية',
+  'إيرادات أخرى',
+  'مصروفات مستردة',
+  'تسوية مستحقات مالية',
+  'أسباب أخرى',
+];
+
+export function formatKwd(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '0.000';
+  return num.toLocaleString('en-US', {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+}
+
 export function numberToArabicWords(amount) {
   const num = Number(amount);
   if (!Number.isFinite(num) || num < 0) return 'صفر دينار كويتي';

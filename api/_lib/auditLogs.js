@@ -1,16 +1,5 @@
 import crypto from 'node:crypto';
-
-const SECTION_LABELS = {
-  property: 'العقارات',
-  client_request: 'طلبات العملاء',
-  client: 'العملاء',
-  match_opportunity: 'المطابقة والفرص العقارية',
-  user: 'المستخدمون والصلاحيات',
-  internal_job_role: 'المستخدمون والصلاحيات',
-  dispatch: 'الإرسال الموحد',
-  report: 'التقارير والإحصائيات',
-  audit_log: 'سجل العمليات',
-};
+import { translateAuditAction, translateAuditSection } from '../../shared/auditLabels.js';
 
 function computeCutoffIso(preset, customBefore = '') {
   if (preset === 'custom') return customBefore ? `${customBefore}T23:59:59.999Z` : null;
@@ -41,12 +30,14 @@ export function registerAuditLogsRoutes(app, { requireAuth, getSupabase, logAudi
 
     const enriched = (logs || []).map((l) => {
       const u = uMap.get(l.user_id);
-      const sec = l.section || SECTION_LABELS[l.entity_type] || l.entity_type || '';
+      const sec = translateAuditSection(l.section, l.entity_type);
       return {
         ...l,
         user_name: l.user_name || u?.full_name || 'النظام',
         user_type: l.user_type || u?.user_type || 'internal',
         section: sec,
+        action: translateAuditAction(l.action),
+        raw_action: l.action,
       };
     });
 
