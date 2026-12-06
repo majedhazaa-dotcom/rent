@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import { db } from '../db/database.js';
 import { signToken, requireAuth, requireAdmin, normalizeJobRole } from '../middleware/auth.js';
+import { resolveEffectivePermissions, resolveDataScope } from '../../shared/permissions.js';
 
 const router = express.Router();
 
@@ -19,6 +20,9 @@ router.post('/login', (req, res) => {
     return res.status(403).json({ error: 'هذا الحساب معطل، يرجى مراجعة المدير العام' });
   }
 
+  db.prepare(`UPDATE users SET last_login_at = datetime('now') WHERE id = ?`).run(user.id);
+  const roleRow = user.internal_role_id ? db.prepare('SELECT * FROM internal_job_roles WHERE id = ?').get(user.internal_role_id) : null;
+
   const token = signToken(user);
   res.json({
     token,
@@ -30,8 +34,23 @@ router.post('/login', (req, res) => {
       job_role: normalizeJobRole(user),
       phone: user.phone,
       can_view_owner_details: Boolean(user.can_view_owner_details),
+      user_type: user.user_type === 'external' || user.cooperating_office_id ? 'external' : 'internal',
+      must_change_password: Boolean(user.must_change_password),
+      two_factor_enabled: Boolean(user.two_factor_enabled),
+      is_primary_admin: Boolean(user.is_primary_admin || user.username === 'admin'),
+      effective_permissions: resolveEffectivePermissions(user, roleRow),
+      effective_data_scope: resolveDataScope(user, roleRow),
     },
   });
+});
+
+router.post('/change-password', requireAuth, (req, res) => {
+  const { new_password } = req.body || {};
+  if (!new_password || String(new_password).length < 6) {
+    return res.status(400).json({ error: 'كلمة المرور الجديدة يجب ألا تقل عن 6 خانات' });
+  }
+  db.prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`).run(bcrypt.hashSync(String(new_password), 10), req.user.id);
+  res.json({ message: 'تم تغيير كلمة المرور بنجاح' });
 });
 
 router.get('/me', requireAuth, (req, res) => {

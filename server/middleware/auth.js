@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { db } from '../db/database.js';
+import { resolveEffectivePermissions, resolveDataScope } from '../../shared/permissions.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'villa-kuwait-brokerage-secret-2026';
 
@@ -30,13 +31,16 @@ export function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = db.prepare(
-      'SELECT id, username, full_name, role, job_role, phone, can_view_owner_details, is_active, cooperating_office_id FROM users WHERE id = ?'
+      'SELECT id, username, full_name, role, job_role, phone, can_view_owner_details, is_active, cooperating_office_id, user_type, internal_role_id, custom_permissions_json, data_scope, external_permissions_json, must_change_password, last_login_at, two_factor_enabled, is_primary_admin FROM users WHERE id = ?'
     ).get(payload.id);
 
     if (!user || !user.is_active) {
       return res.status(401).json({ error: 'الحساب غير نشط أو غير موجود' });
     }
+    const roleRow = user.internal_role_id ? db.prepare('SELECT * FROM internal_job_roles WHERE id = ?').get(user.internal_role_id) : null;
     user.job_role = normalizeJobRole(user);
+    user.effective_permissions = resolveEffectivePermissions(user, roleRow);
+    user.effective_data_scope = resolveDataScope(user, roleRow);
     req.user = user;
     next();
   } catch {

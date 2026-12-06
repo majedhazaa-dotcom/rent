@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { UnifiedDispatchModal } from './UnifiedDispatchModal';
+import { SectionReportButton } from './UnifiedReportsView';
 
 type TabKey = 'dashboard' | 'new' | 'requests' | 'properties' | 'partners' | 'following' | 'shared' | 'excluded' | 'results';
 
@@ -207,7 +208,10 @@ export const MatchingView: React.FC<{ onOpenProperty?: (id: number) => void }> =
             </p>
           </div>
         </div>
-        <button type="button" className={BTN_LIGHT} disabled={loading} onClick={() => load(true)}><RefreshCw className="w-4 h-4" /> إعادة احتساب المطابقات</button>
+        <div className="flex flex-wrap gap-2">
+          <SectionReportButton label="تقرير المطابقات" reportType="matching" />
+          <button type="button" className={BTN_LIGHT} disabled={loading} onClick={() => load(true)}><RefreshCw className="w-4 h-4" /> إعادة احتساب المطابقات</button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5">

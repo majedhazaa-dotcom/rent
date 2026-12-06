@@ -3,6 +3,7 @@ import { Building, UserCheck, Briefcase, Layers, Plus, Search, Send, Edit3, Powe
 import { apiFetch } from '../api/client';
 import { sanitizePhoneInput } from '../../shared/validationRules';
 import { UnifiedDispatchModal } from './UnifiedDispatchModal';
+import { SectionReportButton } from './UnifiedReportsView';
 
 type SourceTab = 'offices' | 'brokers' | 'staff' | 'groups';
 
@@ -167,10 +168,13 @@ export const RealEstateSourcesView: React.FC = () => {
             <p className="text-xs text-slate-500 font-bold">المكاتب المعتمدة · الوسطاء الخارجيون · موظفو فيلا · إدارة المجموعات والإرسال الموحد</p>
           </div>
         </div>
-        <button type="button" onClick={() => { setDispatchInit({}); setDispatchOpen(true); }}
-          className="px-4 py-2 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow">
-          <Send className="w-4 h-4" /> إرسال عقار / طلب عبر الواتساب
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <SectionReportButton label="تقرير المصادر والإرسال" reportType="offices_brokers" />
+          <button type="button" onClick={() => { setDispatchInit({}); setDispatchOpen(true); }}
+            className="px-4 py-2 rounded-xl bg-gradient-to-l from-[#D4AD58] to-[#F3D78D] text-[#142840] text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shadow">
+            <Send className="w-4 h-4" /> إرسال عقار / طلب عبر الواتساب
+          </button>
+        </div>
       </div>
 
       {/* Tabs + Search */}

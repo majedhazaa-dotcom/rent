@@ -21,7 +21,27 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const method = String(options.method || 'GET').toUpperCase();
+  const doFetch = () => fetch(path, { ...options, headers });
+
+  let res: Response;
+  try {
+    res = await doFetch();
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw err;
+    if (method === 'GET') {
+      try {
+        await new Promise((r) => setTimeout(r, 300));
+        res = await doFetch();
+      } catch (retryErr: any) {
+        if (retryErr?.name === 'AbortError') throw retryErr;
+        throw new Error('تعذر الاتصال بالخادم — يرجى التحقق من تشغيل الخادم أو اتصال الإنترنت');
+      }
+    } else {
+      throw new Error('تعذر الاتصال بالخادم — يرجى التحقق من تشغيل الخادم أو اتصال الإنترنت');
+    }
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err: any = new Error(data.error || 'حدث خطأ في الاتصال بالخادم');

@@ -627,6 +627,179 @@ export function initSchema() {
       UNIQUE(site_id, external_url)
     );
     CREATE INDEX IF NOT EXISTS idx_ext_results_status ON external_search_results(status, site_id);
+
+    CREATE TABLE IF NOT EXISTS saved_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      report_type TEXT NOT NULL DEFAULT 'custom',
+      filters_json TEXT NOT NULL DEFAULT '{}',
+      columns_json TEXT NOT NULL DEFAULT '[]',
+      sort_by TEXT DEFAULT 'created_at',
+      sort_dir TEXT NOT NULL DEFAULT 'desc',
+      created_by INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS internal_job_roles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      permissions_json TEXT NOT NULL DEFAULT '{}',
+      data_scope TEXT NOT NULL DEFAULT 'own' CHECK(data_scope IN ('own', 'office')),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO internal_job_roles (name, permissions_json, data_scope, is_active, is_system, sort_order) VALUES
+      ('مدير عام', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":true,"edit_own_data":true,"edit_others_data":true,"delete_data":true,"view_sources_phones":true,"matching_access":true,"dispatch_offers":true,"review_external_entries":true,"reports_view":true,"reports_print":true,"reports_export":true,"manage_users_permissions":true,"manage_settings":true,"backup_restore":true,"view_audit_logs":true}', 'office', 1, 1, 1),
+      ('مدير', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":true,"edit_own_data":true,"edit_others_data":true,"delete_data":false,"view_sources_phones":true,"matching_access":true,"dispatch_offers":true,"review_external_entries":true,"reports_view":true,"reports_print":true,"reports_export":true,"manage_users_permissions":false,"manage_settings":false,"backup_restore":false,"view_audit_logs":true}', 'office', 1, 1, 2),
+      ('مسؤول أول', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":true,"edit_own_data":true,"edit_others_data":false,"delete_data":false,"view_sources_phones":true,"matching_access":true,"dispatch_offers":true,"review_external_entries":true,"reports_view":true,"reports_print":true,"reports_export":true,"manage_users_permissions":false,"manage_settings":false,"backup_restore":false,"view_audit_logs":false}', 'office', 1, 1, 3),
+      ('مسؤول', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":true,"edit_own_data":true,"edit_others_data":false,"delete_data":false,"view_sources_phones":false,"matching_access":true,"dispatch_offers":true,"review_external_entries":false,"reports_view":true,"reports_print":true,"reports_export":false,"manage_users_permissions":false,"manage_settings":false,"backup_restore":false,"view_audit_logs":false}', 'own', 1, 1, 4),
+      ('موظف', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":true,"edit_own_data":true,"edit_others_data":false,"delete_data":false,"view_sources_phones":false,"matching_access":true,"dispatch_offers":false,"review_external_entries":false,"reports_view":false,"reports_print":false,"reports_export":false,"manage_users_permissions":false,"manage_settings":false,"backup_restore":false,"view_audit_logs":false}', 'own', 1, 1, 5),
+      ('سكرتير', '{"view_data":true,"add_property":true,"add_request":true,"search_properties":false,"edit_own_data":true,"edit_others_data":false,"delete_data":false,"view_sources_phones":false,"matching_access":false,"dispatch_offers":false,"review_external_entries":false,"reports_view":false,"reports_print":true,"reports_export":false,"manage_users_permissions":false,"manage_settings":false,"backup_restore":false,"view_audit_logs":false}', 'own', 1, 1, 6);
+  `);
+
+  const userCols2 = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  const addUCol = (col, def) => { if (!userCols2.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def};`); };
+  addUCol('user_type', "TEXT NOT NULL DEFAULT 'internal'");
+  addUCol('internal_role_id', 'INTEGER REFERENCES internal_job_roles(id) ON DELETE SET NULL');
+  addUCol('custom_permissions_json', 'TEXT');
+  addUCol('data_scope', "TEXT NOT NULL DEFAULT 'inherit'");
+  addUCol('source_kind', "TEXT DEFAULT ''");
+  addUCol('source_id', 'INTEGER');
+  addUCol('source_person_name', "TEXT DEFAULT ''");
+  addUCol('external_broker_id', 'INTEGER');
+  addUCol('external_permissions_json', `TEXT NOT NULL DEFAULT '{"add_property":false,"add_request":false}'`);
+  addUCol('must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  addUCol('last_login_at', 'TEXT');
+  addUCol('two_factor_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  addUCol('two_factor_secret', "TEXT DEFAULT ''");
+  addUCol('is_primary_admin', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(`UPDATE users SET is_primary_admin = 1 WHERE username = 'admin';`);
+
+  const auditCols2 = db.prepare('PRAGMA table_info(audit_logs)').all().map((c) => c.name);
+  const addAuditCol = (col, def) => { if (!auditCols2.includes(col)) db.exec(`ALTER TABLE audit_logs ADD COLUMN ${col} ${def};`); };
+  addAuditCol('user_name', "TEXT DEFAULT ''");
+  addAuditCol('user_type', "TEXT DEFAULT 'internal'");
+  addAuditCol('section', "TEXT DEFAULT ''");
+  addAuditCol('entity_code', "TEXT DEFAULT ''");
+  addAuditCol('entity_name', "TEXT DEFAULT ''");
+  addAuditCol('old_value', "TEXT DEFAULT ''");
+  addAuditCol('new_value', "TEXT DEFAULT ''");
+  addAuditCol('log_uid', 'TEXT');
+  db.exec(`
+    UPDATE audit_logs SET log_uid = 'legacy_' || id WHERE log_uid IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_logs_uid ON audit_logs(log_uid);
+    CREATE TRIGGER IF NOT EXISTS trg_audit_logs_immutable
+    BEFORE UPDATE ON audit_logs
+    BEGIN
+      SELECT RAISE(ABORT, 'غير مسموح بتعديل محتويات سجل العمليات');
+    END;
+  `);
+
+  const staffCols3 = db.prepare('PRAGMA table_info(our_staff)').all().map((c) => c.name);
+  if (!staffCols3.includes('color')) db.exec(`ALTER TABLE our_staff ADD COLUMN color TEXT DEFAULT '#142840';`);
+
+  const apptCols2 = db.prepare('PRAGMA table_info(appointments)').all().map((c) => c.name);
+  const addApptCol = (col, def) => { if (!apptCols2.includes(col)) db.exec(`ALTER TABLE appointments ADD COLUMN ${col} ${def};`); };
+  addApptCol('appointment_kind', "TEXT NOT NULL DEFAULT 'meeting'");
+  addApptCol('staff_ids', "TEXT NOT NULL DEFAULT '[]'");
+  addApptCol('start_at', "TEXT DEFAULT ''");
+  addApptCol('end_at', "TEXT DEFAULT ''");
+  addApptCol('is_all_day', 'INTEGER NOT NULL DEFAULT 0');
+  addApptCol('person_name', "TEXT DEFAULT ''");
+  addApptCol('person_phone', "TEXT DEFAULT ''");
+  addApptCol('location', "TEXT DEFAULT ''");
+  addApptCol('request_id', 'INTEGER REFERENCES client_requests(id) ON DELETE SET NULL');
+  addApptCol('reminder_minutes', 'INTEGER NOT NULL DEFAULT 30');
+
+  const apptSql = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'appointments'`).get()?.sql || '';
+  if (apptSql.includes("'pending', 'completed'")) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec(`
+        BEGIN;
+        CREATE TABLE appointments_rebuild (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          property_id INTEGER REFERENCES properties(id) ON DELETE CASCADE,
+          request_id INTEGER REFERENCES client_requests(id) ON DELETE SET NULL,
+          client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+          employee_id INTEGER REFERENCES users(id),
+          title TEXT NOT NULL,
+          appointment_type TEXT NOT NULL DEFAULT 'followup',
+          appointment_kind TEXT NOT NULL DEFAULT 'meeting',
+          staff_ids TEXT NOT NULL DEFAULT '[]',
+          scheduled_at TEXT NOT NULL DEFAULT '',
+          start_at TEXT DEFAULT '',
+          end_at TEXT DEFAULT '',
+          is_all_day INTEGER NOT NULL DEFAULT 0,
+          person_name TEXT DEFAULT '',
+          person_phone TEXT DEFAULT '',
+          location TEXT DEFAULT '',
+          reminder_minutes INTEGER NOT NULL DEFAULT 30,
+          status TEXT NOT NULL DEFAULT 'upcoming' CHECK(status IN ('upcoming', 'pending', 'completed', 'postponed', 'cancelled')),
+          approval_status TEXT NOT NULL DEFAULT 'pending',
+          approved_until TEXT,
+          notes TEXT DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO appointments_rebuild (id, property_id, client_id, employee_id, title, appointment_type, scheduled_at, status, approval_status, approved_until, notes, created_at)
+        SELECT id, property_id, client_id, employee_id, title, appointment_type, scheduled_at, status, approval_status, approved_until, notes, created_at FROM appointments;
+        DROP TABLE appointments;
+        ALTER TABLE appointments_rebuild RENAME TO appointments;
+        COMMIT;
+      `);
+    } catch (e) { db.exec('ROLLBACK;'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON;'); }
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS gov_transaction_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO gov_transaction_types (name, is_active, sort_order) VALUES
+      ('الترخيص التجاري', 1, 1),
+      ('ترخيص الإطفاء', 1, 2),
+      ('تجديد إقامات الموظفين', 1, 3),
+      ('أذونات العمل', 1, 4),
+      ('التراخيص والمعاملات الحكومية الأخرى', 1, 5);
+
+    CREATE TABLE IF NOT EXISTS gov_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      type_id INTEGER REFERENCES gov_transaction_types(id) ON DELETE SET NULL,
+      type_name TEXT DEFAULT '',
+      reference_number TEXT DEFAULT '',
+      issue_date TEXT NOT NULL DEFAULT '',
+      expiry_date TEXT NOT NULL,
+      assigned_user_ids TEXT NOT NULL DEFAULT '[]',
+      supervisor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      reminder_days TEXT NOT NULL DEFAULT '[30,14,7,3,1]',
+      yellow_days INTEGER NOT NULL DEFAULT 30,
+      red_days INTEGER NOT NULL DEFAULT 7,
+      notes TEXT DEFAULT '',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS gov_renewal_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL REFERENCES gov_transactions(id) ON DELETE CASCADE,
+      old_issue_date TEXT DEFAULT '',
+      old_expiry_date TEXT DEFAULT '',
+      new_issue_date TEXT DEFAULT '',
+      new_expiry_date TEXT DEFAULT '',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT DEFAULT '',
+      renewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      renewed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   const orderedSiteNatures = [
@@ -1090,4 +1263,112 @@ function migrateClientRequestsModule() {
     }
     db.prepare('UPDATE client_request_sequence SET last_number = ? WHERE id = 1').run(next);
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS managed_lists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      list_key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      label TEXT NOT NULL,
+      extra_json TEXT NOT NULL DEFAULT '{}',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(list_key, value)
+    );
+
+    CREATE TABLE IF NOT EXISTS managed_locations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      governorate TEXT NOT NULL,
+      area TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      lat REAL,
+      lng REAL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(governorate, area)
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_field_definitions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK(entity_type IN ('property', 'request')),
+      property_type TEXT NOT NULL DEFAULT 'all',
+      field_key TEXT NOT NULL,
+      label TEXT NOT NULL,
+      field_type TEXT NOT NULL DEFAULT 'text',
+      options_json TEXT NOT NULL DEFAULT '[]',
+      is_required INTEGER NOT NULL DEFAULT 0,
+      is_visible INTEGER NOT NULL DEFAULT 1,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      searchable INTEGER NOT NULL DEFAULT 0,
+      reportable INTEGER NOT NULL DEFAULT 0,
+      matchable INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(entity_type, property_type, field_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS message_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL CHECK(category IN ('whatsapp', 'property_offer', 'client_request', 'login_credentials')),
+      name TEXT NOT NULL,
+      subject TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS print_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      config_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_managed_lists_key ON managed_lists(list_key, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_managed_locations_gov ON managed_locations(governorate, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_custom_fields_entity ON custom_field_definitions(entity_type, property_type, sort_order);
+
+    CREATE TABLE IF NOT EXISTS system_backups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      backup_code TEXT NOT NULL UNIQUE,
+      backup_type TEXT NOT NULL CHECK(backup_type IN ('full', 'partial')),
+      sections_json TEXT NOT NULL DEFAULT '[]',
+      record_counts_json TEXT NOT NULL DEFAULT '{}',
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      checksum_sha256 TEXT NOT NULL,
+      encrypted_payload TEXT NOT NULL,
+      storage_location TEXT NOT NULL DEFAULT 'database',
+      status TEXT NOT NULL DEFAULT 'verified' CHECK(status IN ('verified', 'failed')),
+      is_pre_restore INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_by_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS backup_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      auto_enabled INTEGER NOT NULL DEFAULT 0,
+      schedule_type TEXT NOT NULL DEFAULT 'daily',
+      custom_days INTEGER NOT NULL DEFAULT 7,
+      max_backups INTEGER NOT NULL DEFAULT 10,
+      retention_days INTEGER NOT NULL DEFAULT 30,
+      storage_location TEXT NOT NULL DEFAULT 'database',
+      last_run_at TEXT,
+      last_status TEXT NOT NULL DEFAULT '',
+      last_message TEXT NOT NULL DEFAULT '',
+      last_backup_code TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    INSERT OR IGNORE INTO backup_settings (id, auto_enabled, schedule_type, custom_days, max_backups, retention_days, storage_location)
+    VALUES (1, 0, 'daily', 7, 10, 30, 'database');
+  `);
 }

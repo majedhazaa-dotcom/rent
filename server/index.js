@@ -15,6 +15,14 @@ import clientRequestsRoutes from './routes/clientRequests.js';
 import matchingRoutes from './routes/matching.js';
 import sourcesRoutes, { dispatchRouter } from './routes/sources.js';
 import externalSearchRoutes from './routes/externalSearch.js';
+import unifiedReportsRoutes from './routes/unifiedReports.js';
+import usersPermissionsRoutes from './routes/usersPermissions.js';
+import auditLogsRoutes from './routes/auditLogs.js';
+import appointmentsRoutes from './routes/appointments.js';
+import govRenewalsRoutes from './routes/govRenewals.js';
+import generalSettingsRoutes from './routes/generalSettings.js';
+import backupsRoutes from './routes/backups.js';
+import dashboardRoutes from './routes/dashboard.js';
 import { ensureMatchTables, syncMatches } from './utils/opportunityEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +56,14 @@ app.use('/api/matching', matchingRoutes);
 app.use('/api/sources', sourcesRoutes);
 app.use('/api/dispatch', dispatchRouter);
 app.use('/api/external-search', externalSearchRoutes);
+app.use('/api/unified-reports', unifiedReportsRoutes);
+app.use('/api/users-permissions', usersPermissionsRoutes);
+app.use('/api/audit-logs', auditLogsRoutes);
+app.use('/api/appointments', appointmentsRoutes);
+app.use('/api/gov-renewals', govRenewalsRoutes);
+app.use('/api/general-settings', generalSettingsRoutes);
+app.use('/api/backups', backupsRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/offices', officesRoutes);
 app.use('/api/deals', dealsRoutes);
 app.use('/api/reports', reportsRoutes);
@@ -56,6 +72,10 @@ app.use('/api/public/offers', publicOfferRouter);
 
 app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', system: 'فيلا لأعمال السمسرة' });
+});
+
+app.use((err, _req, res, _next) => {
+  res.status(err?.status || 500).json({ error: err?.message || 'حدث خطأ غير متوقع في الخادم' });
 });
 
 // Serve built Vite client if present

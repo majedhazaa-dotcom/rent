@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, PlusCircle, Users, Handshake,
-  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles, Search
+  BarChart3, Settings, LogOut, Menu, X, Bell, Building, ClipboardList, Sparkles, Search, Shield, History, CalendarClock, FileCheck, DatabaseBackup
 } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api/client';
 import { BrandLogo } from './components/BrandLogo';
@@ -19,8 +19,14 @@ import { ClientRequestsView } from './components/ClientRequestsView';
 import { MatchingView, NewMatchesAlert } from './components/MatchingView';
 import { RealEstateSourcesView } from './components/RealEstateSourcesView';
 import { ExternalSearchView } from './components/ExternalSearchView';
+import { UsersPermissionsView } from './components/UsersPermissionsView';
+import { AuditLogsView } from './components/AuditLogsView';
+import { AppointmentsView } from './components/AppointmentsView';
+import { GovRenewalsView, GovRenewalsHomeAlert } from './components/GovRenewalsView';
+import { GeneralSettingsView } from './components/GeneralSettingsView';
+import { BackupRestoreView, BackupHomeAlert } from './components/BackupRestoreView';
 
-type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'sources' | 'external_search' | 'deals' | 'brokers' | 'reports' | 'settings';
+type ViewKey = 'dashboard' | 'properties' | 'property_form' | 'clients' | 'client_requests' | 'matching' | 'sources' | 'external_search' | 'users_permissions' | 'audit_logs' | 'appointments' | 'gov_renewals' | 'general_settings' | 'backup_restore' | 'deals' | 'brokers' | 'reports' | 'settings';
 
 export function App() {
   const offerToken = new URLSearchParams(window.location.search).get('offer');
@@ -46,16 +52,29 @@ export function App() {
   };
 
   const loadSettings = () => {
-    apiFetch('/api/reports/settings')
+    apiFetch('/api/general-settings/public')
       .then((res) => {
-        const map: Record<string, string> = {};
-        (res.settings || []).forEach((s: any) => { map[s.key] = s.value; });
+        const map: Record<string, string> = { ...(res.settings || {}) };
+        if (res.default_print_config) {
+          map.__default_print_config = JSON.stringify(res.default_print_config);
+        }
         setCompanySettings(map);
         if (map.company_name) {
           document.title = `${map.company_name} | نظام إدارة العقارات`;
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        apiFetch('/api/reports/settings')
+          .then((res) => {
+            const map: Record<string, string> = {};
+            (res.settings || []).forEach((s: any) => { map[s.key] = s.value; });
+            setCompanySettings(map);
+            if (map.company_name) {
+              document.title = `${map.company_name} | نظام إدارة العقارات`;
+            }
+          })
+          .catch(() => {});
+      });
   };
 
   useEffect(() => {
@@ -109,20 +128,73 @@ export function App() {
     return <LoginView onSuccess={handleLoginSuccess} />;
   }
 
-  const navItems: { key: ViewKey; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
+  if (user.must_change_password) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#142840] p-4" dir="rtl">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const pwd = String(fd.get('new_password') || '');
+            if (pwd.length < 6) { window.alert('كلمة المرور يجب ألا تقل عن 6 خانات'); return; }
+            await apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ new_password: pwd }) });
+            setUser({ ...user, must_change_password: false });
+          }}
+          className="bg-white rounded-2xl border-2 border-[#D4AD58] p-6 w-full max-w-md space-y-4 text-xs"
+        >
+          <h2 className="text-lg font-black text-[#142840]">تغيير كلمة المرور المؤقتة إلزامي</h2>
+          <p className="text-slate-600 font-bold">يرجى إدخال كلمة مرور شخصية جديدة للمتابعة (6 خانات على الأقل).</p>
+          <input name="new_password" type="password" required minLength={6} placeholder="كلمة المرور الجديدة" className="w-full px-3 py-2 rounded-xl border border-[#CDD5E0]" />
+          <button type="submit" className="w-full py-2.5 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer">حفظ كلمة المرور والدخول</button>
+        </form>
+      </div>
+    );
+  }
+
+  const navItems: { key: ViewKey; label: string; icon: React.ReactNode }[] = [
     { key: 'dashboard', label: 'الرئيسية', icon: <LayoutDashboard className="w-4 h-4" /> },
     { key: 'property_form', label: 'إدخال عقار جديد', icon: <PlusCircle className="w-4 h-4" /> },
     { key: 'client_requests', label: 'طلبات العملاء', icon: <ClipboardList className="w-4 h-4" /> },
     { key: 'matching', label: 'المطابقة والفرص العقارية', icon: <Sparkles className="w-4 h-4" /> },
     { key: 'sources', label: 'المصادر العقارية', icon: <Building2 className="w-4 h-4" /> },
     { key: 'external_search', label: 'البحث العقاري الخارجي', icon: <Search className="w-4 h-4" /> },
-    { key: 'properties', label: 'العقارات والمسودات', icon: <Building2 className="w-4 h-4" /> },
-    { key: 'clients', label: 'العملاء والمطابقة', icon: <Users className="w-4 h-4" /> },
-    { key: 'deals', label: 'الصفقات والمكاتب', icon: <Handshake className="w-4 h-4" /> },
-    { key: 'brokers', label: 'المكاتب المتعاونة والوسطاء والموظفين', icon: <Building className="w-4 h-4" /> },
-    { key: 'reports', label: 'التقارير والتحليلات', icon: <BarChart3 className="w-4 h-4" /> },
-    { key: 'settings', label: 'الإعدادات والصلاحيات', icon: <Settings className="w-4 h-4" />, adminOnly: true },
+    { key: 'reports', label: 'التقارير والإحصائيات', icon: <BarChart3 className="w-4 h-4" /> },
+    { key: 'users_permissions', label: 'المستخدمون والصلاحيات', icon: <Shield className="w-4 h-4" /> },
+    { key: 'audit_logs', label: 'سجل العمليات', icon: <History className="w-4 h-4" /> },
+    { key: 'appointments', label: 'المواعيد والتذكيرات', icon: <CalendarClock className="w-4 h-4" /> },
+    { key: 'gov_renewals', label: 'المعاملات الحكومية والتجديدات', icon: <FileCheck className="w-4 h-4" /> },
+    { key: 'general_settings', label: 'الإعدادات العامة وإدارة القوائم', icon: <Settings className="w-4 h-4" /> },
+    { key: 'backup_restore', label: 'النسخ الاحتياطي واستعادة البيانات', icon: <DatabaseBackup className="w-4 h-4" /> },
   ];
+
+  const canSeeNavItem = (key: ViewKey) => {
+    const isAdmin = user.role === 'admin' || user.is_primary_admin || user.job_role === 'super_admin';
+    const isExternal = user.user_type === 'external' || Boolean(user.cooperating_office_id);
+    const p = user.effective_permissions || {};
+    if (key === 'dashboard') return true;
+    if (key === 'property_form') return isAdmin || Boolean(p.add_property);
+    if (key === 'client_requests') return isAdmin || Boolean(p.add_request || p.view_data);
+    if (isExternal) return false;
+    if (isAdmin) return true;
+    switch (key) {
+      case 'matching': return Boolean(p.matching_access);
+      case 'sources': return Boolean(p.view_sources_phones || p.view_data);
+      case 'external_search': return Boolean(p.search_properties);
+      case 'reports': return Boolean(p.reports_view);
+      case 'users_permissions': return Boolean(p.manage_users_permissions);
+      case 'audit_logs': return Boolean(p.view_audit_logs);
+      case 'appointments': return Boolean(p.appointments_view_own || p.appointments_view_team);
+      case 'gov_renewals': return Boolean(p.gov_view_own || p.gov_view_all);
+      case 'general_settings':
+        return Boolean(
+          p.manage_settings || p.settings_company || p.settings_lists || p.settings_fields ||
+          p.settings_matching || p.settings_alerts || p.settings_templates || p.settings_print || p.settings_operations
+        );
+      case 'backup_restore':
+        return Boolean(p.backup_view || p.backup_create || p.backup_restore || p.backup_export_excel || p.backup_auto_config);
+      default: return true;
+    }
+  };
 
   return (
     <div className="min-h-screen flex bg-[#F3F4F6] text-[#142840]">
@@ -149,7 +221,7 @@ export function App() {
               أولويات اليوم
             </button>
             {navItems
-              .filter((item) => !item.adminOnly || user.role === 'admin')
+              .filter((item) => canSeeNavItem(item.key))
               .map((item) => {
                 const active = view === item.key;
                 return (
@@ -252,9 +324,9 @@ export function App() {
         </header>
 
         {mobileMenuOpen && (
-          <div className="no-print lg:hidden bg-emerald-900 text-white p-3 space-y-1.5">
+          <div className="no-print lg:hidden bg-[#142840] text-white p-3 space-y-1.5 border-t border-white/10">
             {navItems
-              .filter((item) => !item.adminOnly || user.role === 'admin')
+              .filter((item) => canSeeNavItem(item.key))
               .map((item) => (
                 <button
                   key={item.key}
@@ -262,7 +334,7 @@ export function App() {
                     if (item.key === 'property_form') openNewProperty();
                     else { setView(item.key); setMobileMenuOpen(false); }
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-800"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold hover:bg-white/10"
                 >
                   {item.icon}
                   {item.label}
@@ -275,8 +347,12 @@ export function App() {
         )}
 
         <main className="flex-1 p-4 md:p-7 overflow-y-auto">
-          {view === 'dashboard' && !user.cooperating_office_id && (
-            <NewMatchesAlert onOpen={() => setView('matching')} />
+          {view === 'dashboard' && !user.cooperating_office_id && user?.user_type !== 'external' && (
+            <>
+              <NewMatchesAlert onOpen={() => setView('matching')} />
+              <GovRenewalsHomeAlert onOpen={() => setView('gov_renewals')} />
+              <BackupHomeAlert onOpen={() => setView('backup_restore')} />
+            </>
           )}
           {view === 'dashboard' && (
             <DashboardView
@@ -318,6 +394,12 @@ export function App() {
           {view === 'brokers' && <BrokersDirectoryView user={user} />}
           {view === 'sources' && <RealEstateSourcesView />}
           {view === 'external_search' && <ExternalSearchView onOpenProperty={openEditProperty} />}
+          {view === 'users_permissions' && <UsersPermissionsView user={user} />}
+          {view === 'audit_logs' && <AuditLogsView companySettings={companySettings} />}
+          {view === 'appointments' && <AppointmentsView user={user} />}
+          {view === 'gov_renewals' && <GovRenewalsView companySettings={companySettings} />}
+          {view === 'general_settings' && <GeneralSettingsView user={user} onSettingsUpdated={loadSettings} />}
+          {view === 'backup_restore' && <BackupRestoreView user={user} />}
           {view === 'reports' && (
             <ReportsAndSettingsView
               user={user}

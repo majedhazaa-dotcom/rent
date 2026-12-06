@@ -8,6 +8,16 @@ import { registerClientRequestRoutes } from './_lib/clientRequests.js';
 import { registerMatchingRoutes, syncMatchesSupabase } from './_lib/matching.js';
 import { registerSourcesRoutes } from './_lib/sources.js';
 import { registerExternalSearchRoutes } from './_lib/externalSearch.js';
+import { registerUnifiedReportsRoutes } from './_lib/unifiedReports.js';
+import { registerUsersPermissionsRoutes } from './_lib/usersPermissions.js';
+import { registerAuditLogsRoutes } from './_lib/auditLogs.js';
+import { registerAppointmentsRoutes } from './_lib/appointments.js';
+import { registerGovRenewalsRoutes } from './_lib/govRenewals.js';
+import { registerGeneralSettingsRoutes } from './_lib/generalSettings.js';
+import { registerBackupsRoutes } from './_lib/backups.js';
+import { registerDashboardRoutes } from './_lib/dashboard.js';
+import { resolveEffectivePermissions, resolveDataScope } from '../shared/permissions.js';
+import crypto from 'node:crypto';
 import {
   OPERATION_TYPES,
   PROPERTY_TYPE_MAP,
@@ -30,6 +40,22 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
 
+function verifyTotp(secretHex, code) {
+  const step = Math.floor(Date.now() / 30000);
+  const key = Buffer.from(String(secretHex || ''), 'hex');
+  if (!key.length) return false;
+  for (const offset of [-1, 0, 1]) {
+    const buf = Buffer.alloc(8);
+    buf.writeBigUInt64BE(BigInt(step + offset));
+    const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+    const pos = hmac[hmac.length - 1] & 0x0f;
+    const bin = ((hmac[pos] & 0x7f) << 24) | ((hmac[pos + 1] & 0xff) << 16) | ((hmac[pos + 2] & 0xff) << 8) | (hmac[pos + 3] & 0xff);
+    const otp = String(bin % 1000000).padStart(6, '0');
+    if (otp === String(code).trim()) return true;
+  }
+  return false;
+}
+
 // ---------- Helpers ----------
 function signToken(user) {
   return jwt.sign({ id: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
@@ -45,13 +71,20 @@ async function requireAuth(req, res, next) {
     const sb = getSupabase();
     const { data: user, error } = await sb
       .from('users')
-      .select('id, username, full_name, role, phone, can_view_owner_details, cooperating_office_id, is_active')
+      .select('id, username, full_name, role, phone, can_view_owner_details, cooperating_office_id, is_active, user_type, internal_role_id, custom_permissions_json, data_scope, external_permissions_json, must_change_password, last_login_at, two_factor_enabled, is_primary_admin')
       .eq('id', payload.id)
       .single();
 
     if (error || !user || !user.is_active) {
       return res.status(401).json({ error: 'الحساب غير نشط أو غير موجود' });
     }
+    let roleRow = null;
+    if (user.internal_role_id) {
+      const { data: r } = await sb.from('internal_job_roles').select('*').eq('id', user.internal_role_id).maybeSingle();
+      roleRow = r;
+    }
+    user.effective_permissions = resolveEffectivePermissions(user, roleRow);
+    user.effective_data_scope = resolveDataScope(user, roleRow);
     req.user = user;
     next();
   } catch {
@@ -113,6 +146,7 @@ async function logAudit(sb, userId, action, entityType, entityId = null, details
       entity_type: entityType,
       entity_id: entityId ? Number(entityId) : null,
       details,
+      log_uid: crypto.randomUUID(),
     });
   } catch {}
 }
@@ -273,6 +307,20 @@ app.post('/api/auth/login', async (req, res) => {
     }
     if (!user.is_active) return res.status(403).json({ error: 'هذا الحساب معطل، يرجى مراجعة المدير العام' });
 
+    if (user.two_factor_enabled && user.two_factor_secret) {
+      const code = String(req.body?.totp_code || '').trim();
+      if (!code) return res.status(200).json({ requires_2fa: true, message: 'يرجى إدخال رمز التحقق بخطوتين (6 أرقام)' });
+      const valid = verifyTotp(user.two_factor_secret, code);
+      if (!valid) return res.status(401).json({ error: 'رمز التحقق بخطوتين غير صحيح' });
+    }
+
+    await sb.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', user.id);
+    let roleRow = null;
+    if (user.internal_role_id) {
+      const { data: r } = await sb.from('internal_job_roles').select('*').eq('id', user.internal_role_id).maybeSingle();
+      roleRow = r;
+    }
+
     res.json({
       token: signToken(user),
       user: {
@@ -282,6 +330,12 @@ app.post('/api/auth/login', async (req, res) => {
         role: user.role,
         phone: user.phone,
         can_view_owner_details: Boolean(user.can_view_owner_details),
+        user_type: user.user_type === 'external' || user.cooperating_office_id ? 'external' : 'internal',
+        must_change_password: Boolean(user.must_change_password),
+        two_factor_enabled: Boolean(user.two_factor_enabled),
+        is_primary_admin: Boolean(user.is_primary_admin || user.username === 'admin'),
+        effective_permissions: resolveEffectivePermissions(user, roleRow),
+        effective_data_scope: resolveDataScope(user, roleRow),
       },
     });
   } catch (err) {
@@ -291,6 +345,32 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: { ...req.user, can_view_owner_details: Boolean(req.user.can_view_owner_details) } });
+});
+
+app.post('/api/auth/change-password', requireAuth, async (req, res) => {
+  const { new_password } = req.body || {};
+  if (!new_password || String(new_password).length < 6) {
+    return res.status(400).json({ error: 'كلمة المرور الجديدة يجب ألا تقل عن 6 خانات' });
+  }
+  const sb = getSupabase();
+  await sb.from('users').update({
+    password_hash: bcrypt.hashSync(String(new_password), 10),
+    must_change_password: false,
+  }).eq('id', req.user.id);
+  res.json({ message: 'تم تغيير كلمة المرور بنجاح' });
+});
+
+app.post('/api/auth/2fa/setup', requireAuth, requireAdmin, async (req, res) => {
+  const secret = crypto.randomBytes(10).toString('hex').toUpperCase();
+  const sb = getSupabase();
+  await sb.from('users').update({ two_factor_secret: secret, two_factor_enabled: true }).eq('id', req.user.id);
+  res.json({ secret, message: 'تم تفعيل التحقق بخطوتين لحساب المدير العام' });
+});
+
+app.post('/api/auth/2fa/disable', requireAuth, requireAdmin, async (req, res) => {
+  const sb = getSupabase();
+  await sb.from('users').update({ two_factor_enabled: false }).eq('id', req.user.id);
+  res.json({ message: 'تم تعطيل التحقق بخطوتين' });
 });
 
 app.get('/api/auth/users', requireAuth, async (_, res) => {
@@ -1327,6 +1407,56 @@ registerExternalSearchRoutes(app, {
   requireAuth,
   getSupabase,
   logAudit,
+});
+
+registerUnifiedReportsRoutes(app, {
+  requireAuth,
+  getSupabase,
+});
+
+registerUsersPermissionsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerAuditLogsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerAppointmentsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerGovRenewalsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerGeneralSettingsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerBackupsRoutes(app, {
+  requireAuth,
+  getSupabase,
+  logAudit,
+});
+
+registerDashboardRoutes(app, {
+  requireAuth,
+  getSupabase,
+});
+
+app.use((err, _req, res, _next) => {
+  res.status(err?.status || 500).json({ error: err?.message || 'حدث خطأ غير متوقع في الخادم' });
 });
 
 export default app;

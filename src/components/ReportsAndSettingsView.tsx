@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Settings, UserPlus, Shield, Save, Upload, RotateCcw } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { UnifiedReportsView } from './UnifiedReportsView';
 import { PROPERTY_TYPE_MAP } from '../../shared/constants.js';
 
 export const ReportsAndSettingsView: React.FC<{
@@ -52,6 +53,10 @@ export const ReportsAndSettingsView: React.FC<{
 
   const loadData = () => {
     if (mode === 'reports') {
+    return <UnifiedReportsView companySettings={companySettings} />;
+  }
+
+  if ((mode as string) === 'reports_legacy') {
       const qs = new URLSearchParams({
         period,
         ...(period === 'custom' && customFrom ? { from: customFrom } : {}),
@@ -144,6 +149,10 @@ export const ReportsAndSettingsView: React.FC<{
   };
 
   if (mode === 'reports') {
+    return <UnifiedReportsView companySettings={companySettings} />;
+  }
+
+  if ((mode as string) === 'reports_legacy') {
     if (!analytics) return <div className="p-10 text-center text-emerald-700">جاري تحميل التقارير...</div>;
     return (
       <div className="space-y-6">
