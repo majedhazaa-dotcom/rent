@@ -97,19 +97,27 @@ export function registerPropertyManagementRoutes(app, { requireAuth, getSupabase
       }));
 
     const activeProps = properties.filter((p) => !p.is_deleted && !p.is_archived && !p.is_draft);
+    const notClosed = (p) => !['sold', 'rented'].includes(p.followup_status);
     const counters = {
       total_properties: activeProps.length,
-      sale_properties: activeProps.filter((p) => p.operation_type === 'sale').length,
-      rent_properties: activeProps.filter((p) => p.operation_type === 'rent').length,
-      exchange_properties: activeProps.filter((p) => p.operation_type === 'exchange').length,
+      sale_properties: activeProps.filter((p) => p.operation_type === 'sale' && notClosed(p)).length,
+      exchange_properties: activeProps.filter((p) => p.operation_type === 'exchange' && notClosed(p)).length,
+      rent_properties: activeProps.filter((p) => p.operation_type === 'rent' && notClosed(p)).length,
       client_requests: requests.filter((r) => !r.is_deleted && !r.is_archived && !r.is_draft).length,
       available_properties: activeProps.filter((p) => (p.followup_status || 'available') === 'available').length,
       negotiating_properties: activeProps.filter((p) => p.followup_status === 'negotiating').length,
+      sold_properties: activeProps.filter((p) => p.followup_status === 'sold').length,
+      rented_properties: activeProps.filter((p) => p.followup_status === 'rented').length,
+      sold_rented_properties: activeProps.filter((p) => ['sold', 'rented'].includes(p.followup_status)).length,
       stale_properties: activeProps.filter((p) => p.is_stale).length,
       pending_approval: activeProps.filter((p) => p.approval_status === 'pending').length + requests.filter((r) => !r.is_deleted && r.approval_status === 'pending').length,
-      sold_rented_properties: activeProps.filter((p) => ['sold', 'rented'].includes(p.followup_status)).length,
       drafts: properties.filter((p) => !p.is_deleted && p.is_draft).length + requests.filter((r) => !r.is_deleted && r.is_draft).length,
     };
+
+    const [{ data: offices }, { data: brokers }] = await Promise.all([
+      sb.from('cooperating_offices').select('id, office_name').order('office_name'),
+      sb.from('external_brokers').select('id, full_name').order('full_name'),
+    ]);
 
     res.json({
       properties,
@@ -121,6 +129,8 @@ export function registerPropertyManagementRoutes(app, { requireAuth, getSupabase
         recent_viewed: parseJson(prefsRow?.recent_viewed_json, []),
       },
       staff: staff || [],
+      offices: offices || [],
+      brokers: brokers || [],
     });
   });
 

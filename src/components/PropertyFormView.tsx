@@ -115,6 +115,9 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
   const [agents, setAgents] = useState<any[]>([]);
   const [offices, setOffices] = useState<any[]>([]);
   const [externalBrokers, setExternalBrokers] = useState<any[]>([]);
+  const [quickOfficeModal, setQuickOfficeModal] = useState({ open: false, office_name: '', employee_name: '', phone: '', err: '', saving: false });
+  const [quickMemberModal, setQuickMemberModal] = useState({ open: false, employee_name: '', phone: '', err: '', saving: false });
+  const [quickBrokerModal, setQuickBrokerModal] = useState({ open: false, full_name: '', phone: '', err: '', saving: false });
 
   // UI & Edit state
   const [loading, setLoading] = useState(Boolean(propertyId));
@@ -1703,40 +1706,61 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className={LABEL_CLS}>اسم المكتب العقاري *</label>
-                      <select
-                        value={cooperatingOfficeId}
-                        onChange={(e) => {
-                          setCooperatingOfficeId(e.target.value);
-                          setCoopBrokerName('');
-                          setCoopBrokerPhone('');
-                          markDirty();
-                        }}
-                        className={`${INPUT_CLS} ${fieldErrors.cooperating_office_id ? 'border-[#DC2626]' : ''}`}
-                      >
-                        <option value="">اختر المكتب...</option>
-                        {offices.map((o) => (
-                          <option key={o.id} value={o.id}>{o.office_name}</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-1.5">
+                        <select
+                          value={cooperatingOfficeId}
+                          onChange={(e) => {
+                            setCooperatingOfficeId(e.target.value);
+                            setCoopBrokerName('');
+                            setCoopBrokerPhone('');
+                            markDirty();
+                          }}
+                          className={`${INPUT_CLS} flex-1 ${fieldErrors.cooperating_office_id ? 'border-[#DC2626]' : ''}`}
+                        >
+                          <option value="">اختر المكتب...</option>
+                          {offices.filter((o) => o.is_active !== 0 && o.is_active !== false).map((o) => (
+                            <option key={o.id} value={o.id}>{o.office_name}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setQuickOfficeModal({ open: true, office_name: '', employee_name: '', phone: '', err: '', saving: false })}
+                          className="px-2.5 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black text-xs cursor-pointer shrink-0"
+                          title="إضافة مكتب عقاري جديد"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                     <div>
-                      <label className={LABEL_CLS}>اسم الشخص التابع للمكتب *</label>
-                      <select
-                        disabled={!cooperatingOfficeId}
-                        value={coopBrokerName}
-                        onChange={(e) => {
-                          const person = officeStaffList.find((p) => p.name === e.target.value);
-                          setCoopBrokerName(e.target.value);
-                          setCoopBrokerPhone(person?.phone || '');
-                          markDirty();
-                        }}
-                        className={`${INPUT_CLS} ${fieldErrors.coop_broker_name ? 'border-[#DC2626]' : ''}`}
-                      >
-                        <option value="">{cooperatingOfficeId ? 'اختر الشخص...' : 'اختر المكتب أولاً'}</option>
-                        {officeStaffList.map((p, i) => (
-                          <option key={i} value={p.name}>{p.name}</option>
-                        ))}
-                      </select>
+                      <label className={LABEL_CLS}>اسم الموظف التابع للمكتب *</label>
+                      <div className="flex gap-1.5">
+                        <select
+                          disabled={!cooperatingOfficeId}
+                          value={coopBrokerName}
+                          onChange={(e) => {
+                            const person = officeStaffList.find((p) => p.name === e.target.value);
+                            setCoopBrokerName(e.target.value);
+                            setCoopBrokerPhone(person?.phone || '');
+                            markDirty();
+                          }}
+                          className={`${INPUT_CLS} flex-1 ${fieldErrors.coop_broker_name ? 'border-[#DC2626]' : ''}`}
+                        >
+                          <option value="">{cooperatingOfficeId ? 'اختر الموظف...' : 'اختر المكتب أولاً'}</option>
+                          {officeStaffList.map((p, i) => (
+                            <option key={i} value={p.name}>{p.name}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!cooperatingOfficeId}
+                          onClick={() => setQuickMemberModal({ open: true, employee_name: '', phone: '', err: '', saving: false })}
+                          className="px-2.5 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black text-xs cursor-pointer disabled:opacity-40 shrink-0"
+                          title="إضافة موظف للمكتب المحدد"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className={LABEL_CLS}>رقم هاتف الشخص * (8 أرقام)</label>
@@ -1761,22 +1785,32 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className={LABEL_CLS}>اسم المسوق الخارجي *</label>
-                      <select
-                        value={externalBrokerId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setExternalBrokerId(id);
-                          const br = externalBrokers.find((b) => String(b.id) === id);
-                          setExternalBrokerPhone(br?.phone || '');
-                          markDirty();
-                        }}
-                        className={`${INPUT_CLS} ${fieldErrors.external_broker_id ? 'border-[#DC2626]' : ''}`}
-                      >
-                        <option value="">اختر المسوق...</option>
-                        {externalBrokers.map((b) => (
-                          <option key={b.id} value={b.id}>{b.full_name}</option>
-                        ))}
-                      </select>
+                      <div className="flex gap-1.5">
+                        <select
+                          value={externalBrokerId}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setExternalBrokerId(id);
+                            const br = externalBrokers.find((b) => String(b.id) === id);
+                            setExternalBrokerPhone(br?.phone || '');
+                            markDirty();
+                          }}
+                          className={`${INPUT_CLS} flex-1 ${fieldErrors.external_broker_id ? 'border-[#DC2626]' : ''}`}
+                        >
+                          <option value="">اختر المسوق...</option>
+                          {externalBrokers.filter((b) => b.is_active !== 0 && b.is_active !== false).map((b) => (
+                            <option key={b.id} value={b.id}>{b.full_name}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setQuickBrokerModal({ open: true, full_name: '', phone: '', err: '', saving: false })}
+                          className="px-2.5 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black text-xs cursor-pointer shrink-0"
+                          title="إضافة مسوق خارجي جديد"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className={LABEL_CLS}>رقم هاتف المسوق الخارجي * (8 أرقام)</label>
@@ -3180,6 +3214,155 @@ export const PropertyFormView: React.FC<PropertyFormViewProps> = ({
         entityId={dispatchTarget?.id || null}
         entityCode={dispatchTarget?.code || ''}
       />
+
+      {/* Quick Add Office Modal */}
+      {quickOfficeModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setQuickOfficeModal({ ...quickOfficeModal, open: false })}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 border border-[#D4AD58]" onClick={(e) => e.stopPropagation()} dir="rtl">
+            <div className="font-black text-sm text-[#142840]">إضافة مكتب عقاري جديد</div>
+            {quickOfficeModal.err && <div className="p-2 rounded-xl bg-red-50 text-red-700 text-xs font-bold">{quickOfficeModal.err}</div>}
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className={LABEL_CLS}>اسم المكتب العقاري *</label>
+                <input value={quickOfficeModal.office_name} onChange={(e) => setQuickOfficeModal({ ...quickOfficeModal, office_name: e.target.value })} placeholder="اسم المكتب..." className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>اسم الموظف *</label>
+                <input value={quickOfficeModal.employee_name} onChange={(e) => setQuickOfficeModal({ ...quickOfficeModal, employee_name: e.target.value })} placeholder="اسم الموظف..." className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                <input type="tel" inputMode="numeric" maxLength={8} value={quickOfficeModal.phone} onChange={(e) => setQuickOfficeModal({ ...quickOfficeModal, phone: e.target.value.replace(/\D/g, '').slice(0, 8) })} placeholder="8 أرقام" className={`${INPUT_CLS} font-mono`} dir="ltr" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setQuickOfficeModal({ ...quickOfficeModal, open: false })} className="px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer">إلغاء</button>
+              <button
+                type="button"
+                disabled={quickOfficeModal.saving}
+                onClick={async () => {
+                  setQuickOfficeModal((p) => ({ ...p, err: '', saving: true }));
+                  try {
+                    const created = await apiFetch('/api/sources/offices', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        office_name: quickOfficeModal.office_name,
+                        staff_members: [{ name: quickOfficeModal.employee_name, phone: quickOfficeModal.phone, job_title: 'مسوق' }],
+                      }),
+                    });
+                    const updatedOffices = await apiFetch('/api/offices');
+                    setOffices(updatedOffices);
+                    setCooperatingOfficeId(String(created.id));
+                    setCoopBrokerName(quickOfficeModal.employee_name.trim());
+                    setCoopBrokerPhone(quickOfficeModal.phone.trim());
+                    markDirty();
+                    setQuickOfficeModal({ open: false, office_name: '', employee_name: '', phone: '', err: '', saving: false });
+                  } catch (e: any) {
+                    setQuickOfficeModal((p) => ({ ...p, err: e.message || 'تعذر الحفظ', saving: false }));
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {quickOfficeModal.saving ? 'جاري الحفظ...' : 'حفظ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Office Employee Modal */}
+      {quickMemberModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setQuickMemberModal({ ...quickMemberModal, open: false })}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 border border-[#D4AD58]" onClick={(e) => e.stopPropagation()} dir="rtl">
+            <div className="font-black text-sm text-[#142840]">إضافة موظف إلى المكتب: {offices.find((o) => String(o.id) === cooperatingOfficeId)?.office_name || ''}</div>
+            {quickMemberModal.err && <div className="p-2 rounded-xl bg-red-50 text-red-700 text-xs font-bold">{quickMemberModal.err}</div>}
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className={LABEL_CLS}>اسم الموظف *</label>
+                <input value={quickMemberModal.employee_name} onChange={(e) => setQuickMemberModal({ ...quickMemberModal, employee_name: e.target.value })} placeholder="اسم الموظف..." className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                <input type="tel" inputMode="numeric" maxLength={8} value={quickMemberModal.phone} onChange={(e) => setQuickMemberModal({ ...quickMemberModal, phone: e.target.value.replace(/\D/g, '').slice(0, 8) })} placeholder="8 أرقام" className={`${INPUT_CLS} font-mono`} dir="ltr" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setQuickMemberModal({ ...quickMemberModal, open: false })} className="px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer">إلغاء</button>
+              <button
+                type="button"
+                disabled={quickMemberModal.saving}
+                onClick={async () => {
+                  setQuickMemberModal((p) => ({ ...p, err: '', saving: true }));
+                  try {
+                    await apiFetch(`/api/sources/offices/${cooperatingOfficeId}/members`, {
+                      method: 'POST',
+                      body: JSON.stringify({ name: quickMemberModal.employee_name, phone: quickMemberModal.phone }),
+                    });
+                    const updatedOffices = await apiFetch('/api/offices');
+                    setOffices(updatedOffices);
+                    setCoopBrokerName(quickMemberModal.employee_name.trim());
+                    setCoopBrokerPhone(quickMemberModal.phone.trim());
+                    markDirty();
+                    setQuickMemberModal({ open: false, employee_name: '', phone: '', err: '', saving: false });
+                  } catch (e: any) {
+                    setQuickMemberModal((p) => ({ ...p, err: e.message || 'تعذر الحفظ', saving: false }));
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {quickMemberModal.saving ? 'جاري الحفظ...' : 'حفظ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add External Broker Modal */}
+      {quickBrokerModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setQuickBrokerModal({ ...quickBrokerModal, open: false })}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 border border-[#D4AD58]" onClick={(e) => e.stopPropagation()} dir="rtl">
+            <div className="font-black text-sm text-[#142840]">إضافة مسوّق خارجي جديد</div>
+            {quickBrokerModal.err && <div className="p-2 rounded-xl bg-red-50 text-red-700 text-xs font-bold">{quickBrokerModal.err}</div>}
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className={LABEL_CLS}>اسم المسوّق *</label>
+                <input value={quickBrokerModal.full_name} onChange={(e) => setQuickBrokerModal({ ...quickBrokerModal, full_name: e.target.value })} placeholder="اسم المسوّق..." className={INPUT_CLS} />
+              </div>
+              <div>
+                <label className={LABEL_CLS}>رقم الهاتف * (8 أرقام)</label>
+                <input type="tel" inputMode="numeric" maxLength={8} value={quickBrokerModal.phone} onChange={(e) => setQuickBrokerModal({ ...quickBrokerModal, phone: e.target.value.replace(/\D/g, '').slice(0, 8) })} placeholder="8 أرقام" className={`${INPUT_CLS} font-mono`} dir="ltr" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setQuickBrokerModal({ ...quickBrokerModal, open: false })} className="px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer">إلغاء</button>
+              <button
+                type="button"
+                disabled={quickBrokerModal.saving}
+                onClick={async () => {
+                  setQuickBrokerModal((p) => ({ ...p, err: '', saving: true }));
+                  try {
+                    const created = await apiFetch('/api/sources/brokers', {
+                      method: 'POST',
+                      body: JSON.stringify({ full_name: quickBrokerModal.full_name, phone: quickBrokerModal.phone }),
+                    });
+                    const updatedBrokers = await apiFetch('/api/reports/external-brokers');
+                    setExternalBrokers(updatedBrokers);
+                    setExternalBrokerId(String(created.id));
+                    setExternalBrokerPhone(created.phone || quickBrokerModal.phone);
+                    markDirty();
+                    setQuickBrokerModal({ open: false, full_name: '', phone: '', err: '', saving: false });
+                  } catch (e: any) {
+                    setQuickBrokerModal((p) => ({ ...p, err: e.message || 'تعذر الحفظ', saving: false }));
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {quickBrokerModal.saving ? 'جاري الحفظ...' : 'حفظ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

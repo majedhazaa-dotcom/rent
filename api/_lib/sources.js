@@ -14,8 +14,9 @@ const parseJson = (raw, fallback) => {
 
 function sanitizeOfficeMembers(members = []) {
   if (!Array.isArray(members)) return { error: 'قائمة الأشخاص غير صالحة' };
-  if (members.length > 4) return { error: 'الحد الأقصى للأشخاص في المكتب الواحد هو 4 أشخاص فقط' };
   const out = [];
+  const seenNames = new Set();
+  const seenPhones = new Set();
   for (let i = 0; i < members.length; i += 1) {
     const m = members[i] || {};
     const name = String(m.name || '').trim();
@@ -24,6 +25,10 @@ function sanitizeOfficeMembers(members = []) {
     if (!name && !mobile) continue;
     if (!isValidFullName(name)) return { error: `اسم الشخص رقم ${i + 1} يجب أن لا يقل عن حرفين` };
     if (!isValidKuwaitMobile(mobile)) return { error: `رقم موبايل «${name}»: ${KUWAIT_MOBILE_ERROR_MSG}` };
+    if (seenNames.has(name.toLowerCase())) return { error: `الموظف «${name}» مكرر داخل المكتب` };
+    if (seenPhones.has(mobile)) return { error: `رقم الهاتف (${mobile}) مكرر داخل المكتب` };
+    seenNames.add(name.toLowerCase());
+    seenPhones.add(mobile);
     out.push({
       id: m.id || `${Date.now()}_${i}`,
       name,
@@ -35,6 +40,29 @@ function sanitizeOfficeMembers(members = []) {
     });
   }
   return { members: out };
+}
+
+async function findDuplicatePhoneSb(sb, phone, exclude = {}) {
+  const p = String(phone || '').trim();
+  if (!p) return null;
+  const [{ data: offices }, { data: brokers }, { data: staff }] = await Promise.all([
+    sb.from('cooperating_offices').select('id, office_name, staff_members, phones'),
+    sb.from('external_brokers').select('id, full_name, phone').eq('phone', p),
+    sb.from('our_staff').select('id, full_name, phone').eq('phone', p),
+  ]);
+  for (const o of (offices || [])) {
+    if (exclude.officeId && o.id === exclude.officeId) continue;
+    const members = Array.isArray(o.staff_members) ? o.staff_members : [];
+    const phones = Array.isArray(o.phones) ? o.phones : [];
+    if (members.some((m) => (m.mobile || m.phone) === p) || phones.includes(p)) {
+      return `رقم الهاتف (${p}) مسجل مسبقاً لدى مكتب «${o.office_name}»`;
+    }
+  }
+  const dupBroker = (brokers || []).find((b) => b.id !== exclude.brokerId);
+  if (dupBroker) return `رقم الهاتف (${p}) مسجل مسبقاً للمسوق الخارجي «${dupBroker.full_name}»`;
+  const dupStaff = (staff || []).find((s) => s.id !== exclude.staffId);
+  if (dupStaff) return `رقم الهاتف (${p}) مسجل مسبقاً لموظف فيلا «${dupStaff.full_name}»`;
+  return null;
 }
 
 export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalizeJobRole, getSetting, logAudit }) {
@@ -127,6 +155,14 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     const parsed = sanitizeOfficeMembers(b.staff_members || []);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
     const sb = getSupabase();
+    const { data: existingOffices } = await sb.from('cooperating_offices').select('id, office_name');
+    if ((existingOffices || []).some((o) => String(o.office_name || '').trim().toLowerCase() === officeName.toLowerCase())) {
+      return res.status(409).json({ error: `المكتب العقاري «${officeName}» مسجل مسبقاً` });
+    }
+    for (const m of parsed.members) {
+      const dupMsg = await findDuplicatePhoneSb(sb, m.phone);
+      if (dupMsg) return res.status(409).json({ error: dupMsg });
+    }
     const firstMember = parsed.members[0];
     const { data, error } = await sb.from('cooperating_offices').insert({
       office_name: officeName,
@@ -145,12 +181,52 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     res.status(201).json(data);
   });
 
+  app.post('/api/sources/offices/:id/members', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    const sb = getSupabase();
+    const { data: existing } = await sb.from('cooperating_offices').select('*').eq('id', id).maybeSingle();
+    if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
+    const b = req.body || {};
+    const name = String(b.name || '').trim();
+    const phone = String(b.phone || b.mobile || '').trim();
+    if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
+    if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+
+    const members = Array.isArray(existing.staff_members) ? existing.staff_members : [];
+    if (members.some((m) => String(m.name || '').trim().toLowerCase() === name.toLowerCase())) {
+      return res.status(409).json({ error: `الموظف «${name}» مسجل مسبقاً في هذا المكتب` });
+    }
+    const dupMsg = await findDuplicatePhoneSb(sb, phone);
+    if (dupMsg) return res.status(409).json({ error: dupMsg });
+
+    const newMember = {
+      id: `${Date.now()}`,
+      name,
+      phone,
+      mobile: phone,
+      job_title: String(b.job_title || 'مسوق').trim(),
+      group_id: existing.group_id || null,
+      is_active: true,
+    };
+    const nextMembers = [...members, newMember];
+    const nextPhones = nextMembers.map((m) => m.mobile || m.phone).filter(Boolean);
+    await sb.from('cooperating_offices').update({ staff_members: nextMembers, phones: nextPhones }).eq('id', id);
+    res.status(201).json({ office_id: id, member: newMember, staff_members: nextMembers, message: `تمت إضافة الموظف «${name}» إلى مكتب «${existing.office_name}»` });
+  });
+
   app.put('/api/sources/offices/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
     const b = req.body || {};
     const sb = getSupabase();
+    const { data: existing } = await sb.from('cooperating_offices').select('*').eq('id', id).maybeSingle();
+    if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
     const upd = {};
     if (b.office_name !== undefined) {
       if (!isValidFullName(b.office_name)) return res.status(400).json({ error: 'اسم المكتب مطلوب' });
+      const { data: allOffs } = await sb.from('cooperating_offices').select('id, office_name');
+      if ((allOffs || []).some((o) => o.id !== id && String(o.office_name || '').trim().toLowerCase() === String(b.office_name).trim().toLowerCase())) {
+        return res.status(409).json({ error: `المكتب العقاري «${String(b.office_name).trim()}» مسجل مسبقاً` });
+      }
       upd.office_name = String(b.office_name).trim();
     }
     if (b.address !== undefined) upd.address = String(b.address || '').trim();
@@ -163,15 +239,48 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     if (b.staff_members !== undefined) {
       const parsed = sanitizeOfficeMembers(b.staff_members);
       if (parsed.error) return res.status(400).json({ error: parsed.error });
+      for (const m of parsed.members) {
+        const dupMsg = await findDuplicatePhoneSb(sb, m.phone, { officeId: id });
+        if (dupMsg) return res.status(409).json({ error: dupMsg });
+      }
       upd.staff_members = parsed.members;
       upd.phones = parsed.members.map((m) => m.phone);
       if (parsed.members[0]) upd.contact_person = parsed.members[0].name;
     }
     if (b.is_active !== undefined) upd.is_active = Boolean(b.is_active);
     if (b.notes !== undefined) upd.notes = String(b.notes || '');
-    const { error } = await sb.from('cooperating_offices').update(upd).eq('id', Number(req.params.id));
+    const { error } = await sb.from('cooperating_offices').update(upd).eq('id', id);
     if (error) return res.status(400).json({ error: error.message });
+    if (upd.staff_members && Array.isArray(existing.staff_members)) {
+      for (let i = 0; i < upd.staff_members.length; i++) {
+        const newM = upd.staff_members[i];
+        const oldM = existing.staff_members[i];
+        if (newM && oldM) {
+          const oldPhone = oldM.mobile || oldM.phone;
+          const newPhone = newM.mobile || newM.phone;
+          if (oldPhone === newPhone && oldM.name !== newM.name) {
+            await sb.from('properties').update({ coop_broker_name: newM.name }).eq('cooperating_office_id', id).eq('coop_broker_phone', newPhone);
+          } else if (oldM.name === newM.name && oldPhone !== newPhone) {
+            await sb.from('properties').update({ coop_broker_phone: newPhone }).eq('cooperating_office_id', id).eq('coop_broker_name', newM.name);
+          }
+        }
+      }
+    }
     res.json({ message: 'تم تحديث بيانات المكتب بنجاح' });
+  });
+
+  app.delete('/api/sources/offices/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    const sb = getSupabase();
+    const { data: existing } = await sb.from('cooperating_offices').select('id, office_name').eq('id', id).maybeSingle();
+    if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
+    const { data: linked } = await sb.from('properties').select('id').eq('cooperating_office_id', id).limit(1);
+    if (linked && linked.length) {
+      await sb.from('cooperating_offices').update({ is_active: false }).eq('id', id);
+      return res.json({ action: 'disabled', message: `المكتب «${existing.office_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+    }
+    await sb.from('cooperating_offices').delete().eq('id', id);
+    res.json({ action: 'deleted', message: `تم حذف المكتب «${existing.office_name}» بنجاح` });
   });
 
   // External Brokers
@@ -182,6 +291,12 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الوسيط' });
     if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
     const sb = getSupabase();
+    const { data: allBrokers } = await sb.from('external_brokers').select('id, full_name');
+    if ((allBrokers || []).some((x) => String(x.full_name || '').trim().toLowerCase() === name.toLowerCase())) {
+      return res.status(409).json({ error: `المسوق الخارجي «${name}» مسجل مسبقاً` });
+    }
+    const dupMsg = await findDuplicatePhoneSb(sb, phone);
+    if (dupMsg) return res.status(409).json({ error: dupMsg });
     const { data, error } = await sb.from('external_brokers').insert({
       full_name: name,
       phone,
@@ -195,24 +310,51 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
   });
 
   app.put('/api/sources/brokers/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
     const b = req.body || {};
+    const sb = getSupabase();
     const upd = {};
     if (b.full_name !== undefined) {
       if (!isValidFullName(b.full_name)) return res.status(400).json({ error: 'اسم الوسيط مطلوب' });
+      const { data: allBrokers } = await sb.from('external_brokers').select('id, full_name');
+      if ((allBrokers || []).some((x) => x.id !== id && String(x.full_name || '').trim().toLowerCase() === String(b.full_name).trim().toLowerCase())) {
+        return res.status(409).json({ error: `المسوق الخارجي «${String(b.full_name).trim()}» مسجل مسبقاً` });
+      }
       upd.full_name = String(b.full_name).trim();
     }
     if (b.phone !== undefined) {
       const phone = String(b.phone || '').trim();
       if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+      const dupMsg = await findDuplicatePhoneSb(sb, phone, { brokerId: id });
+      if (dupMsg) return res.status(409).json({ error: dupMsg });
       upd.phone = phone;
     }
     if (b.group_id !== undefined) upd.group_id = b.group_id ? Number(b.group_id) : null;
     if (b.notes !== undefined) upd.notes = String(b.notes || '');
     if (b.is_active !== undefined) upd.is_active = Boolean(b.is_active);
-    const sb = getSupabase();
-    const { error } = await sb.from('external_brokers').update(upd).eq('id', Number(req.params.id));
+    const { error } = await sb.from('external_brokers').update(upd).eq('id', id);
     if (error) return res.status(400).json({ error: error.message });
-    res.json({ message: 'تم تحديث بيانات الوسيط الخارجي' });
+    if (upd.full_name !== undefined || upd.phone !== undefined) {
+      const pUpd = {};
+      if (upd.full_name !== undefined) pUpd.external_broker_name = upd.full_name;
+      if (upd.phone !== undefined) pUpd.external_broker_phone = upd.phone;
+      await sb.from('properties').update(pUpd).eq('external_broker_id', id);
+    }
+    res.json({ message: 'تم تحديث بيانات الوسيط الخارجي وتحديث العقارات المرتبطة' });
+  });
+
+  app.delete('/api/sources/brokers/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    const sb = getSupabase();
+    const { data: existing } = await sb.from('external_brokers').select('id, full_name').eq('id', id).maybeSingle();
+    if (!existing) return res.status(404).json({ error: 'الوسيط غير موجود' });
+    const { data: linked } = await sb.from('properties').select('id').eq('external_broker_id', id).limit(1);
+    if (linked && linked.length) {
+      await sb.from('external_brokers').update({ is_active: false }).eq('id', id);
+      return res.json({ action: 'disabled', message: `المسوق «${existing.full_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+    }
+    await sb.from('external_brokers').delete().eq('id', id);
+    res.json({ action: 'deleted', message: `تم حذف المسوق «${existing.full_name}» بنجاح` });
   });
 
   // Our Staff
@@ -223,6 +365,8 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
     if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
     const sb = getSupabase();
+    const dupMsg = await findDuplicatePhoneSb(sb, phone);
+    if (dupMsg) return res.status(409).json({ error: dupMsg });
     const { data, error } = await sb.from('our_staff').insert({
       full_name: name,
       job_title: String(b.job_title || 'موظف').trim(),
@@ -236,7 +380,9 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
   });
 
   app.put('/api/sources/staff/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
     const b = req.body || {};
+    const sb = getSupabase();
     const upd = {};
     if (b.full_name !== undefined) {
       if (!isValidFullName(b.full_name)) return res.status(400).json({ error: 'اسم الموظف مطلوب' });
@@ -246,14 +392,35 @@ export function registerSourcesRoutes(app, { requireAuth, getSupabase, normalize
     if (b.phone !== undefined) {
       const phone = String(b.phone || '').trim();
       if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+      const dupMsg = await findDuplicatePhoneSb(sb, phone, { staffId: id });
+      if (dupMsg) return res.status(409).json({ error: dupMsg });
       upd.phone = phone;
     }
     if (b.group_id !== undefined) upd.group_id = b.group_id ? Number(b.group_id) : null;
     if (b.is_active !== undefined) upd.is_active = Boolean(b.is_active);
-    const sb = getSupabase();
-    const { error } = await sb.from('our_staff').update(upd).eq('id', Number(req.params.id));
+    const { error } = await sb.from('our_staff').update(upd).eq('id', id);
     if (error) return res.status(400).json({ error: error.message });
-    res.json({ message: 'تم تحديث بيانات موظف فيلا' });
+    if (upd.full_name !== undefined || upd.phone !== undefined) {
+      const pUpd = {};
+      if (upd.full_name !== undefined) pUpd.assigned_agent_name = upd.full_name;
+      if (upd.phone !== undefined) pUpd.assigned_agent_phone = upd.phone;
+      await sb.from('properties').update(pUpd).eq('assigned_agent_id', id);
+    }
+    res.json({ message: 'تم تحديث بيانات موظف فيلا وتحديث العقارات المرتبطة' });
+  });
+
+  app.delete('/api/sources/staff/:id', requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    const sb = getSupabase();
+    const { data: existing } = await sb.from('our_staff').select('id, full_name').eq('id', id).maybeSingle();
+    if (!existing) return res.status(404).json({ error: 'الموظف غير موجود' });
+    const { data: linked } = await sb.from('properties').select('id').eq('assigned_agent_id', id).limit(1);
+    if (linked && linked.length) {
+      await sb.from('our_staff').update({ is_active: false }).eq('id', id);
+      return res.json({ action: 'disabled', message: `الموظف «${existing.full_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+    }
+    await sb.from('our_staff').delete().eq('id', id);
+    res.json({ action: 'deleted', message: `تم حذف الموظف «${existing.full_name}» بنجاح` });
   });
 
   // Linked Properties, Client Requests & Opportunities inside a source profile

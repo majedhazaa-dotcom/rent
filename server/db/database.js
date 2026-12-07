@@ -688,8 +688,12 @@ export function initSchema() {
   addAuditCol('old_value', "TEXT DEFAULT ''");
   addAuditCol('new_value', "TEXT DEFAULT ''");
   addAuditCol('log_uid', 'TEXT');
+  const missingLogUid = db.prepare(`SELECT COUNT(*) AS c FROM audit_logs WHERE log_uid IS NULL`).get()?.c || 0;
+  if (missingLogUid > 0) {
+    db.exec(`DROP TRIGGER IF EXISTS trg_audit_logs_immutable;`);
+    db.exec(`UPDATE audit_logs SET log_uid = 'legacy_' || id WHERE log_uid IS NULL;`);
+  }
   db.exec(`
-    UPDATE audit_logs SET log_uid = 'legacy_' || id WHERE log_uid IS NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_logs_uid ON audit_logs(log_uid);
     CREATE TRIGGER IF NOT EXISTS trg_audit_logs_immutable
     BEFORE UPDATE ON audit_logs
@@ -1427,7 +1431,7 @@ function migrateClientRequestsModule() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS acc_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind TEXT NOT NULL CHECK(kind IN ('expense', 'revenue', 'receipt_reason')),
+      kind TEXT NOT NULL CHECK(kind IN ('expense', 'revenue', 'receipt_reason', 'payment_method')),
       name TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
       is_system INTEGER NOT NULL DEFAULT 0,
@@ -1633,6 +1637,15 @@ function migrateClientRequestsModule() {
     if (!cols.includes('cancelled_at')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN cancelled_at TEXT;`);
   }
   const clCols = db.prepare('PRAGMA table_info(acc_monthly_closings)').all().map((c) => c.name);
+  const vCols = db.prepare('PRAGMA table_info(acc_vouchers)').all().map((c) => c.name);
+  if (!vCols.includes('reference_number')) db.exec(`ALTER TABLE acc_vouchers ADD COLUMN reference_number TEXT NOT NULL DEFAULT '';`);
+  if (!vCols.includes('is_collected')) db.exec(`ALTER TABLE acc_vouchers ADD COLUMN is_collected INTEGER NOT NULL DEFAULT 1;`);
+  if (!vCols.includes('payroll_run_id')) db.exec(`ALTER TABLE acc_vouchers ADD COLUMN payroll_run_id INTEGER;`);
+  const eCols = db.prepare('PRAGMA table_info(acc_employees)').all().map((c) => c.name);
+  if (!eCols.includes('phone')) db.exec(`ALTER TABLE acc_employees ADD COLUMN phone TEXT NOT NULL DEFAULT '';`);
+  const pCols = db.prepare('PRAGMA table_info(acc_payroll_runs)').all().map((c) => c.name);
+  if (!pCols.includes('employee_phone')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN employee_phone TEXT NOT NULL DEFAULT '';`);
+  if (!pCols.includes('is_excluded')) db.exec(`ALTER TABLE acc_payroll_runs ADD COLUMN is_excluded INTEGER NOT NULL DEFAULT 0;`);
   if (!clCols.includes('is_closed')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN is_closed INTEGER NOT NULL DEFAULT 1;`);
   if (!clCols.includes('details_json')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}';`);
   if (!clCols.includes('reopened_by')) db.exec(`ALTER TABLE acc_monthly_closings ADD COLUMN reopened_by INTEGER;`);

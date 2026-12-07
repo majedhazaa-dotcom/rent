@@ -65,7 +65,12 @@ router.get('/bootstrap', requireAuth, isInternalOnly, (req, res) => {
     if (p.block && p.plot_number) dupCounter.set(key, (dupCounter.get(key) || 0) + 1);
   }
 
-  const canSeeDeleted = hasPerm(req.user, 'pm_delete') || hasPerm(req.user, 'pm_restore');
+  const officeNameMap = new Map();
+  try {
+    db.prepare('SELECT id, office_name FROM cooperating_offices').all().forEach((o) => officeNameMap.set(Number(o.id), o.office_name));
+  } catch {}
+
+  const canSeeDeleted = hasPerm(req.user, 'pm_delete') || hasPerm(req.user, 'pm_restore') || hasPerm(req.user, 'pm_permanent_delete');
   const properties = rawProps
     .filter((p) => !p.is_deleted || canSeeDeleted)
     .map((p) => {
@@ -76,6 +81,7 @@ router.get('/bootstrap', requireAuth, isInternalOnly, (req, res) => {
       const lastDate = String(p.updated_at || p.created_at || '').slice(0, 10);
       return {
         ...masked,
+        cooperating_office_name: p.cooperating_office_id ? (officeNameMap.get(Number(p.cooperating_office_id)) || '') : '',
         general_specs: parseJson(p.general_specs, {}),
         technical_specs: parseJson(p.technical_specs, {}),
         price_per_sqm: sqm > 0 && price > 0 ? Math.round(price / sqm) : 0,
@@ -98,22 +104,27 @@ router.get('/bootstrap', requireAuth, isInternalOnly, (req, res) => {
     }));
 
   const activeProps = properties.filter((p) => !p.is_deleted && !p.is_archived && !p.is_draft);
+  const notClosed = (p) => !['sold', 'rented'].includes(p.followup_status);
   const counters = {
     total_properties: activeProps.length,
-    sale_properties: activeProps.filter((p) => p.operation_type === 'sale').length,
-    rent_properties: activeProps.filter((p) => p.operation_type === 'rent').length,
-    exchange_properties: activeProps.filter((p) => p.operation_type === 'exchange').length,
+    sale_properties: activeProps.filter((p) => p.operation_type === 'sale' && notClosed(p)).length,
+    exchange_properties: activeProps.filter((p) => p.operation_type === 'exchange' && notClosed(p)).length,
+    rent_properties: activeProps.filter((p) => p.operation_type === 'rent' && notClosed(p)).length,
     client_requests: requests.filter((r) => !r.is_deleted && !r.is_archived && !r.is_draft).length,
     available_properties: activeProps.filter((p) => (p.followup_status || 'available') === 'available').length,
     negotiating_properties: activeProps.filter((p) => p.followup_status === 'negotiating').length,
+    sold_properties: activeProps.filter((p) => p.followup_status === 'sold').length,
+    rented_properties: activeProps.filter((p) => p.followup_status === 'rented').length,
+    sold_rented_properties: activeProps.filter((p) => ['sold', 'rented'].includes(p.followup_status)).length,
     stale_properties: activeProps.filter((p) => p.is_stale).length,
     pending_approval: activeProps.filter((p) => p.approval_status === 'pending').length + requests.filter((r) => !r.is_deleted && r.approval_status === 'pending').length,
-    sold_rented_properties: activeProps.filter((p) => ['sold', 'rented'].includes(p.followup_status)).length,
     drafts: properties.filter((p) => !p.is_deleted && p.is_draft).length + requests.filter((r) => !r.is_deleted && r.is_draft).length,
   };
 
   const prefsRow = db.prepare('SELECT * FROM pm_user_preferences WHERE user_id = ?').get(req.user.id);
   const staff = db.prepare('SELECT id, full_name, phone FROM our_staff WHERE is_active = 1 ORDER BY full_name').all();
+  const offices = db.prepare('SELECT id, office_name FROM cooperating_offices ORDER BY office_name').all();
+  const brokers = db.prepare('SELECT id, full_name FROM external_brokers ORDER BY full_name').all();
 
   res.json({
     properties,
@@ -125,6 +136,8 @@ router.get('/bootstrap', requireAuth, isInternalOnly, (req, res) => {
       recent_viewed: parseJson(prefsRow?.recent_viewed_json, []),
     },
     staff,
+    offices,
+    brokers,
   });
 });
 

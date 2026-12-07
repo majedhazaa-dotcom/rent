@@ -18,8 +18,9 @@ const parseJson = (raw, fallback) => {
 
 function sanitizeOfficeMembers(members = []) {
   if (!Array.isArray(members)) return { error: 'قائمة الأشخاص غير صالحة' };
-  if (members.length > 4) return { error: 'الحد الأقصى للأشخاص في المكتب الواحد هو 4 أشخاص فقط' };
   const out = [];
+  const seenNames = new Set();
+  const seenPhones = new Set();
   for (let i = 0; i < members.length; i += 1) {
     const m = members[i] || {};
     const name = String(m.name || '').trim();
@@ -28,6 +29,10 @@ function sanitizeOfficeMembers(members = []) {
     if (!name && !mobile) continue;
     if (!isValidFullName(name)) return { error: `اسم الشخص رقم ${i + 1} يجب أن لا يقل عن حرفين` };
     if (!isValidKuwaitMobile(mobile)) return { error: `رقم موبايل «${name}»: ${KUWAIT_MOBILE_ERROR_MSG}` };
+    if (seenNames.has(name.toLowerCase())) return { error: `الموظف «${name}» مكرر داخل المكتب` };
+    if (seenPhones.has(mobile)) return { error: `رقم الهاتف (${mobile}) مكرر داخل المكتب` };
+    seenNames.add(name.toLowerCase());
+    seenPhones.add(mobile);
     out.push({
       id: m.id || `${Date.now()}_${i}`,
       name,
@@ -39,6 +44,29 @@ function sanitizeOfficeMembers(members = []) {
     });
   }
   return { members: out };
+}
+
+function findDuplicatePhoneSqlite(phone, exclude = {}) {
+  const p = String(phone || '').trim();
+  if (!p) return null;
+  const offices = db.prepare('SELECT id, office_name, staff_members, phones FROM cooperating_offices').all();
+  for (const o of offices) {
+    if (exclude.officeId && o.id === exclude.officeId) continue;
+    const members = parseJson(o.staff_members, []);
+    const phones = parseJson(o.phones, []);
+    if (members.some((m) => (m.mobile || m.phone) === p) || phones.includes(p)) {
+      return `رقم الهاتف (${p}) مسجل مسبقاً لدى مكتب «${o.office_name}»`;
+    }
+  }
+  const broker = db.prepare('SELECT id, full_name FROM external_brokers WHERE phone = ?').get(p);
+  if (broker && broker.id !== exclude.brokerId) {
+    return `رقم الهاتف (${p}) مسجل مسبقاً للمسوق الخارجي «${broker.full_name}»`;
+  }
+  const staff = db.prepare('SELECT id, full_name FROM our_staff WHERE phone = ?').get(p);
+  if (staff && staff.id !== exclude.staffId) {
+    return `رقم الهاتف (${p}) مسجل مسبقاً لموظف فيلا «${staff.full_name}»`;
+  }
+  return null;
 }
 
 router.get('/meta', requireAuth, (req, res) => {
@@ -111,8 +139,16 @@ router.post('/offices', requireAuth, (req, res) => {
   const landline = String(b.landline_phone || '').trim();
   if (!isValidFullName(officeName)) return res.status(400).json({ error: 'يرجى إدخال اسم المكتب العقاري' });
   if (landline && !isValidKuwaitLandline(landline)) return res.status(400).json({ error: KUWAIT_LANDLINE_ERROR_MSG });
+  const dupName = db.prepare(`SELECT id FROM cooperating_offices WHERE LOWER(TRIM(office_name)) = LOWER(?)`).get(officeName);
+  if (dupName) return res.status(409).json({ error: `المكتب العقاري «${officeName}» مسجل مسبقاً` });
+
   const parsed = sanitizeOfficeMembers(b.staff_members || []);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
+  for (const m of parsed.members) {
+    const dupMsg = findDuplicatePhoneSqlite(m.phone);
+    if (dupMsg) return res.status(409).json({ error: dupMsg });
+  }
+
   const info = db.prepare(`
     INSERT INTO cooperating_offices (office_name, contact_person, phones, covered_areas, address, landline_phone, group_id, staff_members, is_active, notes, created_by)
     VALUES (?, ?, ?, '[]', ?, ?, ?, ?, 1, ?, ?)
@@ -127,7 +163,40 @@ router.post('/offices', requireAuth, (req, res) => {
     String(b.notes || ''),
     req.user.id
   );
-  res.status(201).json(db.prepare('SELECT * FROM cooperating_offices WHERE id = ?').get(info.lastInsertRowid));
+  const created = db.prepare('SELECT * FROM cooperating_offices WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ ...created, staff_members: parsed.members, phones: parsed.members.map((m) => m.phone) });
+});
+
+router.post('/offices/:id/members', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM cooperating_offices WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
+  const b = req.body || {};
+  const name = String(b.name || '').trim();
+  const phone = String(b.phone || b.mobile || '').trim();
+  if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
+  if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+
+  const members = parseJson(existing.staff_members, []);
+  if (members.some((m) => String(m.name || '').trim().toLowerCase() === name.toLowerCase())) {
+    return res.status(409).json({ error: `الموظف «${name}» مسجل مسبقاً في هذا المكتب` });
+  }
+  const dupMsg = findDuplicatePhoneSqlite(phone);
+  if (dupMsg) return res.status(409).json({ error: dupMsg });
+
+  const newMember = {
+    id: `${Date.now()}`,
+    name,
+    phone,
+    mobile: phone,
+    job_title: String(b.job_title || 'مسوق').trim(),
+    group_id: existing.group_id || null,
+    is_active: true,
+  };
+  const nextMembers = [...members, newMember];
+  const nextPhones = nextMembers.map((m) => m.mobile || m.phone).filter(Boolean);
+  db.prepare(`UPDATE cooperating_offices SET staff_members = ?, phones = ? WHERE id = ?`).run(JSON.stringify(nextMembers), JSON.stringify(nextPhones), id);
+  res.status(201).json({ office_id: id, member: newMember, staff_members: nextMembers, message: `تمت إضافة الموظف «${name}» إلى مكتب «${existing.office_name}»` });
 });
 
 router.put('/offices/:id', requireAuth, (req, res) => {
@@ -137,12 +206,20 @@ router.put('/offices/:id', requireAuth, (req, res) => {
   const b = req.body || {};
   const officeName = b.office_name !== undefined ? String(b.office_name).trim() : existing.office_name;
   if (!isValidFullName(officeName)) return res.status(400).json({ error: 'اسم المكتب مطلوب' });
+  const dupName = db.prepare(`SELECT id FROM cooperating_offices WHERE LOWER(TRIM(office_name)) = LOWER(?) AND id != ?`).get(officeName, id);
+  if (dupName) return res.status(409).json({ error: `المكتب العقاري «${officeName}» مسجل مسبقاً` });
+
   const landline = b.landline_phone !== undefined ? String(b.landline_phone || '').trim() : (existing.landline_phone || '');
   if (landline && !isValidKuwaitLandline(landline)) return res.status(400).json({ error: KUWAIT_LANDLINE_ERROR_MSG });
-  let members = parseJson(existing.staff_members, []);
+  const oldMembers = parseJson(existing.staff_members, []);
+  let members = oldMembers;
   if (b.staff_members !== undefined) {
     const parsed = sanitizeOfficeMembers(b.staff_members);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
+    for (const m of parsed.members) {
+      const dupMsg = findDuplicatePhoneSqlite(m.phone, { officeId: id });
+      if (dupMsg) return res.status(409).json({ error: dupMsg });
+    }
     members = parsed.members;
   }
   db.prepare(`
@@ -160,15 +237,46 @@ router.put('/offices/:id', requireAuth, (req, res) => {
     b.notes !== undefined ? String(b.notes || '') : existing.notes,
     id
   );
+  // تحديث العقارات المرتبطة عند تعديل اسم الموظف أو رقم هاتفه
+  for (let i = 0; i < members.length; i++) {
+    const newM = members[i];
+    const oldM = oldMembers[i];
+    if (newM && oldM) {
+      const oldPhone = oldM.mobile || oldM.phone;
+      const newPhone = newM.mobile || newM.phone;
+      if (oldPhone === newPhone && oldM.name !== newM.name) {
+        db.prepare(`UPDATE properties SET coop_broker_name = ? WHERE cooperating_office_id = ? AND coop_broker_phone = ?`).run(newM.name, id, newPhone);
+      } else if (oldM.name === newM.name && oldPhone !== newPhone) {
+        db.prepare(`UPDATE properties SET coop_broker_phone = ? WHERE cooperating_office_id = ? AND coop_broker_name = ?`).run(newPhone, id, newM.name);
+      }
+    }
+  }
   res.json({ message: 'تم تحديث بيانات المكتب بنجاح' });
+});
+
+router.delete('/offices/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM cooperating_offices WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'المكتب غير موجود' });
+  const linked = db.prepare('SELECT id FROM properties WHERE cooperating_office_id = ? LIMIT 1').get(id);
+  if (linked) {
+    db.prepare('UPDATE cooperating_offices SET is_active = 0 WHERE id = ?').run(id);
+    return res.json({ action: 'disabled', message: `المكتب «${existing.office_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+  }
+  db.prepare('DELETE FROM cooperating_offices WHERE id = ?').run(id);
+  res.json({ action: 'deleted', message: `تم حذف المكتب «${existing.office_name}» بنجاح` });
 });
 
 router.post('/brokers', requireAuth, (req, res) => {
   const b = req.body || {};
   const name = String(b.full_name || '').trim();
   const phone = String(b.phone || '').trim();
-  if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الوسيط' });
+  if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم المسوق' });
   if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+  const dupName = db.prepare(`SELECT id FROM external_brokers WHERE LOWER(TRIM(full_name)) = LOWER(?)`).get(name);
+  if (dupName) return res.status(409).json({ error: `المسوق الخارجي «${name}» مسجل مسبقاً` });
+  const dupMsg = findDuplicatePhoneSqlite(phone);
+  if (dupMsg) return res.status(409).json({ error: dupMsg });
   const info = db.prepare(`INSERT INTO external_brokers (full_name, phone, group_id, notes, is_active, created_by) VALUES (?, ?, ?, ?, 1, ?)`)
     .run(name, phone, b.group_id ? Number(b.group_id) : null, String(b.notes || ''), req.user.id);
   res.status(201).json(db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(info.lastInsertRowid));
@@ -177,16 +285,34 @@ router.post('/brokers', requireAuth, (req, res) => {
 router.put('/brokers/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(id);
-  if (!existing) return res.status(404).json({ error: 'الوسيط غير موجود' });
+  if (!existing) return res.status(404).json({ error: 'المسوق غير موجود' });
   const b = req.body || {};
   const name = b.full_name !== undefined ? String(b.full_name).trim() : existing.full_name;
   const phone = b.phone !== undefined ? String(b.phone).trim() : existing.phone;
-  if (!isValidFullName(name)) return res.status(400).json({ error: 'اسم الوسيط مطلوب' });
+  if (!isValidFullName(name)) return res.status(400).json({ error: 'اسم المسوق مطلوب' });
   if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+  const dupName = db.prepare(`SELECT id FROM external_brokers WHERE LOWER(TRIM(full_name)) = LOWER(?) AND id != ?`).get(name, id);
+  if (dupName) return res.status(409).json({ error: `المسوق الخارجي «${name}» مسجل مسبقاً` });
+  const dupMsg = findDuplicatePhoneSqlite(phone, { brokerId: id });
+  if (dupMsg) return res.status(409).json({ error: dupMsg });
   db.prepare(`UPDATE external_brokers SET full_name = ?, phone = ?, group_id = ?, notes = ?, is_active = ? WHERE id = ?`)
     .run(name, phone, b.group_id !== undefined ? (b.group_id ? Number(b.group_id) : null) : existing.group_id,
       b.notes !== undefined ? String(b.notes || '') : existing.notes, b.is_active !== undefined ? (b.is_active ? 1 : 0) : existing.is_active, id);
-  res.json({ message: 'تم تحديث بيانات الوسيط الخارجي' });
+  db.prepare(`UPDATE properties SET external_broker_name = ?, external_broker_phone = ? WHERE external_broker_id = ?`).run(name, phone, id);
+  res.json({ message: 'تم تحديث بيانات المسوق الخارجي وتحديث العقارات المرتبطة' });
+});
+
+router.delete('/brokers/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM external_brokers WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'المسوق غير موجود' });
+  const linked = db.prepare('SELECT id FROM properties WHERE external_broker_id = ? LIMIT 1').get(id);
+  if (linked) {
+    db.prepare('UPDATE external_brokers SET is_active = 0 WHERE id = ?').run(id);
+    return res.json({ action: 'disabled', message: `المسوق «${existing.full_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+  }
+  db.prepare('DELETE FROM external_brokers WHERE id = ?').run(id);
+  res.json({ action: 'deleted', message: `تم حذف المسوق «${existing.full_name}» بنجاح` });
 });
 
 router.post('/staff', requireAuth, (req, res) => {
@@ -195,6 +321,8 @@ router.post('/staff', requireAuth, (req, res) => {
   const phone = String(b.phone || '').trim();
   if (!isValidFullName(name)) return res.status(400).json({ error: 'يرجى إدخال اسم الموظف' });
   if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+  const dupMsg = findDuplicatePhoneSqlite(phone);
+  if (dupMsg) return res.status(409).json({ error: dupMsg });
   const info = db.prepare(`INSERT INTO our_staff (full_name, job_title, phone, group_id, is_active, created_by) VALUES (?, ?, ?, ?, 1, ?)`)
     .run(name, String(b.job_title || 'موظف').trim(), phone, b.group_id ? Number(b.group_id) : null, req.user.id);
   res.status(201).json(db.prepare('SELECT * FROM our_staff WHERE id = ?').get(info.lastInsertRowid));
@@ -209,11 +337,27 @@ router.put('/staff/:id', requireAuth, (req, res) => {
   const phone = b.phone !== undefined ? String(b.phone).trim() : existing.phone;
   if (!isValidFullName(name)) return res.status(400).json({ error: 'اسم الموظف مطلوب' });
   if (!isValidKuwaitMobile(phone)) return res.status(400).json({ error: KUWAIT_MOBILE_ERROR_MSG });
+  const dupMsg = findDuplicatePhoneSqlite(phone, { staffId: id });
+  if (dupMsg) return res.status(409).json({ error: dupMsg });
   db.prepare(`UPDATE our_staff SET full_name = ?, job_title = ?, phone = ?, group_id = ?, is_active = ? WHERE id = ?`)
     .run(name, b.job_title !== undefined ? String(b.job_title || 'موظف').trim() : existing.job_title, phone,
       b.group_id !== undefined ? (b.group_id ? Number(b.group_id) : null) : existing.group_id,
       b.is_active !== undefined ? (b.is_active ? 1 : 0) : existing.is_active, id);
-  res.json({ message: 'تم تحديث بيانات موظف فيلا' });
+  db.prepare(`UPDATE properties SET assigned_agent_name = ?, assigned_agent_phone = ? WHERE assigned_agent_id = ?`).run(name, phone, id);
+  res.json({ message: 'تم تحديث بيانات الموظف وتحديث العقارات المرتبطة' });
+});
+
+router.delete('/staff/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM our_staff WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'الموظف غير موجود' });
+  const linked = db.prepare('SELECT id FROM properties WHERE assigned_agent_id = ? LIMIT 1').get(id);
+  if (linked) {
+    db.prepare('UPDATE our_staff SET is_active = 0 WHERE id = ?').run(id);
+    return res.json({ action: 'disabled', message: `الموظف «${existing.full_name}» مرتبط بعقارات سابقة، تم تعطيله بدلاً من حذفه نهائياً` });
+  }
+  db.prepare('DELETE FROM our_staff WHERE id = ?').run(id);
+  res.json({ action: 'deleted', message: `تم حذف الموظف «${existing.full_name}» بنجاح` });
 });
 
 router.get('/profile/:type/:id', requireAuth, (req, res) => {

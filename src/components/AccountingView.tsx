@@ -1,38 +1,75 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import ExcelJS from 'exceljs';
 import {
-  Wallet, TrendingUp, TrendingDown, Handshake, Receipt, FileOutput,
-  Landmark, Users, Lock, BarChart3, Plus, Printer, FileSpreadsheet,
-  CheckCircle2, AlertTriangle, ArrowLeftRight, DollarSign, Trash2, Edit, Settings
+  FileOutput, Receipt, Users, Settings, BarChart3, Plus, Printer,
+  Edit, Trash2, Eye, CheckCircle2, AlertTriangle, Download
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import {
-  calculateDealCommission,
-  numberToArabicWords,
-  DEFAULT_RECEIPT_REASONS,
   DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_REVENUE_CATEGORIES,
+  DEFAULT_PAYMENT_METHODS,
+  getPaymentMethodMeta,
+  formatKwd,
+  numberToArabicWords,
 } from '../../shared/accountingHelpers';
-import { ReportPrintModal } from './ReportPrintModal';
 
-type TabKey =
-  | 'summary' | 'revenues' | 'expenses' | 'deals' | 'receipt_vouchers'
-  | 'payment_vouchers' | 'receivables' | 'accounts' | 'payroll' | 'closing' | 'reports';
+type TabKey = 'payment_vouchers' | 'receipt_vouchers' | 'payroll' | 'settings' | 'reports';
 
 const TABS: { key: TabKey; label: string; perm: string }[] = [
-  { key: 'summary', label: 'الملخص المالي', perm: 'acc_view' },
-  { key: 'revenues', label: 'الإيرادات', perm: 'acc_revenues' },
-  { key: 'expenses', label: 'المصروفات', perm: 'acc_expenses' },
-  { key: 'deals', label: 'الصفقات والعمولات', perm: 'acc_deals' },
-  { key: 'receipt_vouchers', label: 'سندات القبض', perm: 'acc_vouchers' },
-  { key: 'payment_vouchers', label: 'سندات الصرف', perm: 'acc_vouchers' },
-  { key: 'receivables', label: 'المستحقات المالية', perm: 'acc_receivables' },
-  { key: 'accounts', label: 'الصندوق والحسابات البنكية', perm: 'acc_accounts' },
-  { key: 'payroll', label: 'الموظفون والرواتب', perm: 'acc_payroll' },
-  { key: 'closing', label: 'الإقفال الشهري', perm: 'acc_closing' },
-  { key: 'reports', label: 'التقارير المالية', perm: 'acc_view' },
+  { key: 'payment_vouchers', label: 'سندات الصرف', perm: 'acc_view' },
+  { key: 'receipt_vouchers', label: 'سندات القبض', perm: 'acc_view' },
+  { key: 'payroll', label: 'الرواتب', perm: 'acc_payroll' },
+  { key: 'settings', label: 'إعدادات الحسابات', perm: 'acc_accounts' },
+  { key: 'reports', label: 'التقارير', perm: 'acc_view' },
 ];
 
-const fmtKwd = (n: any) => `${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} د.ك`;
+const REPORT_TYPES = [
+  { key: 'revenues', label: 'تقرير الإيرادات' },
+  { key: 'expenses', label: 'تقرير المصروفات' },
+  { key: 'pnl', label: 'تقرير الأرباح والخسائر' },
+  { key: 'receipt_vouchers', label: 'تقرير سندات القبض' },
+  { key: 'payment_vouchers', label: 'تقرير سندات الصرف' },
+  { key: 'payroll', label: 'تقرير الرواتب' },
+  { key: 'bank_balances', label: 'تقرير أرصدة الحسابات البنكية' },
+  { key: 'bank_ledger', label: 'كشف حركة الحساب البنكي' },
+  { key: 'cash_balance', label: 'تقرير رصيد الصندوق النقدي' },
+  { key: 'cash_ledger', label: 'كشف حركة الصندوق' },
+  { key: 'by_category', label: 'تقرير الإيرادات والمصروفات حسب التصنيف' },
+  { key: 'monthly_pnl', label: 'تقرير الأرباح والخسائر الشهرية' },
+];
+
+const ARABIC_MONTHS = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
+const fmtKwd = (n: any) => `${formatKwd(n)} د.ك`;
+
+function getPeriodRange(preset: string, specificMonth: string, customFrom: string, customTo: string) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const today = now.toISOString().slice(0, 10);
+  if (preset === 'today') return { from: today, to: today, label: `اليوم (${today})` };
+  if (preset === 'this_month') {
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    return { from: `${y}-${m}-01`, to: `${y}-${m}-${String(lastDay).padStart(2, '0')}`, label: `الشهر الحالي (${y}-${m})` };
+  }
+  if (preset === 'prev_month') {
+    const prev = new Date(y, now.getMonth() - 1, 1);
+    const py = prev.getFullYear();
+    const pm = String(prev.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(py, prev.getMonth() + 1, 0).getDate();
+    return { from: `${py}-${pm}-01`, to: `${py}-${pm}-${String(lastDay).padStart(2, '0')}`, label: `الشهر السابق (${py}-${pm})` };
+  }
+  if (preset === 'this_year') return { from: `${y}-01-01`, to: `${y}-12-31`, label: `السنة الحالية (${y})` };
+  if (preset === 'specific_month' && specificMonth) {
+    const [sy, sm] = specificMonth.split('-').map(Number);
+    const lastDay = new Date(sy, sm, 0).getDate();
+    return { from: `${specificMonth}-01`, to: `${specificMonth}-${String(lastDay).padStart(2, '0')}`, label: `شهر (${specificMonth})` };
+  }
+  return { from: customFrom || '', to: customTo || '', label: `من ${customFrom || 'البداية'} إلى ${customTo || 'الآن'}` };
+}
 
 export const AccountingView: React.FC<{
   user: any;
@@ -40,97 +77,90 @@ export const AccountingView: React.FC<{
   initialDealProperty?: any | null;
   onClearInitialDeal?: () => void;
 }> = ({ user, companySettings = {}, initialDealProperty = null, onClearInitialDeal }) => {
-  const [tab, setTab] = useState<TabKey>(initialDealProperty ? 'deals' : 'summary');
+  const [tab, setTab] = useState<TabKey>('payment_vouchers');
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [data, setData] = useState<any>({ accounts: [], categories: [], vouchers: [], employees: [], payroll_runs: [], summary: {} });
 
-  // Period filter
-  const [periodMode, setPeriodMode] = useState<'all' | 'today' | 'month' | 'year' | 'custom'>('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-
-  // Forms
-  const [revForm, setRevForm] = useState({ category_name: 'عمولات بيع العقارات', amount: '', status: 'received', received_amount: '', rev_date: new Date().toISOString().slice(0, 10), payer_name: '', payment_method: 'تحويل بنكي', account_id: '', notes: '' });
-  const [expForm, setExpForm] = useState({ category_name: 'إيجار المكتب', amount: '', status: 'paid', exp_date: new Date().toISOString().slice(0, 10), beneficiary_name: '', payment_method: 'نقدي', account_id: '', is_recurring: false, recurring_day: 1, confirm_paid_now: false, attachment_url: '', notes: '' });
-  const [newCatName, setNewCatName] = useState('');
-
-  // Deal form
-  const [dealMode, setDealMode] = useState<'registered' | 'external'>(initialDealProperty ? 'registered' : 'registered');
-  const [dealForm, setDealForm] = useState<any>({
-    property_id: initialDealProperty?.id || '',
-    property_code: initialDealProperty?.property_code || '',
-    property_type: initialDealProperty?.property_type || 'villa',
-    operation_type: initialDealProperty?.operation_type || 'sale',
-    area: initialDealProperty?.area || '',
-    property_summary: initialDealProperty ? `${initialDealProperty.governorate || ''} / ${initialDealProperty.area || ''}` : '',
-    deal_date: new Date().toISOString().slice(0, 10),
-    deal_value: initialDealProperty?.asking_price || '',
-    commission_mode: 'percent',
-    commission_rate: 1,
-    fixed_commission: '',
-    villa_share_mode: 'percent',
-    villa_share_value: 100,
-    parties: [] as any[],
-    received_amount: '',
+  // Voucher Form (shared cleanly for Payment & Receipt tabs)
+  const [vForm, setVForm] = useState({
+    voucher_date: new Date().toISOString().slice(0, 10),
+    party_name: '',
+    category_name: '',
+    amount: '',
+    payment_method: 'نقدي',
     account_id: '',
-    update_property_status: true,
+    reference_number: '',
+    is_collected: true,
     notes: '',
   });
-
-  // Voucher form
-  const [vForm, setVForm] = useState({ voucher_date: new Date().toISOString().slice(0, 10), party_name: '', amount: '', reason: '', category_name: '', payment_method: 'نقدي', account_id: '', receivable_id: '', notes: '' });
-  const [showReasonMgr, setShowReasonMgr] = useState(false);
-  const [newReasonText, setNewReasonText] = useState('');
+  const [vSearch, setVSearch] = useState('');
+  const [vCatFilter, setVCatFilter] = useState('');
+  const [vMethodFilter, setVMethodFilter] = useState('');
+  const [vDateFrom, setVDateFrom] = useState('');
+  const [vDateTo, setVDateTo] = useState('');
+  const [viewVoucher, setViewVoucher] = useState<any | null>(null);
   const [editVoucher, setEditVoucher] = useState<any | null>(null);
 
-  // Account & transfer forms
-  const [accForm, setAccForm] = useState({ name: '', account_type: 'cash', bank_name: '', account_number: '', opening_balance: '0', notes: '' });
-  const [trForm, setTrForm] = useState({ from_account_id: '', to_account_id: '', amount: '', transfer_date: new Date().toISOString().slice(0, 10), notes: '' });
-
-  // Payroll & Employees
-  const [empForm, setEmpForm] = useState({ staff_id: '', full_name: '', job_title: 'موظف', hire_date: new Date().toISOString().slice(0, 10), base_salary: '', allowances: '0', payment_method: 'تحويل بنكي', salary_eligibility: 'eligible', notes: '' });
+  // Payroll state
   const [payrollMonth, setPayrollMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [payrollAccount, setPayrollAccount] = useState('');
   const [selectedPayrollIds, setSelectedPayrollIds] = useState<number[]>([]);
-  const [payrollModal, setPayrollModal] = useState<any | null>(null);
-  const [reportKind, setReportKind] = useState<string>('pnl');
+  const [addMonthEmpId, setAddMonthEmpId] = useState('');
+  const [editPayrollRow, setEditPayrollRow] = useState<any | null>(null);
+  const [payModal, setPayModal] = useState<{
+    mode: 'single' | 'selected' | 'all';
+    row?: any;
+    payment_method: string;
+    account_id: string;
+    reference_number: string;
+    paid_date: string;
+  } | null>(null);
 
-  // Closing & Reports
-  const [closingMonth, setClosingMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [closingNotes, setClosingNotes] = useState('');
-  const [partyFilter, setPartyFilter] = useState('');
-  const [showPrint, setShowPrint] = useState(false);
+  // Settings state
+  const [newExpCat, setNewExpCat] = useState('');
+  const [newRevCat, setNewRevCat] = useState('');
+  const [newPayMethod, setNewPayMethod] = useState('');
+  const [editingCat, setEditingCat] = useState<{ id: number; name: string; sort_order: string } | null>(null);
+  const [bankForm, setBankForm] = useState({ id: 0, bank_name: '', name: '', account_number: '', opening_balance: '0' });
+  const [cashOpeningEdit, setCashOpeningEdit] = useState('');
+  const [empForm, setEmpForm] = useState({ id: 0, full_name: '', phone: '', base_salary: '', hire_date: new Date().toISOString().slice(0, 10), employment_status: 'active' });
 
-  const isAdmin = user?.role === 'admin' || user?.is_primary_admin || user?.job_role === 'super_admin';
+  // Reports state
+  const [reportKey, setReportKey] = useState('pnl');
+  const [periodPreset, setPeriodPreset] = useState('this_month');
+  const [specificMonth, setSpecificMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [repFilters, setRepFilters] = useState({
+    revenue_cat: '',
+    expense_cat: '',
+    bank_id: '',
+    cash_only: false,
+    payment_method: '',
+    employee_name: '',
+    payroll_status: '',
+    search: '',
+  });
+
+  const isAdmin = Boolean(user?.role === 'admin' || user?.is_primary_admin || user?.job_role === 'super_admin');
   const pMap = user?.effective_permissions || {};
   const can = (k: string) => isAdmin || Boolean(pMap[k]);
+  const canDeleteVoucher = isAdmin || can('acc_cancel');
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setMsg({ type, text });
     setTimeout(() => setMsg(null), 5000);
   };
 
-  const loadData = async (f = dateFrom, t = dateTo) => {
+  const loadData = async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (f) qs.set('from', f);
-      if (t) qs.set('to', t);
-      const res = await apiFetch(`/api/accounting/bootstrap?${qs.toString()}`);
+      const res = await apiFetch('/api/accounting/bootstrap');
       setData(res);
-      const defAcc = res.accounts?.[0]?.id ? String(res.accounts[0].id) : '';
-      const defBankAcc = res.accounts?.find((a: any) => a.account_type === 'bank')?.id ? String(res.accounts.find((a: any) => a.account_type === 'bank').id) : defAcc;
-      const defCashAcc = res.accounts?.find((a: any) => a.account_type === 'cash')?.id ? String(res.accounts.find((a: any) => a.account_type === 'cash').id) : defAcc;
-      if (defAcc) {
-        setRevForm((p) => ({ ...p, account_id: p.account_id || defAcc }));
-        setExpForm((p) => ({ ...p, account_id: p.account_id || defAcc }));
-        setDealForm((p: any) => ({ ...p, account_id: p.account_id || defAcc }));
-        setVForm((p) => ({ ...p, account_id: p.account_id || (p.payment_method === 'بنكي' ? defBankAcc : defCashAcc) }));
-        setPayrollAccount((p) => p || defBankAcc);
-      }
+      const cashAcc = (res.accounts || []).find((a: any) => a.account_type === 'cash');
+      if (cashAcc) setCashOpeningEdit(String(cashAcc.opening_balance ?? 0));
     } catch (e: any) {
-      notify('err', e.message || 'تعذر تحميل البيانات المالية');
+      notify('err', e.message || 'تعذر تحميل بيانات الحسابات');
     } finally {
       setLoading(false);
     }
@@ -138,988 +168,1278 @@ export const AccountingView: React.FC<{
 
   useEffect(() => { loadData(); }, []);
 
-  const applyPeriod = (mode: typeof periodMode) => {
-    setPeriodMode(mode);
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-    if (mode === 'today') { setDateFrom(today); setDateTo(today); loadData(today, today); }
-    else if (mode === 'month') { const f = `${today.slice(0, 7)}-01`; setDateFrom(f); setDateTo(today); loadData(f, today); }
-    else if (mode === 'year') { const f = `${today.slice(0, 4)}-01-01`; setDateFrom(f); setDateTo(today); loadData(f, today); }
-    else if (mode === 'all') { setDateFrom(''); setDateTo(''); loadData('', ''); }
+  useEffect(() => {
+    if (initialDealProperty) {
+      setTab('receipt_vouchers');
+      setVForm((p) => ({
+        ...p,
+        category_name: 'عمولة بيع عقار مباشر',
+        notes: `عقار رقم ${initialDealProperty.property_code || initialDealProperty.id} — ${initialDealProperty.governorate || ''} / ${initialDealProperty.area || ''}`,
+      }));
+      onClearInitialDeal?.();
+    }
+  }, [initialDealProperty]);
+
+  const cashAccount = useMemo(() => (data.accounts || []).find((a: any) => a.account_type === 'cash'), [data.accounts]);
+  const bankAccounts = useMemo(() => (data.accounts || []).filter((a: any) => a.account_type === 'bank'), [data.accounts]);
+  const activeBankAccounts = useMemo(() => bankAccounts.filter((a: any) => a.is_active !== 0 && a.is_active !== false), [bankAccounts]);
+
+  const expenseCategories = useMemo(() => (data.categories || []).filter((c: any) => c.kind === 'expense'), [data.categories]);
+  const revenueCategories = useMemo(() => (data.categories || []).filter((c: any) => c.kind === 'revenue'), [data.categories]);
+  const paymentMethods = useMemo(() => {
+    const dbMethods = (data.categories || []).filter((c: any) => c.kind === 'payment_method' && c.is_active !== 0 && c.is_active !== false).map((c: any) => c.name);
+    return dbMethods.length ? dbMethods : DEFAULT_PAYMENT_METHODS.map((m) => m.name);
+  }, [data.categories]);
+
+  const activeExpCatNames = useMemo(() => {
+    const list = expenseCategories.filter((c: any) => c.is_active !== 0 && c.is_active !== false).map((c: any) => c.name);
+    return list.length ? list : DEFAULT_EXPENSE_CATEGORIES;
+  }, [expenseCategories]);
+
+  const activeRevCatNames = useMemo(() => {
+    const list = revenueCategories.filter((c: any) => c.is_active !== 0 && c.is_active !== false).map((c: any) => c.name);
+    return list.length ? list : DEFAULT_REVENUE_CATEGORIES;
+  }, [revenueCategories]);
+
+  const handleMethodChange = (methodName: string, setter: (fn: (p: any) => any) => void) => {
+    const meta = getPaymentMethodMeta(methodName);
+    setter((p: any) => ({
+      ...p,
+      payment_method: methodName,
+      account_id: meta.target === 'cash'
+        ? (cashAccount ? String(cashAccount.id) : '')
+        : (activeBankAccounts.length === 1 ? String(activeBankAccounts[0].id) : ''),
+      reference_number: meta.needsRef ? p.reference_number : '',
+      is_collected: methodName === 'شيك' ? p.is_collected : true,
+    }));
   };
 
-  const dealCalc = useMemo(() => calculateDealCommission({
-    dealValue: dealForm.deal_value,
-    commissionMode: dealForm.commission_mode,
-    commissionRate: dealForm.commission_rate,
-    fixedCommission: dealForm.fixed_commission,
-    villaShareMode: dealForm.villa_share_mode,
-    villaShareValue: dealForm.villa_share_value,
-    parties: dealForm.parties,
-  }), [dealForm]);
-
-  const printVoucher = (v: any) => {
-    const win = window.open('', '_blank', 'width=900,height=700');
+  // Print Voucher A4 / PDF
+  const printVoucherDoc = (v: any) => {
+    const win = window.open('', '_blank', 'width=850,height=650');
     if (!win) return;
     const isRec = v.voucher_type === 'receipt';
-    win.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>${v.voucher_code}</title>
-      <style>body{font-family:'Cairo',Tahoma,sans-serif;padding:24px;color:#142840}.box{border:2px solid #142840;border-radius:12px;padding:20px}.hdr{display:flex;justify-content:space-between;border-bottom:2px solid #D4AD58;padding-bottom:10px;margin-bottom:16px}.row{margin:8px 0;font-size:14px}.sig{display:flex;justify-content:space-between;margin-top:40px;padding-top:12px;border-top:1px dashed #ccc}</style>
-      </head><body><div class="box">
-      <div class="hdr"><div><img src="${companySettings.company_logo || '/villa-logo.png'}" style="height:44px"/><div style="font-weight:900;font-size:18px">${companySettings.company_name || 'فيلا لأعمال السمسرة'}</div></div>
-      <div style="text-align:left"><div style="font-weight:900;font-size:18px">${isRec ? 'سند قبض' : 'سند صرف'}</div><div>رقم: ${v.voucher_code}</div><div>التاريخ: ${v.voucher_date}</div></div></div>
-      <div class="row"><strong>${isRec ? 'استلمنا من السيد / السادة:' : 'يصرف إلى السيد / السادة:'}</strong> ${v.party_name}</div>
-      <div class="row"><strong>المبلغ:</strong> ${fmtKwd(v.amount)} (${v.amount_words || numberToArabicWords(v.amount)})</div>
-      <div class="row"><strong>وذلك عن:</strong> ${v.reason || '—'}</div>
-      <div class="row"><strong>طريقة الدفع:</strong> ${v.payment_method}</div>
-      <div class="row"><strong>ملاحظات:</strong> ${v.notes || '—'}</div>
-      <div class="sig"><div>مصدر السند: ${v.issuer_name || ''}</div><div>التوقيع: ________________</div></div>
-      </div><script>window.onload=()=>window.print();</script></body></html>`);
+    const companyName = companySettings.company_name || 'شركة فيلا لأعمال السمسرة العقارية';
+    const logo = companySettings.company_logo ? `<img src="${companySettings.company_logo}" style="height:56px;object-fit:contain;" />` : '';
+    const bankDetails = v.account_type === 'bank'
+      ? `${v.bank_name || v.account_name || ''} ${v.account_number ? `— رقم الحساب: ${v.account_number}` : ''}`
+      : (v.account_name || 'الصندوق النقدي');
+    win.document.write(`
+      <html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${v.voucher_code}</title>
+      <style>
+        body{font-family:Tahoma,Arial,sans-serif;padding:28px;color:#142840;background:#fff}
+        .box{border:2px solid #142840;border-radius:12px;padding:24px}
+        .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D4AD58;padding-bottom:14px;margin-bottom:18px}
+        .title{background:#142840;color:#F3D78D;padding:8px 20px;border-radius:8px;font-weight:bold;font-size:18px;display:inline-block}
+        .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #cbd5e1;font-size:14px}
+        .amt{background:#FFFDF7;border:2px solid #D4AD58;padding:12px;border-radius:8px;margin:14px 0;font-size:16px;font-weight:bold}
+        .sigs{display:flex;justify-content:space-between;margin-top:36px;font-size:13px;font-weight:bold}
+      </style></head><body>
+      <div class="box">
+        <div class="hdr">
+          <div><div style="font-size:18px;font-weight:bold">${companyName}</div><div style="font-size:12px;color:#64748b">${companySettings.company_phone || ''}</div></div>
+          <div class="title">${isRec ? 'سند قبض' : 'سند صرف'}</div>
+          <div>${logo}<div style="font-family:monospace;font-weight:bold;margin-top:4px">${v.voucher_code}</div></div>
+        </div>
+        <div class="row"><span><b>التاريخ:</b> ${v.voucher_date}</span><span><b>طريقة ${isRec ? 'الاستلام' : 'الدفع'}:</b> ${v.payment_method}</span></div>
+        <div class="row"><span><b>${isRec ? 'استلمنا من السيد / السادة' : 'اصرفوا للسيد / السادة'}:</b> ${v.party_name}</span><span><b>التصنيف:</b> ${v.category_name || v.reason || '—'}</span></div>
+        <div class="row"><span><b>الحساب المالي:</b> ${bankDetails}</span><span>${v.reference_number ? `<b>رقم المرجع:</b> ${v.reference_number}` : ''}</span></div>
+        <div class="amt">المبلغ: ${fmtKwd(v.amount)} — (${v.amount_words || numberToArabicWords(v.amount)})</div>
+        <div class="row"><span><b>الملاحظات:</b> ${v.notes || '—'}</span></div>
+        <div class="sigs"><span>المحرر: ${v.issuer_name || '—'}</span><span>توقيع المستلم</span><span>اعتماد الإدارة</span></div>
+      </div>
+      <script>window.onload=function(){window.print();}</script>
+      </body></html>
+    `);
     win.document.close();
   };
 
-  const handleExportExcel = async () => {
-    if (!data) return;
-    const wb = new ExcelJS.Workbook();
-    const s1 = wb.addWorksheet('الملخص المالي', { views: [{ rightToLeft: true }] });
-    s1.addRow(['البند', 'المبلغ (د.ك)']);
-    s1.addRow(['إجمالي الإيرادات', data.summary.total_revenues]);
-    s1.addRow(['إجمالي المصروفات', data.summary.total_expenses]);
-    s1.addRow(['صافي الأرباح والخسائر', data.summary.net_profit]);
-    s1.addRow(['إجمالي الأرصدة المالية', data.summary.total_balances]);
-    const buf = await wb.xlsx.writeBuffer();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    a.download = `villa-accounting-${new Date().toISOString().slice(0, 10)}.xlsx`;
-    a.click();
+  // Print Report A4 / PDF
+  const printReportDoc = (title: string, periodLabel: string, headers: string[], rows: string[][], footerSummary: string) => {
+    const win = window.open('', '_blank', 'width=960,height=700');
+    if (!win) return;
+    const companyName = companySettings.company_name || 'شركة فيلا لأعمال السمسرة العقارية';
+    const logo = companySettings.company_logo ? `<img src="${companySettings.company_logo}" style="height:52px;object-fit:contain;" />` : '';
+    const thead = `<tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr>`;
+    const tbody = rows.length
+      ? rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')
+      : `<tr><td colspan="${headers.length}" style="text-align:center;color:#64748b;padding:18px">لا توجد بيانات مطابقة</td></tr>`;
+    win.document.write(`
+      <html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${title}</title>
+      <style>
+        body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#142840;background:#fff}
+        .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D4AD58;padding-bottom:12px;margin-bottom:14px}
+        table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+        th{background:#142840;color:#F3D78D;padding:8px;text-align:right;border:1px solid #142840}
+        td{padding:7px 8px;border:1px solid #cbd5e1}
+        tr:nth-child(even){background:#f8fafc}
+        .sum{margin-top:14px;padding:10px 14px;background:#FFFDF7;border:1.5px solid #D4AD58;border-radius:8px;font-weight:bold;font-size:13px}
+      </style></head><body>
+      <div class="hdr">
+        <div><div style="font-size:17px;font-weight:bold">${companyName}</div><div style="font-size:12px;color:#475569">${periodLabel}</div></div>
+        <div style="font-size:18px;font-weight:bold">${title}</div>
+        <div>${logo}</div>
+      </div>
+      <table><thead>${thead}</thead><tbody>${tbody}</tbody></table>
+      ${footerSummary ? `<div class="sum">${footerSummary}</div>` : ''}
+      <script>window.onload=function(){window.print();}</script>
+      </body></html>
+    `);
+    win.document.close();
   };
 
-  if (loading || !data) {
-    return <div className="p-8 text-center text-sm font-bold text-[#142840]">جاري تحميل النظام المحاسبي...</div>;
-  }
+  // Filtered vouchers for Tab 1 & Tab 2
+  const currentVoucherType = tab === 'receipt_vouchers' ? 'receipt' : 'payment';
+  const filteredVouchers = useMemo(() => {
+    const q = vSearch.trim().toLowerCase();
+    return (data.vouchers || []).filter((v: any) => {
+      if (v.voucher_type !== currentVoucherType) return false;
+      if (vCatFilter && v.category_name !== vCatFilter) return false;
+      if (vMethodFilter && v.payment_method !== vMethodFilter) return false;
+      if (vDateFrom && v.voucher_date < vDateFrom) return false;
+      if (vDateTo && v.voucher_date > vDateTo) return false;
+      if (q && !`${v.voucher_code} ${v.party_name} ${v.category_name} ${v.reference_number || ''} ${v.notes || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [data.vouchers, currentVoucherType, vCatFilter, vMethodFilter, vDateFrom, vDateTo, vSearch]);
 
-  const s = data.summary || {};
-  const expCats = (data.categories || []).filter((c: any) => c.kind === 'expense');
-  const revCats = (data.categories || []).filter((c: any) => c.kind === 'revenue');
-  const dueRecurring = (data.expenses || []).filter((e: any) => e.is_recurring && e.status !== 'paid');
-  const openReceivables = (data.receivables || []).filter((r: any) => r.status !== 'settled');
+  const filteredVouchersTotal = useMemo(() => filteredVouchers.reduce((s: number, v: any) => s + Number(v.amount || 0), 0), [filteredVouchers]);
+
+  // Payroll runs for selected month
+  const monthPayrollRuns = useMemo(() => {
+    return (data.payroll_runs || []).filter((p: any) => p.month_key === payrollMonth && !p.is_excluded);
+  }, [data.payroll_runs, payrollMonth]);
+
+  const excludedMonthRuns = useMemo(() => {
+    return (data.payroll_runs || []).filter((p: any) => p.month_key === payrollMonth && p.is_excluded);
+  }, [data.payroll_runs, payrollMonth]);
+
+  const payrollTotals = useMemo(() => {
+    const base = monthPayrollRuns.reduce((s: number, r: any) => s + Number(r.base_salary || 0), 0);
+    const bonuses = monthPayrollRuns.reduce((s: number, r: any) => s + Number(r.bonuses || 0), 0);
+    const deductions = monthPayrollRuns.reduce((s: number, r: any) => s + Number(r.deductions || 0), 0);
+    const net = monthPayrollRuns.reduce((s: number, r: any) => s + Number(r.net_due || 0), 0);
+    const paid = monthPayrollRuns.filter((r: any) => r.status === 'paid').reduce((s: number, r: any) => s + Number(r.net_due || 0), 0);
+    const unpaid = Math.max(0, net - paid);
+    return { base, bonuses, deductions, net, paid, unpaid };
+  }, [monthPayrollRuns]);
+
+  // Reports computation
+  const periodInfo = useMemo(() => getPeriodRange(periodPreset, specificMonth, customFrom, customTo), [periodPreset, specificMonth, customFrom, customTo]);
+
+  const reportData = useMemo(() => {
+    const vouchers: any[] = data.vouchers || [];
+    const accounts: any[] = data.accounts || [];
+    const payrollRuns: any[] = (data.payroll_runs || []).filter((p: any) => !p.is_excluded);
+    const q = repFilters.search.trim().toLowerCase();
+
+    const inPeriod = (d: string) => {
+      if (!d) return false;
+      if (periodInfo.from && d < periodInfo.from) return false;
+      if (periodInfo.to && d > periodInfo.to) return false;
+      return true;
+    };
+
+    const matchVoucherFilters = (v: any) => {
+      if (!inPeriod(v.voucher_date)) return false;
+      if (repFilters.revenue_cat && v.voucher_type === 'receipt' && v.category_name !== repFilters.revenue_cat) return false;
+      if (repFilters.expense_cat && v.voucher_type === 'payment' && v.category_name !== repFilters.expense_cat) return false;
+      if (repFilters.bank_id && String(v.account_id) !== repFilters.bank_id) return false;
+      if (repFilters.cash_only && v.account_type !== 'cash') return false;
+      if (repFilters.payment_method && v.payment_method !== repFilters.payment_method) return false;
+      if (q && !`${v.voucher_code} ${v.party_name} ${v.category_name} ${v.reference_number || ''} ${v.notes || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    };
+
+    const filteredV = vouchers.filter(matchVoucherFilters);
+    const collectedReceipts = filteredV.filter((v) => v.voucher_type === 'receipt' && v.is_collected !== 0 && v.is_collected !== false);
+    const paidPayments = filteredV.filter((v) => v.voucher_type === 'payment');
+    const revTotal = collectedReceipts.reduce((s, v) => s + Number(v.amount || 0), 0);
+    const expTotal = paidPayments.reduce((s, v) => s + Number(v.amount || 0), 0);
+
+    if (reportKey === 'revenues' || reportKey === 'receipt_vouchers') {
+      const list = reportKey === 'revenues' ? collectedReceipts : filteredV.filter((v) => v.voucher_type === 'receipt');
+      const tot = list.reduce((s, v) => s + Number(v.amount || 0), 0);
+      return {
+        title: REPORT_TYPES.find((r) => r.key === reportKey)?.label || '',
+        headers: ['رقم السند', 'التاريخ', 'الدافع', 'نوع الإيراد', 'الطريقة', 'الحساب', 'المبلغ', 'الحالة'],
+        rows: list.map((v) => [v.voucher_code, v.voucher_date, v.party_name, v.category_name, v.payment_method, v.account_name || '—', fmtKwd(v.amount), v.is_collected === 0 || v.is_collected === false ? 'شيك قيد التحصيل' : 'محصل']),
+        summary: `إجمالي الإيرادات / المقبوضات: ${fmtKwd(tot)} (${list.length} سند)`,
+      };
+    }
+
+    if (reportKey === 'expenses' || reportKey === 'payment_vouchers') {
+      const tot = paidPayments.reduce((s, v) => s + Number(v.amount || 0), 0);
+      return {
+        title: REPORT_TYPES.find((r) => r.key === reportKey)?.label || '',
+        headers: ['رقم السند', 'التاريخ', 'المستفيد', 'نوع المصروف', 'الطريقة', 'الحساب', 'المرجع', 'المبلغ'],
+        rows: paidPayments.map((v) => [v.voucher_code, v.voucher_date, v.party_name, v.category_name, v.payment_method, v.account_name || '—', v.reference_number || '—', fmtKwd(v.amount)]),
+        summary: `إجمالي المصروفات / المدفوعات: ${fmtKwd(tot)} (${paidPayments.length} سند)`,
+      };
+    }
+
+    if (reportKey === 'pnl') {
+      const net = revTotal - expTotal;
+      return {
+        title: 'تقرير الأرباح والخسائر النقدية',
+        headers: ['البند', 'التفصيل', 'المبلغ (د.ك)'],
+        rows: [
+          ['الإيرادات المستلمة فعلياً', `${collectedReceipts.length} سند قبض محصل`, fmtKwd(revTotal)],
+          ['المصروفات المدفوعة فعلياً', `${paidPayments.length} سند صرف`, fmtKwd(expTotal)],
+          ['صافي الربح أو الخسارة النقدية', net >= 0 ? 'ربح' : 'خسارة', fmtKwd(net)],
+        ],
+        summary: `صافي الربح أو الخسارة: ${fmtKwd(net)}`,
+        netValue: net,
+      };
+    }
+
+    if (reportKey === 'payroll') {
+      const filteredP = payrollRuns.filter((p) => {
+        const dSample = `${p.month_key}-01`;
+        if (periodInfo.from && `${p.month_key}-31` < periodInfo.from) return false;
+        if (periodInfo.to && dSample > periodInfo.to) return false;
+        if (repFilters.employee_name && !String(p.employee_name).includes(repFilters.employee_name)) return false;
+        if (repFilters.payroll_status && p.status !== repFilters.payroll_status) return false;
+        if (q && !`${p.employee_name} ${p.phone || ''} ${p.month_key}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const totNet = filteredP.reduce((s, p) => s + Number(p.net_due || 0), 0);
+      const totPaid = filteredP.filter((p) => p.status === 'paid').reduce((s, p) => s + Number(p.net_due || 0), 0);
+      return {
+        title: 'تقرير الرواتب',
+        headers: ['الشهر', 'الموظف', 'الهاتف', 'الأساسي', 'الإضافات', 'الخصومات', 'الصافي', 'الحالة'],
+        rows: filteredP.map((p) => [p.month_key, p.employee_name, p.phone || '—', fmtKwd(p.base_salary), fmtKwd(p.bonuses), fmtKwd(p.deductions), fmtKwd(p.net_due), p.status === 'paid' ? 'مصروف' : 'غير مصروف']),
+        summary: `إجمالي صافي الرواتب: ${fmtKwd(totNet)} | المصروف: ${fmtKwd(totPaid)} | غير المصروف: ${fmtKwd(totNet - totPaid)}`,
+      };
+    }
+
+    if (reportKey === 'bank_balances') {
+      const banks = accounts.filter((a) => a.account_type === 'bank' && (!repFilters.bank_id || String(a.id) === repFilters.bank_id));
+      const tot = banks.reduce((s, a) => s + Number(a.current_balance || 0), 0);
+      return {
+        title: 'تقرير أرصدة الحسابات البنكية',
+        headers: ['البنك', 'اسم الحساب', 'رقم الحساب', 'الرصيد الافتتاحي', 'إجمالي المقبوضات', 'إجمالي المدفوعات', 'الرصيد الحالي'],
+        rows: banks.map((a) => [a.bank_name || '—', a.name, a.account_number || '—', fmtKwd(a.opening_balance), fmtKwd(a.total_receipts), fmtKwd(a.total_payments), fmtKwd(a.current_balance)]),
+        summary: `إجمالي أرصدة البنوك: ${fmtKwd(tot)}`,
+      };
+    }
+
+    if (reportKey === 'bank_ledger') {
+      const bankTx = filteredV.filter((v) => v.account_type === 'bank');
+      return {
+        title: 'كشف حركة الحساب البنكي',
+        headers: ['التاريخ', 'السند', 'الحساب البنكي', 'النوع', 'الطرف', 'المرجع', 'وارد (+)', 'صادر (-)'],
+        rows: bankTx.map((v) => [
+          v.voucher_date, v.voucher_code, `${v.bank_name || ''} ${v.account_name || ''}`,
+          v.voucher_type === 'receipt' ? 'قبض' : 'صرف', v.party_name, v.reference_number || '—',
+          v.voucher_type === 'receipt' ? fmtKwd(v.amount) : '—',
+          v.voucher_type === 'payment' ? fmtKwd(v.amount) : '—',
+        ]),
+        summary: `وارد بنكي: ${fmtKwd(bankTx.filter((v) => v.voucher_type === 'receipt' && v.is_collected !== 0).reduce((s, v) => s + Number(v.amount || 0), 0))} | صادر بنكي: ${fmtKwd(bankTx.filter((v) => v.voucher_type === 'payment').reduce((s, v) => s + Number(v.amount || 0), 0))}`,
+      };
+    }
+
+    if (reportKey === 'cash_balance') {
+      const cashes = accounts.filter((a) => a.account_type === 'cash');
+      const tot = cashes.reduce((s, a) => s + Number(a.current_balance || 0), 0);
+      return {
+        title: 'تقرير رصيد الصندوق النقدي',
+        headers: ['الصندوق', 'الرصيد الافتتاحي', 'إجمالي المقبوضات', 'إجمالي المدفوعات', 'الرصيد الحالي'],
+        rows: cashes.map((a) => [a.name, fmtKwd(a.opening_balance), fmtKwd(a.total_receipts), fmtKwd(a.total_payments), fmtKwd(a.current_balance)]),
+        summary: `رصيد الصندوق الحالي: ${fmtKwd(tot)}`,
+      };
+    }
+
+    if (reportKey === 'cash_ledger') {
+      const cashTx = filteredV.filter((v) => v.account_type === 'cash');
+      return {
+        title: 'كشف حركة الصندوق',
+        headers: ['التاريخ', 'السند', 'النوع', 'الطرف', 'التصنيف', 'وارد (+)', 'صادر (-)'],
+        rows: cashTx.map((v) => [
+          v.voucher_date, v.voucher_code, v.voucher_type === 'receipt' ? 'قبض' : 'صرف', v.party_name, v.category_name,
+          v.voucher_type === 'receipt' ? fmtKwd(v.amount) : '—',
+          v.voucher_type === 'payment' ? fmtKwd(v.amount) : '—',
+        ]),
+        summary: `مقبوضات الصندوق: ${fmtKwd(cashTx.filter((v) => v.voucher_type === 'receipt').reduce((s, v) => s + Number(v.amount || 0), 0))} | مدفوعات الصندوق: ${fmtKwd(cashTx.filter((v) => v.voucher_type === 'payment').reduce((s, v) => s + Number(v.amount || 0), 0))}`,
+      };
+    }
+
+    if (reportKey === 'by_category') {
+      const map = new Map<string, { type: string; cat: string; total: number; count: number }>();
+      for (const v of collectedReceipts) {
+        const key = `R|${v.category_name}`;
+        const cur = map.get(key) || { type: 'إيراد', cat: v.category_name, total: 0, count: 0 };
+        cur.total += Number(v.amount || 0);
+        cur.count++;
+        map.set(key, cur);
+      }
+      for (const v of paidPayments) {
+        const key = `E|${v.category_name}`;
+        const cur = map.get(key) || { type: 'مصروف', cat: v.category_name, total: 0, count: 0 };
+        cur.total += Number(v.amount || 0);
+        cur.count++;
+        map.set(key, cur);
+      }
+      const items = Array.from(map.values());
+      return {
+        title: 'تقرير الإيرادات والمصروفات حسب التصنيف',
+        headers: ['النوع', 'التصنيف', 'عدد السندات', 'الإجمالي (د.ك)'],
+        rows: items.map((i) => [i.type, i.cat, String(i.count), fmtKwd(i.total)]),
+        summary: `إجمالي الإيرادات: ${fmtKwd(revTotal)} | إجمالي المصروفات: ${fmtKwd(expTotal)} | الصافي: ${fmtKwd(revTotal - expTotal)}`,
+      };
+    }
+
+    // monthly_pnl (يناير .. ديسمبر + الإجمالي)
+    const yearPrefix = (periodInfo.from || new Date().toISOString().slice(0, 4)).slice(0, 4);
+    const monthRows = ARABIC_MONTHS.map((mName, idx) => {
+      const mKey = `${yearPrefix}-${String(idx + 1).padStart(2, '0')}`;
+      const mRev = vouchers.filter((v) => v.voucher_type === 'receipt' && v.is_collected !== 0 && v.is_collected !== false && String(v.voucher_date).startsWith(mKey) && (!repFilters.payment_method || v.payment_method === repFilters.payment_method)).reduce((s, v) => s + Number(v.amount || 0), 0);
+      const mExp = vouchers.filter((v) => v.voucher_type === 'payment' && String(v.voucher_date).startsWith(mKey) && (!repFilters.payment_method || v.payment_method === repFilters.payment_method)).reduce((s, v) => s + Number(v.amount || 0), 0);
+      return { mName, mRev, mExp, net: mRev - mExp };
+    });
+    const yrRev = monthRows.reduce((s, r) => s + r.mRev, 0);
+    const yrExp = monthRows.reduce((s, r) => s + r.mExp, 0);
+    const yrNet = yrRev - yrExp;
+    return {
+      title: `تقرير الأرباح والخسائر الشهرية (${yearPrefix})`,
+      headers: ['الشهر', 'الإيرادات', 'المصروفات', 'صافي الربح أو الخسارة'],
+      rows: [
+        ...monthRows.map((r) => [r.mName, fmtKwd(r.mRev), fmtKwd(r.mExp), fmtKwd(r.net)]),
+        ['الإجمالي', fmtKwd(yrRev), fmtKwd(yrExp), fmtKwd(yrNet)],
+      ],
+      monthRows,
+      summary: `إجمالي الإيرادات (${yearPrefix}): ${fmtKwd(yrRev)} | إجمالي المصروفات: ${fmtKwd(yrExp)} | الصافي: ${fmtKwd(yrNet)}`,
+      netValue: yrNet,
+    };
+  }, [data, reportKey, periodInfo, repFilters]);
+
+  const currentFormMeta = getPaymentMethodMeta(vForm.payment_method);
+  const selectedBankInfo = activeBankAccounts.find((a: any) => String(a.id) === vForm.account_id);
 
   return (
     <div className="space-y-4 text-xs" dir="rtl">
       {/* Header */}
-      <div className="bg-gradient-to-l from-[#142840] to-[#1D3557] text-white rounded-2xl p-5 border border-[#D4AD58]/40 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[#142840] text-white rounded-2xl p-4 border border-[#D4AD58]/40 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-[#F3D78D] flex items-center gap-2"><Wallet className="w-5 h-5" /> النظام المالي والحسابات</h1>
-          <p className="text-slate-300 mt-1">الإيرادات، المصروفات، الصفقات وتوزيع العمولات، سندات القبض والصرف، الصناديق والبنوك، والرواتب</p>
+          <h2 className="text-lg font-black text-[#F3D78D]">قسم الحسابات — شركة فيلا</h2>
+          <p className="text-[11px] text-slate-300">الصندوق النقدي: {fmtKwd(data.summary?.cash_balance)} | البنوك: {fmtKwd(data.summary?.bank_balance)} | صافي التدفق: {fmtKwd(data.summary?.net_profit)}</p>
         </div>
-        {can('acc_print_export') && (
-          <div className="flex gap-2">
-            <button onClick={() => setShowPrint(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 text-[#F3D78D] font-bold cursor-pointer"><Printer className="w-4 h-4" /> طباعة A4</button>
-            <button onClick={handleExportExcel} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AD58] text-[#142840] font-black cursor-pointer"><FileSpreadsheet className="w-4 h-4" /> تصدير Excel</button>
-          </div>
-        )}
+        <button onClick={loadData} className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 font-bold cursor-pointer">
+          {loading ? 'جاري التحديث...' : 'تحديث البيانات'}
+        </button>
       </div>
 
       {msg && (
-        <div className={`p-3 rounded-xl border font-bold flex items-center gap-2 ${msg.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+        <div className={`px-4 py-2.5 rounded-xl border font-bold flex items-center gap-2 ${msg.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'}`}>
           {msg.type === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-          {msg.text}
+          <span>{msg.text}</span>
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5">
-        {TABS.filter((t) => can(t.perm) || can('acc_view')).map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`px-3 py-2 rounded-xl font-black border cursor-pointer ${tab === t.key ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]' : 'bg-white text-[#142840] border-slate-200'}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Horizontal Top Tabs (ONLY 5) */}
+      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200">
+        {TABS.filter((t) => can(t.perm)).map((t) => {
+          const Icon = t.key === 'payment_vouchers' ? FileOutput : t.key === 'receipt_vouchers' ? Receipt : t.key === 'payroll' ? Users : t.key === 'settings' ? Settings : BarChart3;
+          return (
+            <button
+              key={t.key}
+              onClick={() => {
+                setTab(t.key);
+                setVSearch(''); setVCatFilter(''); setVMethodFilter('');
+              }}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-black border cursor-pointer transition ${
+                tab === t.key ? 'bg-[#142840] text-[#F3D78D] border-[#D4AD58]' : 'bg-slate-50 text-[#142840] border-slate-200 hover:border-[#D4AD58]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Tab 1: Financial Summary */}
-      {tab === 'summary' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center gap-2">
-            <span className="font-black text-[#142840]">الفترة المالية:</span>
-            {([['all', 'الكل'], ['today', 'اليوم'], ['month', 'هذا الشهر'], ['year', 'هذه السنة'], ['custom', 'فترة مخصصة']] as const).map(([k, lbl]) => (
-              <button key={k} onClick={() => applyPeriod(k)} className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${periodMode === k ? 'bg-[#142840] text-[#F3D78D]' : 'bg-slate-50'}`}>{lbl}</button>
-            ))}
-            {periodMode === 'custom' && (
-              <>
-                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="px-2 py-1 border rounded-lg" />
-                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="px-2 py-1 border rounded-lg" />
-                <button onClick={() => loadData(dateFrom, dateTo)} className="px-3 py-1 rounded-lg bg-[#D4AD58] text-[#142840] font-black cursor-pointer">تطبيق</button>
-              </>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              { lbl: 'إجمالي الإيرادات', val: fmtKwd(s.total_revenues), target: 'revenues' as TabKey, cls: 'text-emerald-700' },
-              { lbl: 'إجمالي المصروفات', val: fmtKwd(s.total_expenses), target: 'expenses' as TabKey, cls: 'text-red-700' },
-              { lbl: 'صافي الأرباح والخسائر', val: fmtKwd(s.net_profit), target: 'reports' as TabKey, cls: s.net_profit >= 0 ? 'text-[#142840]' : 'text-red-700' },
-              { lbl: 'العمولات المستحقة للمكتب', val: fmtKwd(s.villa_commissions_due), target: 'receivables' as TabKey, cls: 'text-amber-700' },
-              { lbl: 'مستحقات المكاتب والوسطاء', val: fmtKwd(s.partners_due), target: 'receivables' as TabKey, cls: 'text-amber-800' },
-              { lbl: 'الرواتب المستحقة', val: fmtKwd(s.salaries_due), target: 'payroll' as TabKey, cls: 'text-[#142840]' },
-              { lbl: 'رصيد الصندوق', val: fmtKwd(s.cash_balance), target: 'accounts' as TabKey, cls: 'text-[#142840]' },
-              { lbl: 'رصيد الحسابات البنكية', val: fmtKwd(s.bank_balance), target: 'accounts' as TabKey, cls: 'text-[#142840]' },
-              { lbl: 'إجمالي الأرصدة المالية', val: fmtKwd(s.total_balances), target: 'accounts' as TabKey, cls: 'text-emerald-800' },
-            ].map((c) => (
-              <button key={c.lbl} onClick={() => setTab(c.target)} className="bg-white rounded-2xl border border-slate-200 hover:border-[#D4AD58] p-4 text-right transition cursor-pointer">
-                <div className={`text-xl font-black ${c.cls}`}>{c.val}</div>
-                <div className="font-bold text-slate-600 mt-1">{c.lbl}</div>
-              </button>
-            ))}
-          </div>
-
-          {(dueRecurring.length > 0 || openReceivables.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-2">
-                <div className="font-black text-amber-900">تنبيه: مصروفات متكررة بانتظار تأكيد الدفع ({dueRecurring.length})</div>
-                {dueRecurring.slice(0, 4).map((e: any) => (
-                  <div key={e.id} className="flex justify-between items-center p-2 bg-amber-50 rounded-xl">
-                    <span>{e.category_name} — {fmtKwd(e.amount)}</span>
-                    <button onClick={() => setTab('expenses')} className="px-2.5 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer">تأكيد</button>
-                  </div>
-                ))}
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-                <div className="font-black text-[#142840]">مستحقات مالية مفتوحة ({openReceivables.length})</div>
-                {openReceivables.slice(0, 4).map((r: any) => (
-                  <div key={r.id} className="flex justify-between items-center p-2 bg-slate-50 rounded-xl">
-                    <span>{r.party_name} ({r.direction === 'receivable' ? 'للمكتب' : 'على المكتب'})</span>
-                    <span className="font-black">{fmtKwd(r.remaining_amount)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: Revenues */}
-      {tab === 'revenues' && (
-        <div className="space-y-4">
-          {can('acc_revenues') && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="font-black text-[#142840]">تسجيل إيراد جديد</div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                <select value={revForm.category_name} onChange={(e) => setRevForm({ ...revForm, category_name: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {revCats.filter((c: any) => c.is_active).map((c: any) => <option key={c.id} value={c.name}>{c.name}</option>)}
-                </select>
-                <input type="number" value={revForm.amount} onChange={(e) => setRevForm({ ...revForm, amount: e.target.value })} placeholder="المبلغ (د.ك)" className="px-3 py-2 rounded-xl border" />
-                <select value={revForm.status} onChange={(e) => setRevForm({ ...revForm, status: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  <option value="received">مستلم بالكامل</option>
-                  <option value="partial">مستلم جزئياً</option>
-                  <option value="due">مستحق (غير مستلم)</option>
-                </select>
-                {revForm.status === 'partial' && <input type="number" value={revForm.received_amount} onChange={(e) => setRevForm({ ...revForm, received_amount: e.target.value })} placeholder="المبلغ المستلم..." className="px-3 py-2 rounded-xl border" />}
-                <input value={revForm.payer_name} onChange={(e) => setRevForm({ ...revForm, payer_name: e.target.value })} placeholder="اسم الدافع..." className="px-3 py-2 rounded-xl border" />
-                <input type="date" value={revForm.rev_date} onChange={(e) => setRevForm({ ...revForm, rev_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
-                <select value={revForm.account_id} onChange={(e) => setRevForm({ ...revForm, account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-                <button onClick={async () => { try { const r = await apiFetch('/api/accounting/revenues', { method: 'POST', body: JSON.stringify(revForm) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer">حفظ الإيراد</button>
-              </div>
-              <div className="flex gap-2 pt-2 border-t">
-                <input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} placeholder="إضافة تصنيف إيراد جديد..." className="px-3 py-1.5 rounded-xl border" />
-                <button onClick={async () => { if (!newCatName.trim()) return; await apiFetch('/api/accounting/categories', { method: 'POST', body: JSON.stringify({ kind: 'revenue', name: newCatName }) }); setNewCatName(''); loadData(); }} className="px-3 py-1.5 rounded-xl border font-bold cursor-pointer">إضافة تصنيف</button>
-              </div>
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">الرقم</th><th className="p-2.5">التصنيف</th><th className="p-2.5">الدافع</th><th className="p-2.5">المبلغ</th><th className="p-2.5">المستلم</th><th className="p-2.5">المتبقي</th><th className="p-2.5">التاريخ</th></tr></thead>
-              <tbody>
-                {(data.revenues || []).map((r: any) => (
-                  <tr key={r.id} className="border-b">
-                    <td className="p-2.5 font-mono font-bold">{r.rev_code}</td>
-                    <td className="p-2.5">{r.category_name}</td>
-                    <td className="p-2.5">{r.payer_name || '—'}</td>
-                    <td className="p-2.5 font-bold">{fmtKwd(r.amount)}</td>
-                    <td className="p-2.5 text-emerald-700 font-bold">{fmtKwd(r.received_amount)}</td>
-                    <td className="p-2.5 text-amber-700 font-bold">{fmtKwd(r.remaining_amount)}</td>
-                    <td className="p-2.5">{r.rev_date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Expenses */}
-      {tab === 'expenses' && (
-        <div className="space-y-4">
-          {can('acc_expenses') && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="font-black text-[#142840]">تسجيل مصروف</div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                <select value={expForm.category_name} onChange={(e) => setExpForm({ ...expForm, category_name: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {expCats.filter((c: any) => c.is_active).map((c: any) => <option key={c.id} value={c.name}>{c.name}</option>)}
-                </select>
-                <input type="number" value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })} placeholder="المبلغ (د.ك)" className="px-3 py-2 rounded-xl border" />
-                <input value={expForm.beneficiary_name} onChange={(e) => setExpForm({ ...expForm, beneficiary_name: e.target.value })} placeholder="اسم المستفيد..." className="px-3 py-2 rounded-xl border" />
-                <input type="date" value={expForm.exp_date} onChange={(e) => setExpForm({ ...expForm, exp_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
-                <select value={expForm.payment_method} onChange={(e) => setExpForm({ ...expForm, payment_method: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  <option value="نقدي">نقدي</option>
-                  <option value="تحويل بنكي">تحويل بنكي</option>
-                  <option value="كي نت">كي نت</option>
-                  <option value="شيك">شيك</option>
-                </select>
-                <select value={expForm.account_id} onChange={(e) => setExpForm({ ...expForm, account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-                <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={expForm.is_recurring} onChange={(e) => setExpForm({ ...expForm, is_recurring: e.target.checked })} /> مصروف متكرر شهرياً</label>
-                <button onClick={async () => { try { const r = await apiFetch('/api/accounting/expenses', { method: 'POST', body: JSON.stringify(expForm) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer">حفظ المصروف</button>
-              </div>
-              <div className="flex gap-2 pt-2 border-t">
-                <input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} placeholder="إضافة تصنيف مصروف جديد..." className="px-3 py-1.5 rounded-xl border" />
-                <button onClick={async () => { if (!newCatName.trim()) return; await apiFetch('/api/accounting/categories', { method: 'POST', body: JSON.stringify({ kind: 'expense', name: newCatName }) }); setNewCatName(''); loadData(); }} className="px-3 py-1.5 rounded-xl border font-bold cursor-pointer">إضافة تصنيف</button>
-              </div>
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">الرقم</th><th className="p-2.5">التصنيف</th><th className="p-2.5">المستفيد</th><th className="p-2.5">المبلغ</th><th className="p-2.5">الحالة</th><th className="p-2.5">التاريخ</th><th className="p-2.5">إجراء</th></tr></thead>
-              <tbody>
-                {(data.expenses || []).map((e: any) => (
-                  <tr key={e.id} className="border-b">
-                    <td className="p-2.5 font-mono font-bold">{e.exp_code}</td>
-                    <td className="p-2.5">{e.category_name} {e.is_recurring ? <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px]">متكرر</span> : null}</td>
-                    <td className="p-2.5">{e.beneficiary_name || '—'}</td>
-                    <td className="p-2.5 font-bold">{fmtKwd(e.amount)}</td>
-                    <td className="p-2.5">{e.status === 'paid' ? 'مدفوع' : 'مستحق للدفع'}</td>
-                    <td className="p-2.5">{e.exp_date}</td>
-                    <td className="p-2.5 flex gap-1">
-                      {e.status !== 'paid' && !e.is_cancelled && can('acc_expenses') && (
-                        <button onClick={async () => { await apiFetch(`/api/accounting/expenses/${e.id}/confirm-payment`, { method: 'POST', body: JSON.stringify({ account_id: expForm.account_id }) }); loadData(); }} className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold cursor-pointer">تأكيد الدفع</button>
-                      )}
-                      {!e.is_cancelled && can('acc_cancel') && (
-                        <button onClick={async () => { const reason = window.prompt('سبب الإلغاء المحاسبي:'); if (!reason) return; await apiFetch('/api/accounting/cancel', { method: 'POST', body: JSON.stringify({ entity_type: 'expense', id: e.id, reason }) }); loadData(); }} className="px-2 py-1 rounded-lg border border-red-200 text-red-700 font-bold cursor-pointer">إلغاء</button>
-                      )}
-                      {e.is_cancelled ? <span className="text-red-600 font-bold">ملغى</span> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 4: Deals & Commission Distribution */}
-      {tab === 'deals' && (
-        <div className="space-y-4">
-          {can('acc_deals') && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <span className="font-black text-[#142840]">تسجيل صفقة عقارية وتوزيع العمولات</span>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setDealMode('registered')} className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${dealMode === 'registered' ? 'bg-[#142840] text-[#F3D78D]' : ''}`}>عقار مسجل</button>
-                  <button type="button" onClick={() => { setDealMode('external'); setDealForm({ ...dealForm, property_id: '', property_code: '', is_external_deal: true }); }} className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${dealMode === 'external' ? 'bg-[#142840] text-[#F3D78D]' : ''}`}>صفقة خارجية</button>
-                  {onClearInitialDeal && initialDealProperty && <button onClick={onClearInitialDeal} className="text-red-600 font-bold">إلغاء ربط العقار</button>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                {dealMode === 'registered' ? (
-                  <select
-                    value={dealForm.property_id}
-                    onChange={(e) => {
-                      const p = (data.refs?.properties || []).find((x: any) => String(x.id) === e.target.value);
-                      if (p) setDealForm({ ...dealForm, property_id: p.id, property_code: p.property_code, property_type: p.property_type, operation_type: p.operation_type, area: p.area, deal_value: p.asking_price || dealForm.deal_value, is_external_deal: false });
-                    }}
-                    className="px-3 py-2 rounded-xl border md:col-span-2"
-                  >
-                    <option value="">اختر العقار المسجل...</option>
-                    {(data.refs?.properties || []).map((p: any) => (
-                      <option key={p.id} value={p.id}>{p.property_code} — {p.governorate}/{p.area} ({fmtKwd(p.asking_price)})</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input value={dealForm.area} onChange={(e) => setDealForm({ ...dealForm, area: e.target.value, is_external_deal: true })} placeholder="المنطقة / تفاصيل العقار الخارجي..." className="px-3 py-2 rounded-xl border md:col-span-2" />
-                )}
-
-                <input type="number" value={dealForm.deal_value} onChange={(e) => setDealForm({ ...dealForm, deal_value: e.target.value })} placeholder="قيمة الصفقة (د.ك)" className="px-3 py-2 rounded-xl border" />
-                <input type="date" value={dealForm.deal_date} onChange={(e) => setDealForm({ ...dealForm, deal_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
-
-                <select value={dealForm.commission_mode} onChange={(e) => setDealForm({ ...dealForm, commission_mode: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  <option value="percent">نسبة عمولة (%)</option>
-                  <option value="fixed">مبلغ عمولة مقطوع (د.ك)</option>
-                </select>
-                {dealForm.commission_mode === 'percent' ? (
-                  <input type="number" step="0.1" value={dealForm.commission_rate} onChange={(e) => setDealForm({ ...dealForm, commission_rate: e.target.value })} placeholder="نسبة العمولة % (الافتراضي 1%)" className="px-3 py-2 rounded-xl border" />
-                ) : (
-                  <input type="number" value={dealForm.fixed_commission} onChange={(e) => setDealForm({ ...dealForm, fixed_commission: e.target.value })} placeholder="مبلغ العمولة المقطوع" className="px-3 py-2 rounded-xl border" />
-                )}
-
-                <select value={dealForm.villa_share_mode} onChange={(e) => setDealForm({ ...dealForm, villa_share_mode: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  <option value="percent">حصة فيلا (%)</option>
-                  <option value="fixed">حصة فيلا (مبلغ د.ك)</option>
-                </select>
-                <input type="number" value={dealForm.villa_share_value} onChange={(e) => setDealForm({ ...dealForm, villa_share_value: e.target.value })} placeholder="حصة شركة فيلا" className="px-3 py-2 rounded-xl border" />
-              </div>
-
-              {/* Participating Parties */}
-              <div className="p-3 rounded-xl bg-slate-50 border space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="font-black text-[#142840]">الأطراف المشاركة (مكاتب / وسطاء)</span>
-                  <button type="button" onClick={() => setDealForm({ ...dealForm, parties: [...dealForm.parties, { party_type: 'office', party_id: '', party_name: '', share_mode: 'percent', share_value: 0 }] })} className="px-3 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer">+ إضافة طرف</button>
-                </div>
-                {dealForm.parties.map((pt: any, idx: number) => (
-                  <div key={idx} className="grid grid-cols-1 md:grid-cols-5 gap-2 items-center">
-                    <select value={pt.party_type} onChange={(e) => { const n = [...dealForm.parties]; n[idx].party_type = e.target.value; setDealForm({ ...dealForm, parties: n }); }} className="px-2 py-1.5 rounded-lg border bg-white">
-                      <option value="office">مكتب متعاون</option>
-                      <option value="broker">وسيط خارجي</option>
-                    </select>
-                    <input value={pt.party_name} onChange={(e) => { const n = [...dealForm.parties]; n[idx].party_name = e.target.value; setDealForm({ ...dealForm, parties: n }); }} placeholder="اسم المكتب / الوسيط..." className="px-2 py-1.5 rounded-lg border bg-white" />
-                    <select value={pt.share_mode} onChange={(e) => { const n = [...dealForm.parties]; n[idx].share_mode = e.target.value; setDealForm({ ...dealForm, parties: n }); }} className="px-2 py-1.5 rounded-lg border bg-white">
-                      <option value="percent">نسبة %</option>
-                      <option value="fixed">مبلغ مقطوع</option>
-                    </select>
-                    <input type="number" value={pt.share_value} onChange={(e) => { const n = [...dealForm.parties]; n[idx].share_value = Number(e.target.value); setDealForm({ ...dealForm, parties: n }); }} placeholder="الحصة" className="px-2 py-1.5 rounded-lg border bg-white" />
-                    <button type="button" onClick={() => setDealForm({ ...dealForm, parties: dealForm.parties.filter((_: any, i: number) => i !== idx) })} className="text-red-600 font-bold cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                  </div>
-                ))}
-                <div className="flex flex-wrap gap-4 pt-2 font-black">
-                  <span>إجمالي العمولة: {fmtKwd(dealCalc.total_commission)}</span>
-                  <span className="text-emerald-700">حصة شركة فيلا (الإيراد): {fmtKwd(dealCalc.villa_share_amount)}</span>
-                  <span className={dealCalc.is_balanced ? 'text-emerald-700' : 'text-red-700'}>المتبقي للتوزيع: {fmtKwd(dealCalc.unallocated_amount)}</span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-3 items-center">
-                <input type="number" value={dealForm.received_amount} onChange={(e) => setDealForm({ ...dealForm, received_amount: e.target.value })} placeholder="المبلغ المستلم حالياً لحساب فيلا..." className="px-3 py-2 rounded-xl border" />
-                <select value={dealForm.account_id} onChange={(e) => setDealForm({ ...dealForm, account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-                <button disabled={!dealCalc.is_balanced} onClick={async () => { try { const r = await apiFetch('/api/accounting/deals', { method: 'POST', body: JSON.stringify({ ...dealForm, is_external_deal: dealMode === 'external' }) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-5 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer disabled:opacity-50">اعتماد الصفقة وتوزيع العمولات</button>
-              </div>
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">رقم الصفقة</th><th className="p-2.5">العقار / المنطقة</th><th className="p-2.5">قيمة الصفقة</th><th className="p-2.5">إجمالي العمولة</th><th className="p-2.5">حصة فيلا</th><th className="p-2.5">التاريخ</th></tr></thead>
-              <tbody>
-                {(data.deals || []).map((d: any) => (
-                  <tr key={d.id} className="border-b">
-                    <td className="p-2.5 font-mono font-bold">{d.deal_code}</td>
-                    <td className="p-2.5">{d.property_code || 'صفقة خارجية'} — {d.area}</td>
-                    <td className="p-2.5">{fmtKwd(d.deal_value)}</td>
-                    <td className="p-2.5 font-bold">{fmtKwd(d.total_commission)}</td>
-                    <td className="p-2.5 text-emerald-700 font-black">{fmtKwd(d.villa_share_amount)}</td>
-                    <td className="p-2.5">{d.deal_date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 5 & 6: Receipt & Payment Vouchers */}
-      {(tab === 'receipt_vouchers' || tab === 'payment_vouchers') && (() => {
+      {/* TAB 1 & TAB 2: سندات الصرف / سندات القبض */}
+      {(tab === 'payment_vouchers' || tab === 'receipt_vouchers') && (() => {
         const isReceipt = tab === 'receipt_vouchers';
-        const reasonKind = isReceipt ? 'receipt_reason' : 'expense';
-        const reasonCats = (data.categories || []).filter((c: any) => c.kind === reasonKind);
-        const activeReasonNames = reasonCats.filter((c: any) => c.is_active !== 0 && c.is_active !== false).map((c: any) => c.name);
-        const fallbackReasons = isReceipt ? DEFAULT_RECEIPT_REASONS : DEFAULT_EXPENSE_CATEGORIES;
-        const reasonOptions = activeReasonNames.length ? activeReasonNames : fallbackReasons;
-        const filteredAccounts = (data.accounts || []).filter((a: any) =>
-          vForm.payment_method === 'بنكي' ? a.account_type === 'bank' : a.account_type === 'cash'
-        );
-        const accountChoices = filteredAccounts.length ? filteredAccounts : (data.accounts || []);
-
+        const catOptions = isReceipt ? activeRevCatNames : activeExpCatNames;
         return (
-        <div className="space-y-4">
-          {can('acc_vouchers') && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-black text-[#142840]">{isReceipt ? 'إصدار سند قبض' : 'إصدار سند صرف'}</span>
-                <button type="button" onClick={() => setShowReasonMgr(!showReasonMgr)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 text-xs font-bold hover:border-[#D4AD58] cursor-pointer">
-                  <Settings className="w-3.5 h-3.5" /> إدارة أسباب {isReceipt ? 'القبض' : 'الصرف'}
-                </button>
-              </div>
-
-              {showReasonMgr && (
-                <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
-                  <div className="flex gap-2">
-                    <input value={newReasonText} onChange={(e) => setNewReasonText(e.target.value)} placeholder={`إضافة سبب ${isReceipt ? 'قبض' : 'صرف'} جديد...`} className="px-3 py-1.5 rounded-xl border flex-1 bg-white" />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!newReasonText.trim()) return;
-                        try {
-                          await apiFetch('/api/accounting/categories', { method: 'POST', body: JSON.stringify({ kind: reasonKind, name: newReasonText.trim() }) });
-                          setNewReasonText('');
-                          notify('ok', 'تمت إضافة السبب بنجاح');
-                          loadData();
-                        } catch (e: any) { notify('err', e.message); }
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
-                    >
-                      إضافة
-                    </button>
+          <div className="space-y-4">
+            {(can('acc_vouchers') || can('acc_revenues') || can('acc_expenses')) && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="font-black text-sm text-[#142840]">
+                  {isReceipt ? 'إضافة سند قبض جديد' : 'إضافة سند صرف جديد'}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">{isReceipt ? 'رقم سند القبض' : 'رقم سند الصرف'}</label>
+                    <input value="تلقائي عند الحفظ" disabled className="w-full px-3 py-2 rounded-xl border bg-slate-100 text-slate-500 font-bold" />
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {reasonCats.map((c: any) => {
-                      const active = c.is_active !== 0 && c.is_active !== false;
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await apiFetch(`/api/accounting/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ is_active: !active }) });
-                              loadData();
-                            } catch (e: any) { notify('err', e.message); }
-                          }}
-                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${active ? 'bg-white border-emerald-300 text-emerald-800' : 'bg-slate-200 text-slate-500 line-through'}`}
-                          title="اضغط للتفعيل أو التعطيل"
-                        >
-                          {c.name}
-                        </button>
-                      );
-                    })}
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">التاريخ *</label>
+                    <input type="date" value={vForm.voucher_date} onChange={(e) => setVForm({ ...vForm, voucher_date: e.target.value })} className="w-full px-3 py-2 rounded-xl border" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">{isReceipt ? 'اسم الدافع *' : 'اسم المستفيد *'}</label>
+                    <input value={vForm.party_name} onChange={(e) => setVForm({ ...vForm, party_name: e.target.value })} placeholder={isReceipt ? 'أدخل اسم الدافع...' : 'أدخل اسم المستفيد...'} className="w-full px-3 py-2 rounded-xl border" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">{isReceipt ? 'نوع الإيراد *' : 'نوع المصروف *'}</label>
+                    <select value={vForm.category_name} onChange={(e) => setVForm({ ...vForm, category_name: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                      <option value="">{isReceipt ? 'اختر نوع الإيراد...' : 'اختر نوع المصروف...'}</option>
+                      {catOptions.map((c: string) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">المبلغ (د.ك) *</label>
+                    <input type="number" step="0.001" min="0" value={vForm.amount} onChange={(e) => setVForm({ ...vForm, amount: e.target.value })} placeholder="0.000" className="w-full px-3 py-2 rounded-xl border font-bold" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#142840] mb-1">{isReceipt ? 'طريقة الاستلام *' : 'طريقة الدفع *'}</label>
+                    <select value={vForm.payment_method} onChange={(e) => handleMethodChange(e.target.value, setVForm)} className="w-full px-3 py-2 rounded-xl border font-bold">
+                      {paymentMethods.map((m: string) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+
+                  {currentFormMeta.target === 'bank' && (
+                    <>
+                      <div>
+                        <label className="block font-bold text-[#142840] mb-1">الحساب البنكي *</label>
+                        <select value={vForm.account_id} onChange={(e) => setVForm({ ...vForm, account_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                          {activeBankAccounts.length === 0 && <option value="">لا توجد حسابات بنكية مضافة</option>}
+                          {activeBankAccounts.length > 1 && <option value="">اختر الحساب البنكي...</option>}
+                          {activeBankAccounts.map((a: any) => <option key={a.id} value={a.id}>{a.bank_name ? `${a.bank_name} — ` : ''}{a.name} ({a.account_number || 'بدون رقم'})</option>)}
+                        </select>
+                        {selectedBankInfo && (
+                          <div className="text-[11px] text-slate-600 mt-1">البنك: {selectedBankInfo.bank_name || '—'} | رقم الحساب: {selectedBankInfo.account_number || '—'}</div>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block font-bold text-[#142840] mb-1">{currentFormMeta.refLabel}</label>
+                        <input value={vForm.reference_number} onChange={(e) => setVForm({ ...vForm, reference_number: e.target.value })} placeholder={`أدخل ${currentFormMeta.refLabel}...`} className="w-full px-3 py-2 rounded-xl border" />
+                      </div>
+                    </>
+                  )}
+
+                  {isReceipt && vForm.payment_method === 'شيك' && (
+                    <div className="flex items-end pb-2">
+                      <label className="inline-flex items-center gap-2 font-bold text-[#142840] cursor-pointer">
+                        <input type="checkbox" checked={vForm.is_collected} onChange={(e) => setVForm({ ...vForm, is_collected: e.target.checked })} />
+                        <span>تم التحصيل الفعلي (يضاف للرصيد المتاح)</span>
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="md:col-span-2">
+                    <label className="block font-bold text-[#142840] mb-1">الملاحظات</label>
+                    <input value={vForm.notes} onChange={(e) => setVForm({ ...vForm, notes: e.target.value })} placeholder={isReceipt ? 'تفاصيل الإيراد (رقم العقار، الصفقة، المنطقة، المكتب المشارك...)' : 'تفاصيل المصروف...'} className="w-full px-3 py-2 rounded-xl border" />
                   </div>
                 </div>
-              )}
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                <input value={vForm.party_name} onChange={(e) => setVForm({ ...vForm, party_name: e.target.value })} placeholder={isReceipt ? 'اسم الدافع / الجهة...' : 'اسم المستفيد / الجهة...'} className="px-3 py-2 rounded-xl border" />
-                <input type="number" step="0.001" min="0" value={vForm.amount} onChange={(e) => setVForm({ ...vForm, amount: e.target.value })} placeholder="المبلغ (د.ك)" className="px-3 py-2 rounded-xl border" />
-                <select value={vForm.reason} onChange={(e) => setVForm({ ...vForm, reason: e.target.value, category_name: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  <option value="">{isReceipt ? 'اختر سبب القبض *' : 'اختر سبب الصرف *'}</option>
-                  {reasonOptions.map((r: string) => <option key={r} value={r}>{r}</option>)}
-                </select>
-                <input type="date" value={vForm.voucher_date} onChange={(e) => setVForm({ ...vForm, voucher_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
-                <select
-                  value={vForm.payment_method}
-                  onChange={(e) => {
-                    const pm = e.target.value;
-                    const firstMatch = (data.accounts || []).find((a: any) => pm === 'بنكي' ? a.account_type === 'bank' : a.account_type === 'cash');
-                    setVForm({ ...vForm, payment_method: pm, account_id: firstMatch ? String(firstMatch.id) : vForm.account_id });
-                  }}
-                  className="px-3 py-2 rounded-xl border font-bold"
-                >
-                  <option value="نقدي">طريقة الدفع: نقدي (صندوق)</option>
-                  <option value="بنكي">طريقة الدفع: بنكي (حساب بنكي)</option>
-                </select>
-                <select value={vForm.account_id} onChange={(e) => setVForm({ ...vForm, account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                  {accountChoices.map((a: any) => <option key={a.id} value={a.id}>{a.name} ({fmtKwd(a.current_balance)})</option>)}
-                </select>
-                <select
-                  value={vForm.receivable_id}
-                  onChange={(e) => {
-                    const recId = e.target.value;
-                    const rec = openReceivables.find((x: any) => String(x.id) === recId);
-                    setVForm({
-                      ...vForm,
-                      receivable_id: recId,
-                      ...(rec ? { party_name: vForm.party_name || rec.party_name, amount: vForm.amount || String(rec.remaining_amount), reason: vForm.reason || 'تسوية مستحقات مالية' } : {}),
-                    });
-                  }}
-                  className="px-3 py-2 rounded-xl border"
-                >
-                  <option value="">ربط بمستحق مالي (اختياري)</option>
-                  {openReceivables.map((r: any) => <option key={r.id} value={r.id}>{r.rec_code} — {r.party_name} ({fmtKwd(r.remaining_amount)})</option>)}
-                </select>
-                <button
-                  onClick={async () => {
-                    try {
-                      const r = await apiFetch('/api/accounting/vouchers', {
-                        method: 'POST',
-                        body: JSON.stringify({ ...vForm, voucher_type: isReceipt ? 'receipt' : 'payment' }),
-                      });
-                      notify('ok', r.message);
-                      setVForm((p) => ({ ...p, party_name: '', amount: '', reason: '', category_name: '', receivable_id: '', notes: '' }));
-                      loadData();
-                    } catch (e: any) { notify('err', e.message); }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
-                >
-                  اعتماد السند
-                </button>
-              </div>
-              {vForm.amount && <div className="text-slate-600 font-bold">التفقيط: {numberToArabicWords(vForm.amount)}</div>}
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">رقم السند</th><th className="p-2.5">الطرف</th><th className="p-2.5">المبلغ</th><th className="p-2.5">السبب</th><th className="p-2.5">الطريقة</th><th className="p-2.5">التاريخ</th><th className="p-2.5">إجراءات</th></tr></thead>
-              <tbody>
-                {(data.vouchers || []).filter((v: any) => v.voucher_type === (isReceipt ? 'receipt' : 'payment')).map((v: any) => (
-                  <tr key={v.id} className={`border-b ${v.is_cancelled ? 'opacity-50 bg-red-50/40' : ''}`}>
-                    <td className="p-2.5 font-mono font-bold">{v.voucher_code}</td>
-                    <td className="p-2.5">{v.party_name}</td>
-                    <td className="p-2.5 font-black">{fmtKwd(v.amount)}</td>
-                    <td className="p-2.5">{v.reason || '—'}</td>
-                    <td className="p-2.5">{v.payment_method || 'نقدي'}</td>
-                    <td className="p-2.5">{v.voucher_date}</td>
-                    <td className="p-2.5 flex flex-wrap gap-1">
-                      <button onClick={() => printVoucher(v)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"><Printer className="w-3.5 h-3.5" /> طباعة / PDF</button>
-                      {can('acc_edit') && !v.is_cancelled && (
-                        <button
-                          onClick={() => setEditVoucher({ ...v, amount: String(v.amount), account_id: String(v.account_id || ''), receivable_id: v.receivable_id ? String(v.receivable_id) : '', edit_reason: '' })}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 font-bold cursor-pointer hover:border-[#D4AD58]"
-                        >
-                          <Edit className="w-3.5 h-3.5" /> تعديل
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        );
-      })()}
-
-      {/* Tab 7: Receivables */}
-      {tab === 'receivables' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="font-black text-[#142840]">كشف المستحقات المالية والذمم</span>
-            <input value={partyFilter} onChange={(e) => setPartyFilter(e.target.value)} placeholder="كشف حساب حسب الطرف المالي..." className="px-3 py-1.5 rounded-xl border" />
-          </div>
-          <table className="w-full text-right border-collapse">
-            <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">الرمز</th><th className="p-2.5">الاتجاه</th><th className="p-2.5">الطرف</th><th className="p-2.5">الإجمالي</th><th className="p-2.5">المدفوع</th><th className="p-2.5">المتبقي</th><th className="p-2.5">تسوية</th></tr></thead>
-            <tbody>
-              {(data.receivables || []).filter((r: any) => !partyFilter || String(r.party_name).includes(partyFilter)).map((r: any) => (
-                <tr key={r.id} className="border-b">
-                  <td className="p-2.5 font-mono font-bold">{r.rec_code}</td>
-                  <td className="p-2.5">{r.direction === 'receivable' ? 'لشركة فيلا' : 'التزام على فيلا'}</td>
-                  <td className="p-2.5 font-bold">{r.party_name}</td>
-                  <td className="p-2.5">{fmtKwd(r.total_amount)}</td>
-                  <td className="p-2.5 text-emerald-700">{fmtKwd(r.paid_amount)}</td>
-                  <td className="p-2.5 text-red-700 font-black">{fmtKwd(r.remaining_amount)}</td>
-                  <td className="p-2.5">
-                    {r.status !== 'settled' && (
-                      <button onClick={() => { setVForm({ ...vForm, party_name: r.party_name, amount: String(r.remaining_amount), receivable_id: String(r.id), reason: r.notes || r.rec_code }); setTab(r.direction === 'receivable' ? 'receipt_vouchers' : 'payment_vouchers'); }} className="px-2.5 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer">
-                        إصدار سند
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Tab 8: Cash & Bank Accounts */}
-      {tab === 'accounts' && (
-        <div className="space-y-4">
-          {can('acc_accounts') && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-2xl border p-4 space-y-2">
-                <div className="font-black text-[#142840]">إضافة صندوق نقدي أو حساب بنكي</div>
-                <input value={accForm.name} onChange={(e) => setAccForm({ ...accForm, name: e.target.value })} placeholder="اسم الصندوق / الحساب..." className="w-full px-3 py-2 rounded-xl border" />
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={accForm.account_type} onChange={(e) => setAccForm({ ...accForm, account_type: e.target.value })} className="px-3 py-2 rounded-xl border">
-                    <option value="cash">صندوق نقدي</option>
-                    <option value="bank">حساب بنكي</option>
-                  </select>
-                  <input type="number" value={accForm.opening_balance} onChange={(e) => setAccForm({ ...accForm, opening_balance: e.target.value })} placeholder="الرصيد الافتتاحي" className="px-3 py-2 rounded-xl border" />
-                </div>
-                <button onClick={async () => { const r = await apiFetch('/api/accounting/accounts', { method: 'POST', body: JSON.stringify(accForm) }); setAccForm({ name: '', account_type: 'cash', bank_name: '', account_number: '', opening_balance: '0', notes: '' }); notify('ok', r.message); loadData(); }} className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer">إضافة الحساب</button>
-              </div>
-
-              <div className="bg-white rounded-2xl border p-4 space-y-2">
-                <div className="font-black text-[#142840]">تحويل داخلي بين الحسابات (لا يؤثر على الأرباح)</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={trForm.from_account_id} onChange={(e) => setTrForm({ ...trForm, from_account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                    <option value="">من حساب...</option>
-                    {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
-                  <select value={trForm.to_account_id} onChange={(e) => setTrForm({ ...trForm, to_account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                    <option value="">إلى حساب...</option>
-                    {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
-                </div>
-                <input type="number" value={trForm.amount} onChange={(e) => setTrForm({ ...trForm, amount: e.target.value })} placeholder="المبلغ (د.ك)" className="w-full px-3 py-2 rounded-xl border" />
-                <button onClick={async () => { try { const r = await apiFetch('/api/accounting/transfers', { method: 'POST', body: JSON.stringify(trForm) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer">تنفيذ التحويل</button>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {data.accounts.map((a: any) => (
-              <div key={a.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-                <div className="font-black text-[#142840]">{a.name} ({a.account_type === 'cash' ? 'صندوق' : 'بنك'})</div>
-                <div className="text-lg font-black text-emerald-700">{fmtKwd(a.current_balance)}</div>
-                <div className="text-slate-500">افتتاحي: {fmtKwd(a.opening_balance)} | فعلي مطابق: {a.actual_balance !== null && a.actual_balance !== undefined ? fmtKwd(a.actual_balance) : '—'}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Tab 9: Employees & Monthly Payroll */}
-      {tab === 'payroll' && (() => {
-        const PAYROLL_STATUS_MAP: Record<string, { label: string; cls: string }> = {
-          pending: { label: 'جاهز للدفع', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-          paid: { label: 'مدفوع', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-          unpaid: { label: 'غير مدفوع', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-          partial: { label: 'مدفوع جزئياً', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-          held: { label: 'معلق', cls: 'bg-orange-50 text-orange-800 border-orange-200' },
-          stopped: { label: 'غير مستحق', cls: 'bg-red-50 text-red-700 border-red-200' },
-        };
-        const monthRuns = (data.payroll_runs || []).filter((p: any) => p.month_key === payrollMonth);
-        const readyRunsCount = monthRuns.filter((p: any) => (p.status === 'pending' || p.status === 'partial') && Number(p.remaining_amount) > 0).length;
-
-        return (
-        <div className="space-y-4">
-          {can('acc_payroll') && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="font-black text-[#142840]">إضافة موظف يدوياً إلى سجل الرواتب (مستقل عن المصادر العقارية)</div>
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
-                <input value={empForm.full_name} onChange={(e) => setEmpForm({ ...empForm, full_name: e.target.value })} placeholder="اسم الموظف *" className="px-3 py-2 rounded-xl border" />
-                <input value={empForm.job_title} onChange={(e) => setEmpForm({ ...empForm, job_title: e.target.value })} placeholder="المسمى الوظيفي..." className="px-3 py-2 rounded-xl border" />
-                <input type="number" step="0.001" min="0" value={empForm.base_salary} onChange={(e) => setEmpForm({ ...empForm, base_salary: e.target.value })} placeholder="الراتب الأساسي (د.ك)" className="px-3 py-2 rounded-xl border" />
-                <select value={empForm.salary_eligibility} onChange={(e) => setEmpForm({ ...empForm, salary_eligibility: e.target.value })} className="px-2.5 py-2 rounded-xl border">
-                  <option value="eligible">مستحق للراتب</option>
-                  <option value="suspended_payout">معلق الصرف</option>
-                  <option value="stopped_period">غير مستحق (موقوف)</option>
-                </select>
-                <input value={empForm.notes} onChange={(e) => setEmpForm({ ...empForm, notes: e.target.value })} placeholder="ملاحظات..." className="px-3 py-2 rounded-xl border" />
-                <button
-                  onClick={async () => {
-                    try {
-                      const r = await apiFetch('/api/accounting/employees', { method: 'POST', body: JSON.stringify(empForm) });
-                      notify('ok', r.message);
-                      setEmpForm({ staff_id: '', full_name: '', job_title: 'موظف', hire_date: new Date().toISOString().slice(0, 10), base_salary: '', allowances: '0', payment_method: 'تحويل بنكي', salary_eligibility: 'eligible', notes: '' });
-                      loadData();
-                    } catch (e: any) { notify('err', e.message); }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
-                >
-                  إضافة موظف
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
-                <span className="font-black">كشف الرواتب الشهري:</span>
-                <input type="month" value={payrollMonth} onChange={(e) => setPayrollMonth(e.target.value)} className="px-3 py-1.5 rounded-xl border" />
-                <select value={payrollAccount} onChange={(e) => setPayrollAccount(e.target.value)} className="px-3 py-1.5 rounded-xl border">
-                  {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name} ({a.account_type === 'bank' ? 'بنكي' : 'نقدي'})</option>)}
-                </select>
-                <button onClick={async () => { try { const r = await apiFetch('/api/accounting/payroll/generate', { method: 'POST', body: JSON.stringify({ month_key: payrollMonth }) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-4 py-1.5 rounded-xl bg-[#D4AD58] text-[#142840] font-black cursor-pointer">إنشاء كشف الشهر بضغطة واحدة</button>
-                {readyRunsCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                  <div className="text-slate-600 font-bold">{vForm.amount ? `التفقيط: ${numberToArabicWords(vForm.amount)}` : ''}</div>
                   <button
                     onClick={async () => {
-                      if (!window.confirm(`صرف رواتب جميع الموظفين الجاهزين (${readyRunsCount} موظف) لشهر ${payrollMonth}؟`)) return;
                       try {
-                        const r = await apiFetch('/api/accounting/payroll/bulk-pay', { method: 'POST', body: JSON.stringify({ pay_all_ready: true, month_key: payrollMonth, account_id: payrollAccount }) });
-                        setSelectedPayrollIds([]);
+                        const r = await apiFetch('/api/accounting/vouchers', {
+                          method: 'POST',
+                          body: JSON.stringify({ ...vForm, voucher_type: currentVoucherType }),
+                        });
                         notify('ok', r.message);
+                        setVForm((p) => ({ ...p, party_name: '', category_name: '', amount: '', reference_number: '', notes: '', is_collected: true }));
                         loadData();
                       } catch (e: any) { notify('err', e.message); }
                     }}
-                    className="px-4 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
                   >
-                    صرف جميع الجاهزين ({readyRunsCount})
+                    <Plus className="w-4 h-4" /> حفظ واعتماد السند
                   </button>
-                )}
-                {selectedPayrollIds.length > 0 && (
-                  <button onClick={async () => { try { const r = await apiFetch('/api/accounting/payroll/bulk-pay', { method: 'POST', body: JSON.stringify({ ids: selectedPayrollIds, account_id: payrollAccount }) }); setSelectedPayrollIds([]); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-4 py-1.5 rounded-xl bg-emerald-700 text-white font-black cursor-pointer">دفع المحدد ({selectedPayrollIds.length}) دفعة واحدة</button>
+                </div>
+              </div>
+            )}
+
+            {/* Search & Filter Bar */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-end">
+              <div className="flex-1 min-w-[180px]">
+                <label className="block font-bold text-slate-600 mb-1">بحث</label>
+                <input value={vSearch} onChange={(e) => setVSearch(e.target.value)} placeholder="رقم السند، الاسم، المرجع، الملاحظات..." className="w-full px-3 py-1.5 rounded-xl border" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">التصنيف</label>
+                <select value={vCatFilter} onChange={(e) => setVCatFilter(e.target.value)} className="px-3 py-1.5 rounded-xl border">
+                  <option value="">الكل</option>
+                  {catOptions.map((c: string) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">الطريقة</label>
+                <select value={vMethodFilter} onChange={(e) => setVMethodFilter(e.target.value)} className="px-3 py-1.5 rounded-xl border">
+                  <option value="">الكل</option>
+                  {paymentMethods.map((m: string) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">من تاريخ</label>
+                <input type="date" value={vDateFrom} onChange={(e) => setVDateFrom(e.target.value)} className="px-2.5 py-1.5 rounded-xl border" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">إلى تاريخ</label>
+                <input type="date" value={vDateTo} onChange={(e) => setVDateTo(e.target.value)} className="px-2.5 py-1.5 rounded-xl border" />
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-black">
+                الإجمالي: {fmtKwd(filteredVouchersTotal)}
+              </div>
+            </div>
+
+            {/* Vouchers Table */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-right border-collapse">
+                <thead>
+                  <tr className="bg-[#142840] text-[#F3D78D]">
+                    <th className="p-2.5">رقم السند</th>
+                    <th className="p-2.5">التاريخ</th>
+                    <th className="p-2.5">{isReceipt ? 'الدافع' : 'المستفيد'}</th>
+                    <th className="p-2.5">{isReceipt ? 'نوع الإيراد' : 'نوع المصروف'}</th>
+                    <th className="p-2.5">الطريقة والحساب</th>
+                    <th className="p-2.5">المبلغ</th>
+                    <th className="p-2.5">الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredVouchers.length === 0 ? (
+                    <tr><td colSpan={7} className="p-6 text-center text-slate-400 font-bold">لا توجد سندات مسجلة</td></tr>
+                  ) : filteredVouchers.map((v: any) => (
+                    <tr key={v.id} className="border-b hover:bg-slate-50">
+                      <td className="p-2.5 font-mono font-bold text-[#142840]">{v.voucher_code}</td>
+                      <td className="p-2.5">{v.voucher_date}</td>
+                      <td className="p-2.5 font-bold">{v.party_name}</td>
+                      <td className="p-2.5">{v.category_name || v.reason}</td>
+                      <td className="p-2.5">
+                        <div>{v.payment_method} — {v.account_name || '—'}</div>
+                        {v.reference_number && <div className="text-[11px] text-slate-500">مرجع: {v.reference_number}</div>}
+                        {v.is_collected === 0 || v.is_collected === false ? <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">قيد التحصيل</span> : null}
+                      </td>
+                      <td className="p-2.5 font-black">{fmtKwd(v.amount)}</td>
+                      <td className="p-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          <button onClick={() => setViewVoucher(v)} className="p-1.5 rounded-lg border hover:border-[#D4AD58] cursor-pointer" title="عرض"><Eye className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => printVoucherDoc(v)} className="px-2 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold inline-flex items-center gap-1 cursor-pointer" title="طباعة / PDF"><Printer className="w-3.5 h-3.5" /> طباعة / PDF</button>
+                          {(v.is_collected === 0 || v.is_collected === false) && (
+                            <button onClick={async () => { try { const r = await apiFetch(`/api/accounting/vouchers/${v.id}/collect`, { method: 'POST' }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-2 py-1 rounded-lg bg-emerald-700 text-white font-bold cursor-pointer">تحصيل</button>
+                          )}
+                          {can('acc_edit') && (
+                            <button onClick={() => setEditVoucher({ ...v, amount: String(v.amount), account_id: String(v.account_id || ''), is_collected: v.is_collected !== 0 && v.is_collected !== false })} className="p-1.5 rounded-lg border hover:border-[#D4AD58] cursor-pointer" title="تعديل"><Edit className="w-3.5 h-3.5" /></button>
+                          )}
+                          {canDeleteVoucher && (
+                            <button
+                              onClick={async () => {
+                                if (!window.confirm(`حذف السند ${v.voucher_code} وعكس أثره المالي؟`)) return;
+                                try {
+                                  const r = await apiFetch(`/api/accounting/vouchers/${v.id}`, { method: 'DELETE' });
+                                  notify('ok', r.message);
+                                  loadData();
+                                } catch (e: any) { notify('err', e.message); }
+                              }}
+                              className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                              title="حذف"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* TAB 3: الرواتب */}
+      {tab === 'payroll' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-2.5">
+              <div>
+                <label className="block font-bold text-[#142840] mb-1">الشهر والسنة</label>
+                <input type="month" value={payrollMonth} onChange={(e) => { setPayrollMonth(e.target.value); setSelectedPayrollIds([]); }} className="px-3 py-2 rounded-xl border font-bold" />
+              </div>
+              <button
+                onClick={async () => {
+                  try {
+                    const r = await apiFetch('/api/accounting/payroll/generate', { method: 'POST', body: JSON.stringify({ month_key: payrollMonth }) });
+                    notify('ok', r.message);
+                    loadData();
+                  } catch (e: any) { notify('err', e.message); }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#D4AD58] text-[#142840] font-black cursor-pointer"
+              >
+                إظهار / تجهيز رواتب الشهر
+              </button>
+              <div className="flex items-end gap-1.5">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">إضافة موظف للشهر</label>
+                  <select value={addMonthEmpId} onChange={(e) => setAddMonthEmpId(e.target.value)} className="px-2.5 py-2 rounded-xl border">
+                    <option value="">اختر موظفاً...</option>
+                    {(data.employees || []).map((emp: any) => <option key={emp.id} value={emp.id}>{emp.full_name}</option>)}
+                  </select>
+                </div>
+                {addMonthEmpId && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        const r = await apiFetch('/api/accounting/payroll/add-to-month', { method: 'POST', body: JSON.stringify({ month_key: payrollMonth, employee_id: Number(addMonthEmpId) }) });
+                        notify('ok', r.message);
+                        setAddMonthEmpId('');
+                        loadData();
+                      } catch (e: any) { notify('err', e.message); }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
+                  >
+                    إدراج
+                  </button>
                 )}
               </div>
             </div>
-          )}
+
+            <div className="flex flex-wrap gap-2">
+              {selectedPayrollIds.length > 0 && (
+                <button
+                  onClick={() => setPayModal({
+                    mode: 'selected',
+                    payment_method: 'تحويل بنكي',
+                    account_id: activeBankAccounts.length === 1 ? String(activeBankAccounts[0].id) : '',
+                    reference_number: '',
+                    paid_date: new Date().toISOString().slice(0, 10),
+                  })}
+                  className="px-4 py-2 rounded-xl bg-emerald-700 text-white font-black cursor-pointer"
+                >
+                  صرف المحدد ({selectedPayrollIds.length})
+                </button>
+              )}
+              {monthPayrollRuns.some((r: any) => r.status !== 'paid') && (
+                <button
+                  onClick={() => setPayModal({
+                    mode: 'all',
+                    payment_method: 'تحويل بنكي',
+                    account_id: activeBankAccounts.length === 1 ? String(activeBankAccounts[0].id) : '',
+                    reference_number: '',
+                    paid_date: new Date().toISOString().slice(0, 10),
+                  })}
+                  className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+                >
+                  صرف جميع الموظفين دفعة واحدة
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Payroll Totals */}
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">إجمالي الأساسية</div><div className="font-black text-sm text-[#142840]">{fmtKwd(payrollTotals.base)}</div></div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">إجمالي الإضافات</div><div className="font-black text-sm text-emerald-700">{fmtKwd(payrollTotals.bonuses)}</div></div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">إجمالي الخصومات</div><div className="font-black text-sm text-red-700">{fmtKwd(payrollTotals.deductions)}</div></div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">إجمالي صافي الرواتب</div><div className="font-black text-sm text-[#142840]">{fmtKwd(payrollTotals.net)}</div></div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">الرواتب المصروفة</div><div className="font-black text-sm text-emerald-700">{fmtKwd(payrollTotals.paid)}</div></div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200"><div className="text-slate-500">غير المصروفة</div><div className="font-black text-sm text-amber-700">{fmtKwd(payrollTotals.unpaid)}</div></div>
+          </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
             <table className="w-full text-right border-collapse">
-              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5 w-8"></th><th className="p-2.5">الشهر</th><th className="p-2.5">الموظف</th><th className="p-2.5">الأساسي</th><th className="p-2.5">إضافي / خصم</th><th className="p-2.5">الصافي المستحق</th><th className="p-2.5">المدفوع</th><th className="p-2.5">المتبقي</th><th className="p-2.5">الحالة</th><th className="p-2.5">إجراء</th></tr></thead>
+              <thead>
+                <tr className="bg-[#142840] text-[#F3D78D]">
+                  <th className="p-2.5 w-8"></th>
+                  <th className="p-2.5">اسم الموظف</th>
+                  <th className="p-2.5">رقم الهاتف</th>
+                  <th className="p-2.5">الراتب الأساسي</th>
+                  <th className="p-2.5">الإضافات</th>
+                  <th className="p-2.5">الخصومات</th>
+                  <th className="p-2.5">الصافي</th>
+                  <th className="p-2.5">حالة الصرف</th>
+                  <th className="p-2.5">إجراءات</th>
+                </tr>
+              </thead>
               <tbody>
-                {monthRuns.map((p: any) => {
-                  const st = PAYROLL_STATUS_MAP[p.status] || { label: p.status, cls: 'bg-slate-100 text-slate-700 border-slate-200' };
-                  const defBank = (data.accounts || []).find((a: any) => a.account_type === 'bank')?.id || data.accounts?.[0]?.id || '';
-                  const defCash = (data.accounts || []).find((a: any) => a.account_type === 'cash')?.id || data.accounts?.[0]?.id || '';
-                  return (
-                  <tr key={p.id} className="border-b">
-                    <td className="p-2.5"><input type="checkbox" disabled={p.status === 'paid' || p.status === 'stopped' || p.status === 'held'} checked={selectedPayrollIds.includes(p.id)} onChange={(e) => setSelectedPayrollIds(e.target.checked ? [...selectedPayrollIds, p.id] : selectedPayrollIds.filter((x) => x !== p.id))} /></td>
-                    <td className="p-2.5">{p.month_key}</td>
-                    <td className="p-2.5 font-bold">{p.employee_name}</td>
-                    <td className="p-2.5">{fmtKwd(p.base_salary)}</td>
-                    <td className="p-2.5 text-xs">+{fmtKwd(p.bonuses)} / -{fmtKwd(p.deductions)}</td>
-                    <td className="p-2.5 font-black">{fmtKwd(p.net_due)}</td>
-                    <td className="p-2.5 text-emerald-700">{fmtKwd(p.paid_amount)}</td>
-                    <td className="p-2.5 text-red-700 font-bold">{fmtKwd(p.remaining_amount)}</td>
-                    <td className="p-2.5"><span className={`px-2 py-0.5 rounded-full border text-xs font-bold ${st.cls}`}>{st.label}</span></td>
+                {monthPayrollRuns.length === 0 ? (
+                  <tr><td colSpan={9} className="p-6 text-center text-slate-400 font-bold">اضغط «إظهار / تجهيز رواتب الشهر» لعرض الموظفين لهذا الشهر</td></tr>
+                ) : monthPayrollRuns.map((r: any) => (
+                  <tr key={r.id} className="border-b hover:bg-slate-50">
+                    <td className="p-2.5">
+                      <input type="checkbox" disabled={r.status === 'paid'} checked={selectedPayrollIds.includes(r.id)} onChange={(e) => setSelectedPayrollIds(e.target.checked ? [...selectedPayrollIds, r.id] : selectedPayrollIds.filter((x) => x !== r.id))} />
+                    </td>
+                    <td className="p-2.5 font-bold">{r.employee_name}</td>
+                    <td className="p-2.5 font-mono">{r.phone || '—'}</td>
+                    <td className="p-2.5">{fmtKwd(r.base_salary)}</td>
+                    <td className="p-2.5 text-emerald-700">{fmtKwd(r.bonuses)}</td>
+                    <td className="p-2.5 text-red-700">{fmtKwd(r.deductions)}</td>
+                    <td className="p-2.5 font-black">{fmtKwd(r.net_due)}</td>
+                    <td className="p-2.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                        {r.status === 'paid' ? `مصروف (${r.paid_date || ''})` : 'غير مصروف'}
+                      </span>
+                    </td>
                     <td className="p-2.5 flex flex-wrap gap-1">
-                      {can('acc_payroll') && (
-                        <button
-                          onClick={() => setPayrollModal({
-                            ...p,
-                            bonuses: String(p.bonuses || 0),
-                            deductions: String(p.deductions || 0),
-                            pay_mode: 'bank',
-                            bank_amount: String(p.remaining_amount || 0),
-                            cash_amount: '0',
-                            bank_account_id: String(defBank),
-                            cash_account_id: String(defCash),
-                            notes: p.notes || '',
-                          })}
-                          className="px-2.5 py-1 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
-                        >
-                          صرف / تعديل
-                        </button>
-                      )}
-                      {p.remaining_amount > 0 && can('acc_payroll') && (
+                      {r.status !== 'paid' && (
                         <>
-                          <button onClick={async () => { try { const r = await apiFetch(`/api/accounting/payroll/${p.id}`, { method: 'PUT', body: JSON.stringify({ pay_amount: p.remaining_amount, account_id: payrollAccount }) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold cursor-pointer">دفع كامل</button>
-                          <button onClick={async () => { try { await apiFetch(`/api/accounting/payroll/${p.id}`, { method: 'PUT', body: JSON.stringify({ status: 'held' }) }); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-2 py-1 rounded-lg border font-bold cursor-pointer">تعليق</button>
-                          <button onClick={async () => { try { await apiFetch(`/api/accounting/payroll/${p.id}`, { method: 'PUT', body: JSON.stringify({ status: 'stopped' }) }); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-2 py-1 rounded-lg border text-red-700 font-bold cursor-pointer">إيقاف</button>
+                          <button onClick={() => setEditPayrollRow({ ...r, base_salary: String(r.base_salary), bonuses: String(r.bonuses || 0), deductions: String(r.deductions || 0), notes: r.notes || '' })} className="px-2 py-1 rounded-lg border font-bold cursor-pointer">تعديل</button>
+                          <button
+                            onClick={() => setPayModal({
+                              mode: 'single',
+                              row: r,
+                              payment_method: 'تحويل بنكي',
+                              account_id: activeBankAccounts.length === 1 ? String(activeBankAccounts[0].id) : '',
+                              reference_number: '',
+                              paid_date: new Date().toISOString().slice(0, 10),
+                            })}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            صرف
+                          </button>
+                          <button
+                            onClick={async () => {
+                              try {
+                                const res = await apiFetch(`/api/accounting/payroll/${r.id}`, { method: 'PUT', body: JSON.stringify({ is_excluded: true }) });
+                                notify('ok', res.message);
+                                loadData();
+                              } catch (e: any) { notify('err', e.message); }
+                            }}
+                            className="px-2 py-1 rounded-lg border text-red-600 font-bold cursor-pointer"
+                          >
+                            استبعاد
+                          </button>
                         </>
-                      )}
-                      {(p.status === 'stopped' || p.status === 'held') && can('acc_payroll') && (
-                        <button onClick={async () => { try { await apiFetch(`/api/accounting/payroll/${p.id}`, { method: 'PUT', body: JSON.stringify({ status: 'pending' }) }); loadData(); } catch (e: any) { notify('err', e.message); } }} className="px-2 py-1 rounded-lg bg-sky-700 text-white font-bold cursor-pointer">إعادة تنشيط</button>
                       )}
                     </td>
                   </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {excludedMonthRuns.length > 0 && (
+            <div className="bg-slate-50 rounded-xl border p-3 flex flex-wrap items-center gap-2">
+              <span className="font-bold text-slate-600">مستبعدون من هذا الشهر:</span>
+              {excludedMonthRuns.map((r: any) => (
+                <button
+                  key={r.id}
+                  onClick={async () => {
+                    await apiFetch(`/api/accounting/payroll/${r.id}`, { method: 'PUT', body: JSON.stringify({ is_excluded: false }) });
+                    loadData();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white border font-bold text-[#142840] cursor-pointer"
+                >
+                  + إعادة {r.employee_name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: إعدادات الحسابات */}
+      {tab === 'settings' && (
+        <div className="space-y-4">
+          {/* الصندوق النقدي */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="font-black text-sm text-[#142840]">الصندوق النقدي</div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50 border">
+                <label className="block font-bold text-slate-600 mb-1">الرصيد الافتتاحي (د.ك)</label>
+                <div className="flex gap-1.5">
+                  <input type="number" step="0.001" value={cashOpeningEdit} onChange={(e) => setCashOpeningEdit(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold" />
+                  <button
+                    onClick={async () => {
+                      if (!cashAccount) return;
+                      const r = await apiFetch(`/api/accounting/accounts/${cashAccount.id}`, { method: 'PUT', body: JSON.stringify({ opening_balance: Number(cashOpeningEdit) || 0 }) });
+                      notify('ok', r.message);
+                      loadData();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
+                  >
+                    حفظ
+                  </button>
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-slate-500">إجمالي المقبوضات</div><div className="font-black text-sm text-emerald-700 mt-1">{fmtKwd(cashAccount?.total_receipts || 0)}</div></div>
+              <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-slate-500">إجمالي المدفوعات</div><div className="font-black text-sm text-red-700 mt-1">{fmtKwd(cashAccount?.total_payments || 0)}</div></div>
+              <div className="p-3 rounded-xl bg-[#142840] text-[#F3D78D]"><div className="text-xs">الرصيد الحالي</div><div className="font-black text-base mt-1">{fmtKwd(cashAccount?.current_balance || 0)}</div></div>
+            </div>
+          </div>
+
+          {/* الحسابات البنكية */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="font-black text-sm text-[#142840]">الحسابات البنكية</div>
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5 items-end">
+              <div><label className="block font-bold mb-1">اسم البنك *</label><input value={bankForm.bank_name} onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })} placeholder="مثال: بيت التمويل / الوطني" className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">اسم الحساب *</label><input value={bankForm.name} onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })} placeholder="الحساب الرئيسي للشركة" className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">رقم الحساب</label><input value={bankForm.account_number} onChange={(e) => setBankForm({ ...bankForm, account_number: e.target.value })} placeholder="KW..." className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">الرصيد الافتتاحي (د.ك)</label><input type="number" step="0.001" value={bankForm.opening_balance} onChange={(e) => setBankForm({ ...bankForm, opening_balance: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <button
+                onClick={async () => {
+                  try {
+                    const r = bankForm.id
+                      ? await apiFetch(`/api/accounting/accounts/${bankForm.id}`, { method: 'PUT', body: JSON.stringify(bankForm) })
+                      : await apiFetch('/api/accounting/accounts', { method: 'POST', body: JSON.stringify({ ...bankForm, account_type: 'bank' }) });
+                    notify('ok', r.message);
+                    setBankForm({ id: 0, bank_name: '', name: '', account_number: '', opening_balance: '0' });
+                    loadData();
+                  } catch (e: any) { notify('err', e.message); }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+              >
+                {bankForm.id ? 'تحديث الحساب' : '+ إضافة حساب بنكي'}
+              </button>
+            </div>
+            <table className="w-full text-right border-collapse">
+              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2">البنك</th><th className="p-2">اسم الحساب</th><th className="p-2">رقم الحساب</th><th className="p-2">الافتتاحي</th><th className="p-2">الحالي</th><th className="p-2">الحالة</th><th className="p-2">إجراء</th></tr></thead>
+              <tbody>
+                {bankAccounts.map((a: any) => (
+                  <tr key={a.id} className="border-b">
+                    <td className="p-2 font-bold">{a.bank_name || '—'}</td>
+                    <td className="p-2">{a.name}</td>
+                    <td className="p-2 font-mono">{a.account_number || '—'}</td>
+                    <td className="p-2">{fmtKwd(a.opening_balance)}</td>
+                    <td className="p-2 font-black">{fmtKwd(a.current_balance)}</td>
+                    <td className="p-2">{a.is_active ? 'نشط' : 'معطل'}</td>
+                    <td className="p-2 flex gap-1">
+                      <button onClick={() => setBankForm({ id: a.id, bank_name: a.bank_name || '', name: a.name, account_number: a.account_number || '', opening_balance: String(a.opening_balance || 0) })} className="px-2 py-1 rounded border cursor-pointer">تعديل</button>
+                      <button onClick={async () => { await apiFetch(`/api/accounting/accounts/${a.id}`, { method: 'PUT', body: JSON.stringify({ is_active: !a.is_active }) }); loadData(); }} className="px-2 py-1 rounded border cursor-pointer">{a.is_active ? 'تعطيل' : 'تفعيل'}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* بيانات الموظفين والرواتب */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="font-black text-sm text-[#142840]">بيانات الموظفين والرواتب</div>
+            <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+              <div><label className="block font-bold mb-1">اسم الموظف *</label><input value={empForm.full_name} onChange={(e) => setEmpForm({ ...empForm, full_name: e.target.value })} placeholder="الاسم الكامل..." className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">رقم الهاتف</label><input value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} placeholder="8 أرقام..." className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">الراتب الأساسي (د.ك)</label><input type="number" step="0.001" value={empForm.base_salary} onChange={(e) => setEmpForm({ ...empForm, base_salary: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">تاريخ بدء العمل</label><input type="date" value={empForm.hire_date} onChange={(e) => setEmpForm({ ...empForm, hire_date: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div>
+                <label className="block font-bold mb-1">الحالة</label>
+                <select value={empForm.employment_status} onChange={(e) => setEmpForm({ ...empForm, employment_status: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                  <option value="active">نشط</option>
+                  <option value="stopped">متوقف</option>
+                </select>
+              </div>
+              <button
+                onClick={async () => {
+                  try {
+                    const r = empForm.id
+                      ? await apiFetch(`/api/accounting/employees/${empForm.id}`, { method: 'PUT', body: JSON.stringify(empForm) })
+                      : await apiFetch('/api/accounting/employees', { method: 'POST', body: JSON.stringify(empForm) });
+                    notify('ok', r.message);
+                    setEmpForm({ id: 0, full_name: '', phone: '', base_salary: '', hire_date: new Date().toISOString().slice(0, 10), employment_status: 'active' });
+                    loadData();
+                  } catch (e: any) { notify('err', e.message); }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+              >
+                {empForm.id ? 'تحديث الموظف' : '+ إضافة موظف'}
+              </button>
+            </div>
+            <table className="w-full text-right border-collapse">
+              <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2">الموظف</th><th className="p-2">الهاتف</th><th className="p-2">الراتب الأساسي</th><th className="p-2">بدء العمل</th><th className="p-2">الحالة</th><th className="p-2">إجراء</th></tr></thead>
+              <tbody>
+                {(data.employees || []).map((e: any) => (
+                  <tr key={e.id} className="border-b">
+                    <td className="p-2 font-bold">{e.full_name}</td>
+                    <td className="p-2 font-mono">{e.phone || '—'}</td>
+                    <td className="p-2 font-bold">{fmtKwd(e.base_salary)}</td>
+                    <td className="p-2">{e.hire_date || '—'}</td>
+                    <td className="p-2">{e.employment_status === 'active' ? 'نشط' : 'متوقف'}</td>
+                    <td className="p-2 flex gap-1">
+                      <button onClick={() => setEmpForm({ id: e.id, full_name: e.full_name, phone: e.phone || '', base_salary: String(e.base_salary || 0), hire_date: e.hire_date || '', employment_status: e.employment_status || 'active' })} className="px-2 py-1 rounded border cursor-pointer">تعديل</button>
+                      <button onClick={async () => { await apiFetch(`/api/accounting/employees/${e.id}`, { method: 'PUT', body: JSON.stringify({ employment_status: e.employment_status === 'active' ? 'stopped' : 'active' }) }); loadData(); }} className="px-2 py-1 rounded border cursor-pointer">{e.employment_status === 'active' ? 'إيقاف' : 'تفعيل'}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* تصنيفات المصروفات والإيرادات وطرق الدفع */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              { title: 'تصنيفات المصروفات', kind: 'expense', items: expenseCategories, val: newExpCat, setVal: setNewExpCat },
+              { title: 'تصنيفات الإيرادات', kind: 'revenue', items: revenueCategories, val: newRevCat, setVal: setNewRevCat },
+              { title: 'طرق الدفع والقبض', kind: 'payment_method', items: (data.categories || []).filter((c: any) => c.kind === 'payment_method'), val: newPayMethod, setVal: setNewPayMethod },
+            ].map((grp) => (
+              <div key={grp.kind} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="font-black text-sm text-[#142840]">{grp.title}</div>
+                <div className="flex gap-1.5">
+                  <input value={grp.val} onChange={(e) => grp.setVal(e.target.value)} placeholder="إضافة جديدة..." className="flex-1 px-2.5 py-1.5 rounded-xl border" />
+                  <button
+                    onClick={async () => {
+                      if (!grp.val.trim()) return;
+                      try {
+                        await apiFetch('/api/accounting/categories', { method: 'POST', body: JSON.stringify({ kind: grp.kind, name: grp.val.trim(), sort_order: grp.items.length + 1 }) });
+                        grp.setVal('');
+                        loadData();
+                      } catch (e: any) { notify('err', e.message); }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
+                  >
+                    إضافة
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                  {grp.items.map((c: any) => {
+                    const active = c.is_active !== 0 && c.is_active !== false;
+                    return (
+                      <div key={c.id} className="flex items-center justify-between gap-2 p-2 rounded-xl border bg-slate-50">
+                        <span className={`font-bold ${!active ? 'line-through text-slate-400' : ''}`}>{c.name} <span className="text-[10px] text-slate-400">#{c.sort_order}</span></span>
+                        <div className="flex gap-1">
+                          <button onClick={() => setEditingCat({ id: c.id, name: c.name, sort_order: String(c.sort_order || 0) })} className="px-2 py-0.5 rounded bg-white border text-[11px] cursor-pointer">تعديل</button>
+                          <button onClick={async () => { await apiFetch(`/api/accounting/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ is_active: !active }) }); loadData(); }} className="px-2 py-0.5 rounded bg-white border text-[11px] cursor-pointer">{active ? 'تعطيل' : 'تفعيل'}</button>
+                          <button onClick={async () => { const r = await apiFetch(`/api/accounting/categories/${c.id}`, { method: 'DELETE' }); notify('ok', r.message); loadData(); }} className="px-2 py-0.5 rounded bg-white border text-red-600 text-[11px] cursor-pointer">حذف</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: التقارير */}
+      {tab === 'reports' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div>
+                <label className="block font-bold text-[#142840] mb-1">اختر التقرير</label>
+                <select value={reportKey} onChange={(e) => setReportKey(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-bold bg-[#142840] text-[#F3D78D]">
+                  {REPORT_TYPES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-[#142840] mb-1">الفترة الزمنية</label>
+                <select value={periodPreset} onChange={(e) => setPeriodPreset(e.target.value)} className="w-full px-3 py-2 rounded-xl border">
+                  <option value="today">اليوم</option>
+                  <option value="this_month">الشهر الحالي</option>
+                  <option value="prev_month">الشهر السابق</option>
+                  <option value="this_year">السنة الحالية</option>
+                  <option value="specific_month">شهر معين</option>
+                  <option value="custom">من تاريخ إلى تاريخ</option>
+                </select>
+              </div>
+              {periodPreset === 'specific_month' && (
+                <div>
+                  <label className="block font-bold text-[#142840] mb-1">اختر الشهر</label>
+                  <input type="month" value={specificMonth} onChange={(e) => setSpecificMonth(e.target.value)} className="w-full px-3 py-2 rounded-xl border" />
+                </div>
+              )}
+              {periodPreset === 'custom' && (
+                <>
+                  <div><label className="block font-bold mb-1">من تاريخ</label><input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div><label className="block font-bold mb-1">إلى تاريخ</label><input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="w-full px-3 py-2 rounded-xl border" /></div>
+                </>
+              )}
+            </div>
+
+            {/* Filters */}
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-2 pt-2 border-t">
+              <select value={repFilters.revenue_cat} onChange={(e) => setRepFilters({ ...repFilters, revenue_cat: e.target.value })} className="px-2.5 py-1.5 rounded-xl border">
+                <option value="">كل أنواع الإيرادات</option>
+                {activeRevCatNames.map((c: string) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select value={repFilters.expense_cat} onChange={(e) => setRepFilters({ ...repFilters, expense_cat: e.target.value })} className="px-2.5 py-1.5 rounded-xl border">
+                <option value="">كل أنواع المصروفات</option>
+                {activeExpCatNames.map((c: string) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select value={repFilters.bank_id} onChange={(e) => setRepFilters({ ...repFilters, bank_id: e.target.value, cash_only: false })} className="px-2.5 py-1.5 rounded-xl border">
+                <option value="">كل الحسابات البنكية</option>
+                {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.bank_name || b.name}</option>)}
+              </select>
+              <select value={repFilters.payment_method} onChange={(e) => setRepFilters({ ...repFilters, payment_method: e.target.value })} className="px-2.5 py-1.5 rounded-xl border">
+                <option value="">كل طرق الدفع</option>
+                {paymentMethods.map((m: string) => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <select value={repFilters.payroll_status} onChange={(e) => setRepFilters({ ...repFilters, payroll_status: e.target.value })} className="px-2.5 py-1.5 rounded-xl border">
+                <option value="">حالة صرف الرواتب</option>
+                <option value="paid">مصروف</option>
+                <option value="pending">غير مصروف</option>
+              </select>
+              <input value={repFilters.search} onChange={(e) => setRepFilters({ ...repFilters, search: e.target.value })} placeholder="بحث في التقرير..." className="px-2.5 py-1.5 rounded-xl border" />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="font-black text-[#142840]">{reportData.title} — <span className="text-slate-500 font-bold">{periodInfo.label}</span></div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => printReportDoc(reportData.title, periodInfo.label, reportData.headers, reportData.rows, reportData.summary)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-bold cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" /> طباعة مباشرة
+                </button>
+                <button
+                  onClick={() => printReportDoc(reportData.title, periodInfo.label, reportData.headers, reportData.rows, reportData.summary)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#D4AD58] text-[#142840] font-black cursor-pointer"
+                >
+                  <Download className="w-4 h-4" /> حفظ PDF
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-right border-collapse">
+              <thead>
+                <tr className="bg-[#142840] text-[#F3D78D]">
+                  {reportData.headers.map((h: string) => <th key={h} className="p-2.5">{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {reportData.rows.length === 0 ? (
+                  <tr><td colSpan={reportData.headers.length} className="p-6 text-center text-slate-400 font-bold">لا توجد بيانات مطابقة للفلاتر المختارة</td></tr>
+                ) : reportData.rows.map((row: string[], idx: number) => {
+                  const isLastTotal = reportKey === 'monthly_pnl' && idx === reportData.rows.length - 1;
+                  return (
+                    <tr key={idx} className={`border-b ${isLastTotal ? 'bg-slate-100 font-black' : 'hover:bg-slate-50'}`}>
+                      {row.map((cell: string, cIdx: number) => {
+                        let cls = 'p-2.5';
+                        if ((reportKey === 'monthly_pnl' || reportKey === 'pnl') && cIdx === row.length - 1) {
+                          const numVal = Number(String(cell).replace(/[^0-9.-]/g, ''));
+                          if (!Number.isNaN(numVal)) cls += numVal >= 0 ? ' text-emerald-700 font-black' : ' text-red-700 font-black';
+                        }
+                        return <td key={cIdx} className={cls}>{cell}</td>;
+                      })}
+                    </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
-        </div>
-        );
-      })()}
-
-      {/* Tab 10: Monthly Closing */}
-      {tab === 'closing' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-          {can('acc_closing') && (
-            <div className="flex flex-wrap gap-2 items-center">
-              <input type="month" value={closingMonth} onChange={(e) => setClosingMonth(e.target.value)} className="px-3 py-2 rounded-xl border" />
-              <input value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="ملاحظات الإقفال..." className="px-3 py-2 rounded-xl border flex-1" />
-              <button onClick={async () => { try { const r = await apiFetch('/api/accounting/closings', { method: 'POST', body: JSON.stringify({ month_key: closingMonth, notes: closingNotes }) }); notify('ok', r.message); loadData(); } catch (e: any) { notify('err', e.message); } }} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"><Lock className="w-4 h-4" /> إقفال الشهر المالي</button>
-            </div>
-          )}
-          <table className="w-full text-right border-collapse">
-            <thead><tr className="bg-[#142840] text-[#F3D78D]"><th className="p-2.5">الشهر</th><th className="p-2.5">الإيرادات</th><th className="p-2.5">المصروفات</th><th className="p-2.5">صافي الربح</th><th className="p-2.5">الأرصدة</th><th className="p-2.5">الحالة</th><th className="p-2.5">إجراء</th></tr></thead>
-            <tbody>
-              {(data.closings || []).map((c: any) => (
-                <tr key={c.id} className="border-b">
-                  <td className="p-2.5 font-black">{c.month_key}</td>
-                  <td className="p-2.5 text-emerald-700">{fmtKwd(c.total_revenues)}</td>
-                  <td className="p-2.5 text-red-700">{fmtKwd(c.total_expenses)}</td>
-                  <td className="p-2.5 font-black">{fmtKwd(c.net_profit)}</td>
-                  <td className="p-2.5">{fmtKwd(c.total_balances)}</td>
-                  <td className="p-2.5 font-bold">{c.is_closed === false || c.is_closed === 0 ? 'مفتوح للتعديل' : 'مقفل'}</td>
-                  <td className="p-2.5">
-                    {(c.is_closed === true || c.is_closed === 1 || c.is_closed === undefined) && can('acc_closing') && (
-                      <button onClick={async () => { const r = await apiFetch(`/api/accounting/closings/${c.month_key}/reopen`, { method: 'POST' }); notify('ok', r.message); loadData(); }} className="px-2.5 py-1 rounded-lg border border-amber-300 text-amber-900 font-bold cursor-pointer">إعادة فتح</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Tab 11: Financial Reports (All 12 Reports) */}
-      {tab === 'reports' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-black text-base text-[#142840]">التقارير المالية (12 تقريراً)</div>
-            <select value={reportKind} onChange={(e) => setReportKind(e.target.value)} className="px-3 py-2 rounded-xl border font-bold">
-              {[
-                ['pnl', 'تقرير الأرباح والخسائر'],
-                ['revenues', 'تقرير الإيرادات'],
-                ['expenses', 'تقرير المصروفات'],
-                ['deals', 'تقرير الصفقات والعمولات'],
-                ['villa_receivables', 'تقرير مستحقات المكتب'],
-                ['partner_payables', 'تقرير مستحقات المكاتب والوسطاء'],
-                ['payroll', 'تقرير الرواتب'],
-                ['cash_ledger', 'تقرير حركة الصندوق'],
-                ['bank_ledger', 'تقرير حركة الحسابات البنكية'],
-                ['vouchers', 'تقرير سندات القبض والصرف'],
-                ['monthly_closing', 'تقرير الإقفال الشهري'],
-                ['annual', 'التقرير المالي السنوي'],
-              ].map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200"><div className="font-bold">إجمالي الإيرادات</div><div className="text-xl font-black text-emerald-800">{fmtKwd(s.total_revenues)}</div></div>
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200"><div className="font-bold">إجمالي المصروفات</div><div className="text-xl font-black text-red-800">{fmtKwd(s.total_expenses)}</div></div>
-            <div className="p-4 rounded-xl bg-[#142840] text-[#F3D78D]"><div className="font-bold">صافي الربح / الخسارة</div><div className="text-xl font-black">{fmtKwd(s.net_profit)}</div></div>
-          </div>
-        </div>
-      )}
-
-      <ReportPrintModal
-        open={showPrint}
-        onClose={() => setShowPrint(false)}
-        title="التقرير المالي — قسم الحسابات"
-        columns={[
-          { key: 'item', label: 'البند المالي', type: 'text' },
-          { key: 'amount', label: 'المبلغ (د.ك)', type: 'number' },
-        ]}
-        rows={[
-          { item: 'إجمالي الإيرادات', amount: s.total_revenues || 0 },
-          { item: 'إجمالي المصروفات', amount: s.total_expenses || 0 },
-          { item: 'صافي الأرباح والخسائر', amount: s.net_profit || 0 },
-          { item: 'العمولات المستحقة للمكتب', amount: s.villa_commissions_due || 0 },
-          { item: 'مستحقات المكاتب والوسطاء', amount: s.partners_due || 0 },
-          { item: 'الرواتب المستحقة', amount: s.salaries_due || 0 },
-          { item: 'إجمالي الأرصدة المالية', amount: s.total_balances || 0 },
-        ]}
-        filterSummary={`الفترة: ${dateFrom || 'البداية'} إلى ${dateTo || 'الآن'}`}
-        companySettings={companySettings}
-      />
-
-      {/* Modal: Edit Voucher */}
-      {editVoucher && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditVoucher(null)}>
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="font-black text-[#142840] text-base">تعديل السند ({editVoucher.voucher_code})</div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <input value={editVoucher.party_name} onChange={(e) => setEditVoucher({ ...editVoucher, party_name: e.target.value })} placeholder="الطرف..." className="px-3 py-2 rounded-xl border" />
-              <input type="number" step="0.001" min="0" value={editVoucher.amount} onChange={(e) => setEditVoucher({ ...editVoucher, amount: e.target.value })} placeholder="المبلغ (د.ك)" className="px-3 py-2 rounded-xl border" />
-              <input value={editVoucher.reason} onChange={(e) => setEditVoucher({ ...editVoucher, reason: e.target.value })} placeholder="السبب..." className="px-3 py-2 rounded-xl border" />
-              <input type="date" value={editVoucher.voucher_date} onChange={(e) => setEditVoucher({ ...editVoucher, voucher_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
-              <select value={editVoucher.payment_method} onChange={(e) => setEditVoucher({ ...editVoucher, payment_method: e.target.value })} className="px-3 py-2 rounded-xl border">
-                <option value="نقدي">نقدي</option>
-                <option value="بنكي">بنكي</option>
-              </select>
-              <select value={editVoucher.account_id} onChange={(e) => setEditVoucher({ ...editVoucher, account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                {(data.accounts || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </div>
-            <input value={editVoucher.edit_reason} onChange={(e) => setEditVoucher({ ...editVoucher, edit_reason: e.target.value })} placeholder="سبب التعديل (إلزامي لسجل العمليات) *" className="w-full px-3 py-2 rounded-xl border" />
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setEditVoucher(null)} className="px-4 py-2 rounded-xl border font-bold cursor-pointer">إلغاء</button>
-              <button
-                onClick={async () => {
-                  try {
-                    const r = await apiFetch(`/api/accounting/vouchers/${editVoucher.id}`, {
-                      method: 'PUT',
-                      body: JSON.stringify(editVoucher),
-                    });
-                    notify('ok', r.message);
-                    setEditVoucher(null);
-                    loadData();
-                  } catch (e: any) { notify('err', e.message); }
-                }}
-                className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
-              >
-                حفظ التعديل
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Payroll Edit & Split Payment */}
-      {payrollModal && (() => {
-        const netPreview = Math.max(0, (Number(payrollModal.base_salary) || 0) + (Number(payrollModal.allowances) || 0) + (Number(payrollModal.bonuses) || 0) - (Number(payrollModal.deductions) || 0));
-        const remPreview = Math.max(0, netPreview - (Number(payrollModal.paid_amount) || 0));
-        const bankAccs = (data.accounts || []).filter((a: any) => a.account_type === 'bank');
-        const cashAccs = (data.accounts || []).filter((a: any) => a.account_type === 'cash');
-        return (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setPayrollModal(null)}>
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="font-black text-[#142840] text-base">إدارة وصرف راتب: {payrollModal.employee_name} ({payrollModal.month_key})</div>
-            <div className="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl text-xs">
-              <div>الراتب الأساسي: <b>{fmtKwd(payrollModal.base_salary)}</b></div>
-              <div>الصافي المستحق: <b className="text-[#142840]">{fmtKwd(netPreview)}</b></div>
-              <div>المدفوع سابقاً: <b className="text-emerald-700">{fmtKwd(payrollModal.paid_amount)}</b></div>
-              <div>المتبقي للدفع: <b className="text-red-700">{fmtKwd(remPreview)}</b></div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-xs font-bold mb-1">المكافآت / الإضافي (د.ك)</label>
-                <input type="number" step="0.001" min="0" value={payrollModal.bonuses} onChange={(e) => setPayrollModal({ ...payrollModal, bonuses: e.target.value })} className="w-full px-3 py-2 rounded-xl border" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">الخصومات (د.ك)</label>
-                <input type="number" step="0.001" min="0" value={payrollModal.deductions} onChange={(e) => setPayrollModal({ ...payrollModal, deductions: e.target.value })} className="w-full px-3 py-2 rounded-xl border" />
-              </div>
-            </div>
-
-            {remPreview > 0 && (
-              <div className="border-t pt-3 space-y-2.5">
-                <div className="font-bold text-xs text-[#142840]">طريقة الصرف:</div>
-                <select value={payrollModal.pay_mode} onChange={(e) => setPayrollModal({ ...payrollModal, pay_mode: e.target.value })} className="w-full px-3 py-2 rounded-xl border font-bold">
-                  <option value="bank">صرف بنكي فقط</option>
-                  <option value="cash">صرف نقدي فقط</option>
-                  <option value="split">صرف مقسم (جزء بنكي + جزء نقدي)</option>
-                  <option value="none">حفظ التعديلات فقط دون صرف الآن</option>
-                </select>
-                {(payrollModal.pay_mode === 'bank' || payrollModal.pay_mode === 'split') && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="number" step="0.001" min="0" value={payrollModal.bank_amount} onChange={(e) => setPayrollModal({ ...payrollModal, bank_amount: e.target.value })} placeholder="المبلغ البنكي (د.ك)" className="px-3 py-2 rounded-xl border" />
-                    <select value={payrollModal.bank_account_id} onChange={(e) => setPayrollModal({ ...payrollModal, bank_account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                      {(bankAccs.length ? bankAccs : data.accounts).map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
-                  </div>
-                )}
-                {(payrollModal.pay_mode === 'cash' || payrollModal.pay_mode === 'split') && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="number" step="0.001" min="0" value={payrollModal.cash_amount} onChange={(e) => setPayrollModal({ ...payrollModal, cash_amount: e.target.value })} placeholder="المبلغ النقدي (د.ك)" className="px-3 py-2 rounded-xl border" />
-                    <select value={payrollModal.cash_account_id} onChange={(e) => setPayrollModal({ ...payrollModal, cash_account_id: e.target.value })} className="px-3 py-2 rounded-xl border">
-                      {(cashAccs.length ? cashAccs : data.accounts).map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
-                  </div>
-                )}
+            {reportData.summary && (
+              <div className="p-3 bg-[#FFFDF7] border-t border-[#D4AD58]/40 font-black text-[#142840]">
+                {reportData.summary}
               </div>
             )}
+          </div>
+        </div>
+      )}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setPayrollModal(null)} className="px-4 py-2 rounded-xl border font-bold cursor-pointer">إلغاء</button>
+      {/* Modal: View Voucher */}
+      {viewVoucher && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setViewVoucher(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="font-black text-base text-[#142840]">{viewVoucher.voucher_type === 'receipt' ? 'سند قبض' : 'سند صرف'} — {viewVoucher.voucher_code}</div>
+            <div className="space-y-1.5 text-xs border-y py-3">
+              <div><b>التاريخ:</b> {viewVoucher.voucher_date}</div>
+              <div><b>الطرف:</b> {viewVoucher.party_name}</div>
+              <div><b>التصنيف:</b> {viewVoucher.category_name || viewVoucher.reason}</div>
+              <div><b>المبلغ:</b> {fmtKwd(viewVoucher.amount)} ({viewVoucher.amount_words})</div>
+              <div><b>الطريقة:</b> {viewVoucher.payment_method} — {viewVoucher.account_name}</div>
+              {viewVoucher.reference_number && <div><b>رقم المرجع:</b> {viewVoucher.reference_number}</div>}
+              <div><b>الملاحظات:</b> {viewVoucher.notes || '—'}</div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setViewVoucher(null)} className="px-4 py-1.5 rounded-xl border font-bold cursor-pointer">إغلاق</button>
+              <button onClick={() => printVoucherDoc(viewVoucher)} className="px-4 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-bold cursor-pointer">طباعة / PDF</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Voucher */}
+      {editVoucher && (() => {
+        const editMeta = getPaymentMethodMeta(editVoucher.payment_method);
+        const isRec = editVoucher.voucher_type === 'receipt';
+        const catOpts = isRec ? activeRevCatNames : activeExpCatNames;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditVoucher(null)}>
+            <div className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <div className="font-black text-base text-[#142840]">تعديل السند ({editVoucher.voucher_code})</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div><label className="block font-bold mb-1">التاريخ</label><input type="date" value={editVoucher.voucher_date} onChange={(e) => setEditVoucher({ ...editVoucher, voucher_date: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                <div><label className="block font-bold mb-1">الاسم</label><input value={editVoucher.party_name} onChange={(e) => setEditVoucher({ ...editVoucher, party_name: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                <div>
+                  <label className="block font-bold mb-1">التصنيف</label>
+                  <select value={editVoucher.category_name} onChange={(e) => setEditVoucher({ ...editVoucher, category_name: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                    {catOpts.map((c: string) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div><label className="block font-bold mb-1">المبلغ (د.ك)</label><input type="number" step="0.001" value={editVoucher.amount} onChange={(e) => setEditVoucher({ ...editVoucher, amount: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                <div>
+                  <label className="block font-bold mb-1">الطريقة</label>
+                  <select value={editVoucher.payment_method} onChange={(e) => handleMethodChange(e.target.value, setEditVoucher)} className="w-full px-3 py-2 rounded-xl border">
+                    {paymentMethods.map((m: string) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                {editMeta.target === 'bank' && (
+                  <>
+                    <div>
+                      <label className="block font-bold mb-1">الحساب البنكي</label>
+                      <select value={editVoucher.account_id} onChange={(e) => setEditVoucher({ ...editVoucher, account_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                        {activeBankAccounts.map((a: any) => <option key={a.id} value={a.id}>{a.bank_name ? `${a.bank_name} — ` : ''}{a.name}</option>)}
+                      </select>
+                    </div>
+                    <div><label className="block font-bold mb-1">{editMeta.refLabel}</label><input value={editVoucher.reference_number || ''} onChange={(e) => setEditVoucher({ ...editVoucher, reference_number: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  </>
+                )}
+                <div className="md:col-span-2"><label className="block font-bold mb-1">الملاحظات</label><input value={editVoucher.notes || ''} onChange={(e) => setEditVoucher({ ...editVoucher, notes: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setEditVoucher(null)} className="px-4 py-2 rounded-xl border font-bold cursor-pointer">إلغاء</button>
+                <button
+                  onClick={async () => {
+                    try {
+                      const r = await apiFetch(`/api/accounting/vouchers/${editVoucher.id}`, { method: 'PUT', body: JSON.stringify(editVoucher) });
+                      notify('ok', r.message);
+                      setEditVoucher(null);
+                      loadData();
+                    } catch (e: any) { notify('err', e.message); }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+                >
+                  حفظ التعديل
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Modal: Edit Payroll Row */}
+      {editPayrollRow && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditPayrollRow(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="font-black text-base text-[#142840]">تعديل راتب: {editPayrollRow.employee_name}</div>
+            <div className="grid grid-cols-1 gap-2.5">
+              <div><label className="block font-bold mb-1">الراتب الأساسي (د.ك)</label><input type="number" step="0.001" value={editPayrollRow.base_salary} onChange={(e) => setEditPayrollRow({ ...editPayrollRow, base_salary: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">الإضافات / المكافآت (د.ك)</label><input type="number" step="0.001" value={editPayrollRow.bonuses} onChange={(e) => setEditPayrollRow({ ...editPayrollRow, bonuses: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">الخصومات (د.ك)</label><input type="number" step="0.001" value={editPayrollRow.deductions} onChange={(e) => setEditPayrollRow({ ...editPayrollRow, deductions: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="block font-bold mb-1">الملاحظات</label><input value={editPayrollRow.notes} onChange={(e) => setEditPayrollRow({ ...editPayrollRow, notes: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div className="p-2.5 rounded-xl bg-slate-50 font-black text-[#142840]">
+                الصافي المحسوب: {fmtKwd(Math.max(0, (Number(editPayrollRow.base_salary) || 0) + (Number(editPayrollRow.bonuses) || 0) - (Number(editPayrollRow.deductions) || 0)))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setEditPayrollRow(null)} className="px-4 py-2 rounded-xl border font-bold cursor-pointer">إلغاء</button>
               <button
                 onClick={async () => {
                   try {
-                    const payload: any = {
-                      bonuses: Number(payrollModal.bonuses) || 0,
-                      deductions: Number(payrollModal.deductions) || 0,
-                      notes: payrollModal.notes,
-                    };
-                    if (remPreview > 0 && payrollModal.pay_mode !== 'none') {
-                      if (payrollModal.pay_mode === 'bank') {
-                        payload.bank_amount = Number(payrollModal.bank_amount) || 0;
-                        payload.cash_amount = 0;
-                        payload.bank_account_id = Number(payrollModal.bank_account_id);
-                      } else if (payrollModal.pay_mode === 'cash') {
-                        payload.bank_amount = 0;
-                        payload.cash_amount = Number(payrollModal.cash_amount) || 0;
-                        payload.cash_account_id = Number(payrollModal.cash_account_id);
-                      } else if (payrollModal.pay_mode === 'split') {
-                        payload.bank_amount = Number(payrollModal.bank_amount) || 0;
-                        payload.cash_amount = Number(payrollModal.cash_amount) || 0;
-                        payload.bank_account_id = Number(payrollModal.bank_account_id);
-                        payload.cash_account_id = Number(payrollModal.cash_account_id);
-                      }
-                    }
-                    const r = await apiFetch(`/api/accounting/payroll/${payrollModal.id}`, {
+                    const r = await apiFetch(`/api/accounting/payroll/${editPayrollRow.id}`, {
                       method: 'PUT',
-                      body: JSON.stringify(payload),
+                      body: JSON.stringify({
+                        base_salary: Number(editPayrollRow.base_salary) || 0,
+                        bonuses: Number(editPayrollRow.bonuses) || 0,
+                        deductions: Number(editPayrollRow.deductions) || 0,
+                        notes: editPayrollRow.notes,
+                      }),
                     });
                     notify('ok', r.message);
-                    setPayrollModal(null);
+                    setEditPayrollRow(null);
                     loadData();
                   } catch (e: any) { notify('err', e.message); }
                 }}
                 className="px-4 py-2 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
               >
-                حفظ وتنفيذ
+                حفظ
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal: Pay Salary (Single / Selected / All) */}
+      {payModal && (() => {
+        const payMeta = getPaymentMethodMeta(payModal.payment_method);
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setPayModal(null)}>
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <div className="font-black text-base text-[#142840]">
+                {payModal.mode === 'single' ? `صرف راتب: ${payModal.row?.employee_name} (${fmtKwd(payModal.row?.net_due)})` : payModal.mode === 'selected' ? `صرف رواتب (${selectedPayrollIds.length} موظف)` : `صرف جميع رواتب شهر ${payrollMonth}`}
+              </div>
+              <div className="space-y-2.5">
+                <div><label className="block font-bold mb-1">تاريخ الصرف</label><input type="date" value={payModal.paid_date} onChange={(e) => setPayModal({ ...payModal, paid_date: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                <div>
+                  <label className="block font-bold mb-1">طريقة الصرف</label>
+                  <select value={payModal.payment_method} onChange={(e) => handleMethodChange(e.target.value, setPayModal)} className="w-full px-3 py-2 rounded-xl border font-bold">
+                    {paymentMethods.map((m: string) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                {payMeta.target === 'bank' && (
+                  <>
+                    <div>
+                      <label className="block font-bold mb-1">الحساب البنكي *</label>
+                      <select value={payModal.account_id} onChange={(e) => setPayModal({ ...payModal, account_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                        {activeBankAccounts.length > 1 && <option value="">اختر الحساب البنكي...</option>}
+                        {activeBankAccounts.map((a: any) => <option key={a.id} value={a.id}>{a.bank_name ? `${a.bank_name} — ` : ''}{a.name}</option>)}
+                      </select>
+                    </div>
+                    <div><label className="block font-bold mb-1">{payMeta.refLabel}</label><input value={payModal.reference_number} onChange={(e) => setPayModal({ ...payModal, reference_number: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  </>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setPayModal(null)} className="px-4 py-2 rounded-xl border font-bold cursor-pointer">إلغاء</button>
+                <button
+                  onClick={async () => {
+                    try {
+                      const r = payModal.mode === 'single'
+                        ? await apiFetch(`/api/accounting/payroll/${payModal.row.id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify({ pay_now: true, payment_method: payModal.payment_method, account_id: payModal.account_id, reference_number: payModal.reference_number, paid_date: payModal.paid_date }),
+                          })
+                        : await apiFetch('/api/accounting/payroll/bulk-pay', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              ids: payModal.mode === 'selected' ? selectedPayrollIds : [],
+                              pay_all: payModal.mode === 'all',
+                              month_key: payrollMonth,
+                              payment_method: payModal.payment_method,
+                              account_id: payModal.account_id,
+                              reference_number: payModal.reference_number,
+                              paid_date: payModal.paid_date,
+                            }),
+                          });
+                      notify('ok', r.message);
+                      setPayModal(null);
+                      setSelectedPayrollIds([]);
+                      loadData();
+                    } catch (e: any) { notify('err', e.message); }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-700 text-white font-black cursor-pointer"
+                >
+                  تأكيد الصرف
+                </button>
+              </div>
+            </div>
+          </div>
         );
       })()}
+
+      {/* Modal: Edit Category / Payment Method */}
+      {editingCat && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditingCat(null)}>
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="font-black text-base text-[#142840]">تعديل الاسم والترتيب</div>
+            <div><label className="block font-bold mb-1">الاسم</label><input value={editingCat.name} onChange={(e) => setEditingCat({ ...editingCat, name: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+            <div><label className="block font-bold mb-1">الترتيب</label><input type="number" value={editingCat.sort_order} onChange={(e) => setEditingCat({ ...editingCat, sort_order: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setEditingCat(null)} className="px-4 py-1.5 rounded-xl border font-bold cursor-pointer">إلغاء</button>
+              <button
+                onClick={async () => {
+                  await apiFetch(`/api/accounting/categories/${editingCat.id}`, { method: 'PUT', body: JSON.stringify({ name: editingCat.name, sort_order: Number(editingCat.sort_order) || 0 }) });
+                  setEditingCat(null);
+                  loadData();
+                }}
+                className="px-4 py-1.5 rounded-xl bg-[#142840] text-[#F3D78D] font-black cursor-pointer"
+              >
+                حفظ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

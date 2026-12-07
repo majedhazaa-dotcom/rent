@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building, UserCheck, Briefcase, Layers, Plus, Search, Send, Edit3, Power, FolderOpen, PhoneCall, X, Users } from 'lucide-react';
+import { Building, UserCheck, Briefcase, Layers, Plus, Search, Send, Edit3, Power, FolderOpen, PhoneCall, X, Users, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { sanitizePhoneInput } from '../../shared/validationRules';
 import { UnifiedDispatchModal } from './UnifiedDispatchModal';
@@ -11,7 +11,7 @@ export const RealEstateSourcesView: React.FC = () => {
   const [tab, setTab] = useState<SourceTab>('offices');
   const [meta, setMeta] = useState<any>({ groups: [], job_titles: [], offices: [], brokers: [], staff: [] });
   const [search, setSearch] = useState('');
-  const [showDisabled, setShowDisabled] = useState(false);
+  const [showDisabled, setShowDisabled] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -125,7 +125,16 @@ export const RealEstateSourcesView: React.FC = () => {
 
   const toggleActive = async (kind: 'offices' | 'brokers' | 'staff' | 'groups', item: any) => {
     try {
-      await apiFetch(`/api/sources/${kind}/${item.id}`, { method: 'PUT', body: JSON.stringify({ is_active: item.is_active === false }) });
+      await apiFetch(`/api/sources/${kind}/${item.id}`, { method: 'PUT', body: JSON.stringify({ is_active: item.is_active === false || item.is_active === 0 }) });
+      load();
+    } catch (err: any) { setError(err.message); }
+  };
+
+  const deleteSource = async (kind: 'offices' | 'brokers' | 'staff', item: any, label: string) => {
+    if (!window.confirm(`هل أنت متأكد من حذف «${label}»؟ (إذا كان مرتبطاً بعقارات سابقة سيتم تعطيله بدلاً من حذفه نهائياً)`)) return;
+    try {
+      const res = await apiFetch(`/api/sources/${kind}/${item.id}`, { method: 'DELETE' });
+      setNotice(res.message || 'تم تنفيذ الإجراء');
       load();
     } catch (err: any) { setError(err.message); }
   };
@@ -263,10 +272,16 @@ export const RealEstateSourcesView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {officesList.map((o: any) => (
-              <div key={o.id} className={`bg-white rounded-2xl border p-4 space-y-2 text-xs ${o.is_active === false ? 'opacity-60 border-slate-300' : 'border-[#CDD5E0]'}`}>
+              <div key={o.id} className={`bg-white rounded-2xl border p-4 space-y-2 text-xs ${o.is_active === false || o.is_active === 0 ? 'opacity-70 border-red-200 bg-red-50/20' : 'border-[#CDD5E0]'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-black text-sm text-[#142840]">{o.office_name} {o.group_id && <span className="px-2 py-0.5 rounded-full bg-[#D4AD58]/20 text-[#142840] text-[10px]">مجموعة {String(groupMap.get(Number(o.group_id)) || '')}</span>}</div>
+                    <div className="font-black text-sm text-[#142840] flex flex-wrap items-center gap-1.5">
+                      <span>{o.office_name}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${o.is_active === false || o.is_active === 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {o.is_active === false || o.is_active === 0 ? '🔴 غير نشط' : '🟢 نشط'}
+                      </span>
+                      {o.group_id && <span className="px-2 py-0.5 rounded-full bg-[#D4AD58]/20 text-[#142840] text-[10px]">مجموعة {String(groupMap.get(Number(o.group_id)) || '')}</span>}
+                    </div>
                     {o.address && <div className="text-slate-500">{o.address}</div>}
                     {o.landline_phone && (
                       <a href={`tel:+965${o.landline_phone}`} className="inline-flex items-center gap-1 text-sky-700 font-bold mt-0.5" dir="ltr">
@@ -278,7 +293,8 @@ export const RealEstateSourcesView: React.FC = () => {
                     <button type="button" onClick={() => openProfile('office', o.office_name, o.id)} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" title="ملف المكتب"><FolderOpen className="w-3.5 h-3.5 text-[#142840]" /></button>
                     <button type="button" onClick={() => { setDispatchInit({ officeIds: [o.id] }); setDispatchOpen(true); }} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" title="إرسال للمكتب"><Send className="w-3.5 h-3.5 text-[#D4AD58]" /></button>
                     <button type="button" onClick={() => { setEditingOfficeId(o.id); setOfficeForm({ office_name: o.office_name, address: o.address || '', landline_phone: o.landline_phone || '', group_id: o.group_id || '', staff_members: o.staff_members || [] }); setShowOfficeForm(true); }} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" title="تعديل"><Edit3 className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => toggleActive('offices', o)} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" title={o.is_active === false ? 'تفعيل' : 'تعطيل'}><Power className="w-3.5 h-3.5 text-slate-600" /></button>
+                    <button type="button" onClick={() => toggleActive('offices', o)} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" title={o.is_active === false || o.is_active === 0 ? 'تفعيل' : 'تعطيل'}><Power className="w-3.5 h-3.5 text-slate-600" /></button>
+                    <button type="button" onClick={() => deleteSource('offices', o, o.office_name)} className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer" title="حذف / تعطيل"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
                 <div className="space-y-1 pt-1 border-t border-slate-100">
@@ -323,9 +339,14 @@ export const RealEstateSourcesView: React.FC = () => {
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {brokersList.map((b: any) => (
-              <div key={b.id} className={`bg-white rounded-2xl border p-3.5 flex items-center justify-between text-xs ${b.is_active === false ? 'opacity-60' : 'border-[#CDD5E0]'}`}>
+              <div key={b.id} className={`bg-white rounded-2xl border p-3.5 flex items-center justify-between text-xs ${b.is_active === false || b.is_active === 0 ? 'opacity-70 border-red-200 bg-red-50/20' : 'border-[#CDD5E0]'}`}>
                 <div>
-                  <div className="font-black text-[#142840]">{b.full_name}</div>
+                  <div className="font-black text-[#142840] flex items-center gap-1.5">
+                    <span>{b.full_name}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.is_active === false || b.is_active === 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                      {b.is_active === false || b.is_active === 0 ? '🔴 غير نشط' : '🟢 نشط'}
+                    </span>
+                  </div>
                   <div className="text-slate-600 font-bold" dir="ltr">{b.phone}</div>
                   {b.group_id && <span className="inline-block mt-1 px-2 py-0.5 rounded bg-[#D4AD58]/20 text-[10px] font-bold">مجموعة {String(groupMap.get(Number(b.group_id)) || '')}</span>}
                 </div>
@@ -334,6 +355,7 @@ export const RealEstateSourcesView: React.FC = () => {
                   <button type="button" onClick={() => { setDispatchInit({ brokerIds: [b.id] }); setDispatchOpen(true); }} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="إرسال"><Send className="w-3.5 h-3.5 text-[#D4AD58]" /></button>
                   <button type="button" onClick={() => { setEditingBrokerId(b.id); setBrokerForm({ full_name: b.full_name, phone: b.phone, group_id: b.group_id || '', notes: b.notes || '' }); setShowBrokerForm(true); }} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="تعديل"><Edit3 className="w-3.5 h-3.5" /></button>
                   <button type="button" onClick={() => toggleActive('brokers', b)} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="تفعيل/تعطيل"><Power className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => deleteSource('brokers', b, b.full_name)} className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer" title="حذف / تعطيل"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             ))}
@@ -369,9 +391,14 @@ export const RealEstateSourcesView: React.FC = () => {
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {staffList.map((s: any) => (
-              <div key={s.id} className={`bg-white rounded-2xl border p-3.5 flex items-center justify-between text-xs ${s.is_active === false ? 'opacity-60' : 'border-[#CDD5E0]'}`}>
+              <div key={s.id} className={`bg-white rounded-2xl border p-3.5 flex items-center justify-between text-xs ${s.is_active === false || s.is_active === 0 ? 'opacity-70 border-red-200 bg-red-50/20' : 'border-[#CDD5E0]'}`}>
                 <div>
-                  <div className="font-black text-[#142840]">{s.full_name} <span className="text-slate-500 font-bold">({s.job_title})</span></div>
+                  <div className="font-black text-[#142840] flex items-center gap-1.5">
+                    <span>{s.full_name} <span className="text-slate-500 font-bold">({s.job_title})</span></span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.is_active === false || s.is_active === 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                      {s.is_active === false || s.is_active === 0 ? '🔴 غير نشط' : '🟢 نشط'}
+                    </span>
+                  </div>
                   <div className="text-slate-600 font-bold" dir="ltr">{s.phone}</div>
                   {s.group_id && <span className="inline-block mt-1 px-2 py-0.5 rounded bg-[#D4AD58]/20 text-[10px] font-bold">مجموعة {String(groupMap.get(Number(s.group_id)) || '')}</span>}
                 </div>
@@ -380,6 +407,7 @@ export const RealEstateSourcesView: React.FC = () => {
                   <button type="button" onClick={() => { setDispatchInit({ staffIds: [s.id] }); setDispatchOpen(true); }} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="إرسال"><Send className="w-3.5 h-3.5 text-[#D4AD58]" /></button>
                   <button type="button" onClick={() => { setEditingStaffId(s.id); setStaffForm({ full_name: s.full_name, job_title: s.job_title || 'موظف', phone: s.phone, group_id: s.group_id || '' }); setShowStaffForm(true); }} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="تعديل"><Edit3 className="w-3.5 h-3.5" /></button>
                   <button type="button" onClick={() => toggleActive('staff', s)} className="p-1.5 rounded-lg border border-slate-200 cursor-pointer" title="تفعيل/تعطيل"><Power className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => deleteSource('staff', s, s.full_name)} className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer" title="حذف / تعطيل"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             ))}
