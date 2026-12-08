@@ -309,13 +309,6 @@ app.post('/api/auth/login', async (req, res) => {
     }
     if (!user.is_active) return res.status(403).json({ error: 'هذا الحساب معطل، يرجى مراجعة المدير العام' });
 
-    if (user.two_factor_enabled && user.two_factor_secret) {
-      const code = String(req.body?.totp_code || '').trim();
-      if (!code) return res.status(200).json({ requires_2fa: true, message: 'يرجى إدخال رمز التحقق بخطوتين (6 أرقام)' });
-      const valid = verifyTotp(user.two_factor_secret, code);
-      if (!valid) return res.status(401).json({ error: 'رمز التحقق بخطوتين غير صحيح' });
-    }
-
     await sb.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', user.id);
     let roleRow = null;
     if (user.internal_role_id) {

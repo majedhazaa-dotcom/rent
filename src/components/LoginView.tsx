@@ -6,6 +6,8 @@ import { apiFetch, setToken } from '../api/client';
 export const LoginView: React.FC<{ onSuccess: (user: any) => void }> = ({ onSuccess }) => {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin123');
+  const [needs2fa, setNeeds2fa] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -16,8 +18,15 @@ export const LoginView: React.FC<{ onSuccess: (user: any) => void }> = ({ onSucc
     try {
       const res = await apiFetch('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, ...(needs2fa ? { totp_code: totpCode } : {}) }),
       });
+      if (res.requires_2fa) {
+        setNeeds2fa(true);
+        return;
+      }
+      if (!res.token || !res.user) {
+        throw new Error('استجابة غير مكتملة من الخادم');
+      }
       setToken(res.token);
       onSuccess(res.user);
     } catch (err: any) {
@@ -72,6 +81,23 @@ export const LoginView: React.FC<{ onSuccess: (user: any) => void }> = ({ onSucc
             </div>
           </div>
 
+          {needs2fa && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1.5">
+              <label className="block text-xs font-bold text-amber-950">رمز التحقق بخطوتين (6 أرقام)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-center font-mono text-base tracking-widest"
+                dir="ltr"
+              />
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -88,7 +114,24 @@ export const LoginView: React.FC<{ onSuccess: (user: any) => void }> = ({ onSucc
             </div>
             <div className="flex justify-between">
               <span>المدير العام: <code className="font-bold">admin / admin123</code></span>
-              <button
+              {needs2fa && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1.5">
+              <label className="block text-xs font-bold text-amber-950">رمز التحقق بخطوتين (6 أرقام)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-center font-mono text-base tracking-widest"
+                dir="ltr"
+              />
+            </div>
+          )}
+
+          <button
                 type="button"
                 onClick={() => { setUsername('admin'); setPassword('admin123'); }}
                 className="text-emerald-700 font-bold underline cursor-pointer"
@@ -98,7 +141,24 @@ export const LoginView: React.FC<{ onSuccess: (user: any) => void }> = ({ onSucc
             </div>
             <div className="flex justify-between">
               <span>موظف: <code className="font-bold">khaled / 123456</code></span>
-              <button
+              {needs2fa && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1.5">
+              <label className="block text-xs font-bold text-amber-950">رمز التحقق بخطوتين (6 أرقام)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-center font-mono text-base tracking-widest"
+                dir="ltr"
+              />
+            </div>
+          )}
+
+          <button
                 type="button"
                 onClick={() => { setUsername('khaled'); setPassword('123456'); }}
                 className="text-emerald-700 font-bold underline cursor-pointer"
